@@ -38,7 +38,8 @@
  *     auth.appleFailed and added auth.appleUnfinished and four of
  *     dashboard.settings.deleteAccount, approved 2026-11-20 in app v14; 535
  *     after the in-app rating added dashboard.settings.rate and rateDesc,
- *     approved 2026-11-21 in app v15).
+ *     approved 2026-11-21 in app v15; 534 after login first (#360) left
+ *     auth.noAccount unread and the login-title PR retired it).
  *  7. RETIRED KEYS. A key the app no longer has is listed in RETIRED with the
  *     ruling that removed it. Its rows stay in the batch files, which are the
  *     owner's approved record and are never edited; they are read and checked
@@ -110,6 +111,7 @@ const RETIRED = new Map([
   ['dashboard.upload.processing', '#127: never read; the upload box shows the reading/preparing/stillWorking stages'],
   ['dashboard.kbDetail.chunks', '#127: the chunk count left the material card'],
   ['auth.appleFailed', 'Sign in with Apple, item 4f (the owner-approved study siwa-study-daf888c, D1): its "could not open" was the web OAuth wording; auth.appleUnfinished replaces it'],
+  ['auth.noAccount', 'login first (#360): the login page shows a full-width Create account button (nav.createAccount) and no longer reads this line'],
 ]);
 for (const [key, why] of RETIRED) {
   check(!A.has(key), `${key} is retired (${why}) but is still in ar.ts`);
@@ -180,7 +182,7 @@ console.error(`${approved.size} keys asserted, ${superseded} earlier rows supers
   const onlyEn = [...E.keys()].filter((k) => !A.has(k)).sort();
   check(onlyAr.join() === [...pluralOnly].sort().join(), `keys only in ar.ts: ${onlyAr.join(', ') || '(none)'}; expected the four plural forms`);
   check(onlyEn.length === 0, `keys missing from ar.ts: ${onlyEn.join(', ')}`);
-  check(A.size === 535, `ar.ts has ${A.size} leaves, expected 535`);
+  check(A.size === 534, `ar.ts has ${A.size} leaves, expected 534`);
 }
 
 // 3. Placeholders on every key.

@@ -121,7 +121,7 @@ export const ar: Translation = {
   auth: {
     loginLabel: "تسجيل الدخول",
     signupLabel: "حساب جديد",
-    loginTitle: "أهلًا بعودتك",
+    loginTitle: "مرحبًا بك",
     loginSubtitle: "ادخل إلى حسابك",
     email: "البريد الإلكتروني",
     password: "كلمة المرور",
@@ -138,7 +138,6 @@ export const ar: Translation = {
     appleUnfinished: "لم يكتمل تسجيل الدخول باستخدام Apple. حاول مجددًا.",
     orDivider: "أو",
     loggingIn: "نُدخلك إلى حسابك…",
-    noAccount: "ليس لديك حساب؟ أنشئ حسابًا",
     signupTitle: "أنشئ حسابك",
     signupSubtitle: "انضم إلى KnowFlow اليوم",
     hasAccount: "لديك حساب؟ ادخل إليه",

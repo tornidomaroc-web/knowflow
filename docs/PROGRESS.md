@@ -451,6 +451,12 @@ bodies total 37,095 bytes. **This retires the Option C frozen-tail invariant by 
 existed only to police a boundary inside an unreviewable single line, and the append-only rule above
 supersedes it. No bespoke hash is needed for future updates: the diff is the proof.
 
+### 2026-11-29 - #360 login first merged: every signed-out entry lands on sign-in (the #313 sign-up-first rule and its kf-seen mark are gone); the login title becomes a neutral "Welcome"
+
+- **#360, login first (2f5d204d4e729d14952e2a158e048f8b0e8a23fc, merged 2026-11-29; head 6b9004f):** every signed-out entry, in the app and on the web, lands on /login, which carries a full-width Create account button (`nav.createAccount`). No device mark is read or written: the `kf-seen` cookie and `src/lib/first-screen.ts` are removed. This supersedes the 2026-11-11 entry for #313 (activation 3), where a fresh install opened on sign-up and a returning device on sign-in. Proof: `scripts/verify-login-first.mjs` in typecheck.yml. design-c check 22 no longer compares /login with main. Still owed: the deploy and the relay signed-in proof.
+- **Login title (the login-title PR):** since every new student now sees sign-in first, `auth.loginTitle` changes from "Welcome back" / "أهلًا بعودتك" to the owner-approved "Welcome" / "مرحبًا بك" (batch `docs/copy/ARABIC_STRINGS_public_v4.md`). `auth.noAccount`, unread since #360, is deleted from both dictionaries and listed as retired in `scripts/verify-arabic-copy.mjs` (534 leaves).
+- **Open:** ios-smoke.yml still has comments that name `src/lib/first-screen.ts` and the kf-seen mark. Fix them in the next ios/ PR (editing it here would start a macOS run).
+
 ### 2026-11-12 - #318 to #322 merged: the sample file (audit cause 9) live and proven on a device; #318 never deployed
 
 **No Section 7 block is edited.** Rows 42, 69 and 81 untouched. Merge SHAs and run results below were read from GitHub on 2026-11-12.
