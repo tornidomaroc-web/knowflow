@@ -65,17 +65,18 @@ the app only (`platform === 'native'`). The web is unchanged.
 
 Why it is true:
 
-- After `signUp` succeeds in the app, `markSeenAfterSignUp` writes `kf-seen=1`
-  (`src/app/[locale]/signup/page.tsx:87`, `src/lib/first-screen.ts:64-66`).
-- The mail link opens in Safari (no universal links), so its session never
-  reaches the app (`src/lib/first-screen.ts:52-61`).
-- The app's first request goes to the dashboard; signed out, the middleware
-  sends a native device holding `kf-seen=1` to sign-in
-  (`src/middleware.ts:133`, `src/lib/first-screen.ts:47-50`,
-  `src/lib/supabase/middleware.ts:43`). Activation 3's signed-in iOS run
-  asserts it (`landing-app-seen` lands on login).
+- When the mail link opens in Safari, its session stays in Safari and does
+  not reach the app.
+- Since #360 (login first), every signed-out entry, in the app and on the web,
+  lands on sign-in: a signed-out request for the dashboard is sent to
+  `/{locale}/login` (`src/middleware.ts:124-127`,
+  `src/lib/supabase/middleware.ts:39-40`). Sign-in carries a full-width
+  Create account button (`nav.createAccount`). No device mark is read or
+  written: the `kf-seen` cookie and `src/lib/first-screen.ts`, which sent only
+  a returning device to sign-in (activation 3), are gone;
+  `scripts/verify-login-first.mjs` proves it.
 - If the app is still open, the student comes back to this same sign-up page,
-  with the notice and the sign-in link under the form (`signup/page.tsx:239`).
+  with the notice and the sign-in link under the form (`signup/page.tsx:231`).
   Either way "sign in" is the next step.
 
 ## Reused, approved strings (no change)
