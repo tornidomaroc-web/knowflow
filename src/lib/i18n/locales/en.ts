@@ -130,7 +130,7 @@ export const en = {
   auth: {
     loginLabel: "Sign In",
     signupLabel: "Sign Up",
-    loginTitle: "Welcome back",
+    loginTitle: "Welcome",
     loginSubtitle: "Sign in to your account",
     email: "Email",
     password: "Password",
@@ -148,7 +148,6 @@ export const en = {
     appleUnfinished: "Sign in with Apple did not finish. Try again.",
     orDivider: "or",
     loggingIn: "Signing in...",
-    noAccount: "Don't have an account? Sign up",
     signupTitle: "Create Account",
     signupSubtitle: "Join KnowFlow today",
     hasAccount: "Already have an account? Sign in",

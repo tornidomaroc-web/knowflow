@@ -1,7 +1,7 @@
 # Every Arabic UI string, by screen
 
-Generated 2026-11-21 by `scripts/export-arabic-strings.mjs` from
-`src/lib/i18n/locales/ar.ts` and `en.ts`. **535 Arabic strings.**
+Generated 2026-11-29 by `scripts/export-arabic-strings.mjs` from
+`src/lib/i18n/locales/ar.ts` and `en.ts`. **534 Arabic strings.**
 
 How to use it: rewrite the Arabic column in a friendly voice for young
 students; keep every `{placeholder}` exactly as it is (it is filled by the
@@ -138,7 +138,7 @@ file is not read by the app.
 |---|---|---|
 | `auth.loginLabel` | تسجيل الدخول | Sign In |
 | `auth.signupLabel` | حساب جديد | Sign Up |
-| `auth.loginTitle` | أهلًا بعودتك | Welcome back |
+| `auth.loginTitle` | مرحبًا بك | Welcome |
 | `auth.loginSubtitle` | ادخل إلى حسابك | Sign in to your account |
 | `auth.email` | البريد الإلكتروني | Email |
 | `auth.password` | كلمة المرور | Password |
@@ -154,7 +154,6 @@ file is not read by the app.
 | `auth.appleUnfinished` | لم يكتمل تسجيل الدخول باستخدام Apple. حاول مجددًا. | Sign in with Apple did not finish. Try again. |
 | `auth.orDivider` | أو | or |
 | `auth.loggingIn` | نُدخلك إلى حسابك… | Signing in... |
-| `auth.noAccount` | ليس لديك حساب؟ أنشئ حسابًا | Don't have an account? Sign up |
 | `auth.signupTitle` | أنشئ حسابك | Create Account |
 | `auth.signupSubtitle` | انضم إلى KnowFlow اليوم | Join KnowFlow today |
 | `auth.hasAccount` | لديك حساب؟ ادخل إليه | Already have an account? Sign in |
