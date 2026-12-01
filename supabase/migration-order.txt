@@ -157,3 +157,12 @@
 # (the VERIFY query's twelve rows, grants, RLS, both routes' writes). Applied to
 # production by hand BEFORE the merge, with the owner's yes.
 20261118_apple_subscriptions.sql  apply
+# 20261201_quiz_mistakes is G3 (spaced review of quiz mistakes), PR 1 of 2,
+# server half: one table, public.quiz_mistakes, one row per quiz item a student
+# attempted and got wrong, written by /api/quiz/submit. RLS own-rows, with the
+# insert/update policies proving the item is the student's own through the
+# quiz_items -> knowledge_bases chain; anon holds nothing. Proved by
+# scripts/verify-mistakes-db.mjs (the VERIFY query's eight rows, twice, RLS,
+# cascades, the real record.ts write). Applied to production by hand BEFORE
+# the merge, with the owner's yes.
+20261201_quiz_mistakes.sql  apply

@@ -390,6 +390,12 @@ legalScreens(add, { APP, SAFARI, DESK, DESKTOP });
 // so every /login screen (the Apple gate ones included), and landing-app that now lands there, leaves
 // check 22. Registered after every module that adds screens; every other screen stays held.
 for (const s of SCREENS) if (s.path === 'login' || s.lands === 'login') s.same = false;
+// G3 PR 1 (server half): /privacy gains one sentence ("When you answer a quiz, ...") and its
+// "Last updated" date, so every /privacy screen leaves check 22 on purpose. Per screen, and AFTER
+// every screen module, so nothing else is released; check 35 still runs on them. On main no /privacy
+// screen was held (legal.mjs registers after check 22's marking): this states the exception
+// rather than relying on that order.
+for (const s of SCREENS) if (s.path === 'privacy') s.same = false;
 // Check 31: the one write-review URL, read from src/lib/review/bridge.ts.
 const HREF31 = rateHref(resolve('.'));
 // Check 31's line rules (fix 2 of #345): the approved description, read from en.ts and ar.ts.

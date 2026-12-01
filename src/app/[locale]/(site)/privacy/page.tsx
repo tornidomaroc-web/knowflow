@@ -11,12 +11,12 @@ export default async function PrivacyPage({ params }: { params: Promise<{ locale
     <div className="py-24" dir={isRtl ? 'rtl' : 'ltr'}>
       <div className="max-w-3xl mx-auto px-6 text-muted-foreground text-start [text-wrap:pretty] [&_h1]:text-balance [&_h2]:text-balance">
         <h1 className="text-[2rem] leading-[1.2] sm:text-5xl font-bold mb-4 text-foreground">Privacy Policy</h1>
-        <p className="text-sm uppercase tracking-wide font-medium text-primary mb-12">Last updated: November 2026</p>
+        <p className="text-sm uppercase tracking-wide font-medium text-primary mb-12">Last updated: December 2026</p>
 
         <p className="mb-6">This Privacy Policy applies to KnowFlow, the study service at tryknowflow.com. KnowFlow is operated by Abdelfettah Amellah, and the contact address given below reaches the person responsible for it.</p>
 
         <h2 className="text-2xl font-semibold mt-8 mb-4 text-foreground">Information We Collect</h2>
-        <p className="mb-6">We collect information you provide directly to us when you create an account, upload materials, or contact us. This includes your name, your email address, and the content of the files you upload to your subjects.</p>
+        <p className="mb-6">We collect information you provide directly to us when you create an account, upload materials, or contact us. This includes your name, your email address, and the content of the files you upload to your subjects. When you answer a quiz, we keep which questions you got wrong and when to show them to you again, so you can review them.</p>
 
         <h2 className="text-2xl font-semibold mt-8 mb-4 text-foreground">How We Use Your Information</h2>
         <p className="mb-6">We use what we collect to run KnowFlow: to store your materials, to answer your questions from them, to generate summaries and quizzes, and to count your usage against <PlatformText web="the limits of your plan" app="your account's limits" />. We do not sell your personal data or the content of your materials, and we do not use them for advertising.</p>

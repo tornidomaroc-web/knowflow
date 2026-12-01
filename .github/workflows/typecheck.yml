@@ -341,6 +341,15 @@ jobs:
       - name: Verify parallel server reads on home and Ask send (item 10)
         run: node --experimental-strip-types scripts/verify-perf-home-ask.mjs
 
+      # G3, PR 1 (server half): the mistakes schedule (1/3/7/14, wrong resets,
+      # a quiz retake's right answer changes nothing, the local day in kf_tz
+      # with the streak's default), and /api/quiz/submit driven for real: only
+      # attempted wrong answers are upserted, together with the study event,
+      # fail-open; isAttempted defined once; correct_index never selected
+      # outside grading.
+      - name: Verify the mistakes schedule and the quiz submit's mistakes write (G3 PR 1)
+        run: node --experimental-strip-types scripts/verify-mistakes-schedule.mjs
+
       # Register #121: six defects seen on production 2026-09-25 (the Apple gate, the
       # RTL canvas, the Continue card bidi, content-based suggestions, one date
       # format, the material action grid), each held here.
@@ -710,7 +719,7 @@ jobs:
   # and role by role, against Supabase's own postgres image (db-types' digest)
   # with every migration applied in the manifest's order, and PostgREST with a
   # JWT secret generated for the run: the declared intended-writers matrix
-  # (15 tables x anon/authenticated/service_role x SELECT/INSERT/UPDATE/DELETE)
+  # (16 tables x anon/authenticated/service_role x SELECT/INSERT/UPDATE/DELETE)
   # is asserted line for line against the SAME statement the production read
   # uses (scripts/sql/read-public-grants.sql), so a migration that creates a
   # table and forgets its REVOKE, or a REVOKE that over-reaches, goes red; the
@@ -838,3 +847,41 @@ jobs:
             echo "KF_APPLE_PLANT=skip PASSED: the proof does not depend on the migration"; cat plant-skip.log; exit 1
           fi
           echo "KF_APPLE_PLANT=skip failed, as it must:"; grep -E 'FAIL|passed,' plant-skip.log | head -40
+
+  # G3, PR 1 of 2 (server half): supabase/migrations/20261201_quiz_mistakes.sql
+  # (applied to production BY HAND before the merge) against Supabase's postgres
+  # image with every migration in the manifest's order, and PostgREST with
+  # run-only JWTs. The migration's own VERIFY query must answer its eight rows,
+  # twice (idempotent); the REAL writer (src/lib/mistakes/record.ts) records
+  # and resets as the student; another student reads nothing, cannot plant a
+  # row for them or against their quiz item, cannot update or delete theirs;
+  # anon holds nothing; deleting a material or the account cascades. Then the
+  # same proof with the migration left out must FAIL. Its own job, NOT required
+  # (a new check proves itself on main first, as public-grants did).
+  mistakes-db:
+    needs: detect
+    if: ${{ !cancelled() && needs.detect.outputs.code != 'no' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+
+      - name: Set up Node
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: 22.23.1
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify the quiz_mistakes table, its RLS, grants and cascades, and the real writer on real Postgres
+        run: node --experimental-strip-types scripts/verify-mistakes-db.mjs
+
+      - name: The same proof must FAIL without the migration
+        run: |
+          if KF_MISTAKES_PLANT=skip node --experimental-strip-types scripts/verify-mistakes-db.mjs > plant-skip.log 2>&1; then
+            echo "KF_MISTAKES_PLANT=skip PASSED: the proof does not depend on the migration"; cat plant-skip.log; exit 1
+          fi
+          echo "KF_MISTAKES_PLANT=skip failed, as it must:"; grep -E 'FAIL|passed,|Error' plant-skip.log | head -40

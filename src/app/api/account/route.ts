@@ -19,8 +19,8 @@ import { appleIdentitySub, exchangeAppleCode, revokeAppleToken, type AppleExchan
  *
  * THIS IS NOT RECOVERABLE. There is no soft-delete, no grace period and no
  * undo. The cascade destroys profiles, knowledge_bases, documents, chunks,
- * conversations, messages, quizzes, quiz_items, study_events, usage_counters and
- * subscriptions; the storage sweep destroys the uploaded files; the Paddle
+ * conversations, messages, quizzes, quiz_items, quiz_mistakes (G3), study_events,
+ * usage_counters and subscriptions; the storage sweep destroys the uploaded files; the Paddle
  * cancellation is not reversible by API. Nothing in this repository establishes
  * a verified restore path, so none is assumed. The typed-email confirmation
  * exists because the action is unrecoverable, not because it is unusual.

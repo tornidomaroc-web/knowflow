@@ -186,7 +186,8 @@ export async function deleteAccount(
 
   // ---- 4. The account. One statement; the cascade removes profiles,
   // knowledge_bases, documents, chunks, conversations, messages, quizzes,
-  // quiz_items, study_events, usage_counters and subscriptions beneath it.
+  // quiz_items, quiz_mistakes (G3, by its user_id and by its quiz item),
+  // study_events, usage_counters and subscriptions beneath it.
   // Verified live on 2026-08-29: five spine columns NOT NULL, six delete rules
   // CASCADE (register #62). ----
   const { error: deleteError } = await admin.auth.admin.deleteUser(userId);
