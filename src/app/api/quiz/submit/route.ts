@@ -1,7 +1,11 @@
 import { NextResponse } from 'next/server';
+import { cookies } from 'next/headers';
 import { createClient } from '@/lib/supabase/server';
 import { recordStudyEvent } from '@/lib/study-events';
 import { withServerTiming } from '@/lib/server-timing';
+import { isAttempted } from '@/lib/quiz-grading';
+import { recordQuizMistakes } from '@/lib/mistakes/record';
+import { TIME_ZONE_COOKIE } from '@/lib/streak';
 
 // Well-formed-UUID gate. Applied to `quiz_id` BEFORE any DB query on purpose:
 // `quizzes.id` is a `uuid` column, so a malformed value reaches Postgres as
@@ -61,26 +65,10 @@ function readSelectedIndex(raw: unknown): number | null {
   return raw;
 }
 
-// ATTEMPTED means the student picked a REAL option on this item: a non-negative
-// integer that indexes inside this item's own `options`.
-//
-// THE SINGLE DEFINITION. Two independent decisions now hinge on it, and they must
-// never drift apart:
-//   1. the answer-key reveal (register #29) — an attempt earns `correct_index`;
-//   2. the P5.2 `quiz_submitted` study event — a submission with zero attempts is
-//      not studying and emits nothing.
-// Both bugs it closes are the same bug. `{"answers": []}` once revealed the whole
-// key for zero attempts; an all-`99` body did the same while selecting nothing,
-// because `readSelectedIndex` accepts ANY non-negative integer, so "not null" is
-// not a sufficient test. The streak has the identical hole: without the in-range
-// bound, one empty POST per day sustains a streak forever.
-//
-// Hoisted out of the grading loop so the emit gate CANNOT quietly grow a second,
-// weaker copy of this rule. If this predicate is ever loosened, the reveal and the
-// streak loosen together, visibly, in one place.
-function isAttempted(selected: number | null, optionCount: number): boolean {
-  return selected !== null && selected < optionCount;
-}
+// ATTEMPTED (a real in-range pick) is defined ONCE, in src/lib/quiz-grading.ts,
+// and imported here. It decides the answer-key reveal (register #29), the P5.2
+// `quiz_submitted` study event, and (G3) which answers enter `quiz_mistakes`.
+// See that module: a second, weaker copy of the rule is the failure mode.
 
 async function handlePOST(request: Request) {
   try {
@@ -201,6 +189,9 @@ async function handlePOST(request: Request) {
     // below reads the predicate's actual output rather than re-deriving it. See
     // isAttempted's note: a second copy of that rule is the failure mode.
     let attemptedCount = 0;
+    // G3: the items attempted AND wrong, in item order. Only these enter
+    // quiz_mistakes; a right answer (even in a retake) and a skipped item do not.
+    const wrongItemIds: string[] = [];
 
     const results: GradedResult[] = items.map((item) => {
       const has = submitted.has(item.id);
@@ -215,6 +206,7 @@ async function handlePOST(request: Request) {
         selected_index: selected,
         is_correct: attempted && selected === item.correct_index,
       };
+      if (attempted && !result.is_correct) wrongItemIds.push(item.id);
 
       // Reveal the key ONLY as feedback on a real attempt. Unattempted items come
       // back { item_id, selected_index: null, is_correct: false } with no
@@ -229,7 +221,7 @@ async function handlePOST(request: Request) {
     const score = results.filter((r) => r.is_correct).length;
     const total = items.length;
 
-    // 8. Grading is STATELESS — nothing is persisted. `quiz_attempts` was dropped in
+    // 8. The GRADE is stateless — no attempt row is persisted. `quiz_attempts` was dropped in
     //    P5.0 (migration 20260709_quiz_attempts_drop.sql): it cascaded through
     //    quizzes → documents, so deleting one material erased attempts beneath it.
     //    That is right for content-lifecycle data and exactly wrong for a streak,
@@ -260,8 +252,26 @@ async function handlePOST(request: Request) {
     //
     //    Fails open: recordStudyEvent never throws, so a lost bookkeeping row can
     //    never cost a student their grade.
+    //
+    // 10. G3 mistakes. Every attempted wrong answer is upserted into
+    //    quiz_mistakes (stage 0, due the student's local day + 1, from the
+    //    `kf_tz` cookie with the streak's default zone). Started TOGETHER with
+    //    the study event, so it adds no round trip. Fails open exactly like
+    //    recordStudyEvent: recordQuizMistakes never throws, and nothing it does
+    //    reaches the response below.
     if (attemptedCount > 0) {
-      await recordStudyEvent(supabase, 'quiz_submitted');
+      // Read here, not at the top: a cookie problem must not be able to cost
+      // the grade either. No cookie or an unreadable one -> the default zone.
+      let timeZone: string | undefined;
+      try {
+        timeZone = (await cookies()).get(TIME_ZONE_COOKIE)?.value;
+      } catch {
+        timeZone = undefined;
+      }
+      await Promise.all([
+        recordStudyEvent(supabase, 'quiz_submitted'),
+        recordQuizMistakes(supabase, user.id, wrongItemIds, new Date(), timeZone),
+      ]);
     }
 
     return NextResponse.json({

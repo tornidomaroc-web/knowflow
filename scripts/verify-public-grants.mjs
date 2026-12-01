@@ -6,7 +6,7 @@
  * no production contact.
  *
  * WHAT IS ASSERTED.
- *   1. THE MATRIX. For each of the 15 tables and each API role (`anon`,
+ *   1. THE MATRIX. For each of the 16 tables and each API role (`anon`,
  *      `authenticated`, `service_role`), which of SELECT, INSERT, UPDATE,
  *      DELETE the role holds, read with `has_table_privilege` by the SAME
  *      statement the production read uses (`scripts/sql/read-public-grants.sql`,
@@ -86,6 +86,7 @@ const INTENDED = {
   messages:                 { anon: 'r',    authenticated: 'rawd', service_role: 'rawd' },
   profiles:                 { anon: 'r',    authenticated: 'rawd', service_role: 'rawd' },
   quiz_items:               { anon: 'r',    authenticated: 'rawd', service_role: 'rawd' },
+  quiz_mistakes:            { anon: '',     authenticated: 'rawd', service_role: 'rawd' }, // 20261201, G3 (RLS own rows)
   quizzes:                  { anon: 'r',    authenticated: 'rawd', service_role: 'rawd' },
   study_events:             { anon: 'r',    authenticated: 'r',    service_role: 'rawd' }, // PR A
   subscriptions:            { anon: 'r',    authenticated: 'r',    service_role: 'rawd' }, // 20261004
@@ -107,6 +108,7 @@ const POLICIES = {
   messages: ['Users can manage own messages'],
   profiles: ['Users can manage own profile'],
   quiz_items: ['Users can manage own quiz_items'],
+  quiz_mistakes: ['Users can delete own quiz_mistakes', 'Users can insert own quiz_mistakes', 'Users can read own quiz_mistakes', 'Users can update own quiz_mistakes'],
   quizzes: ['Users can manage own quizzes'],
   study_events: ['Users can read own study events'],
   subscriptions: ['Users can view own subscription'],
@@ -273,7 +275,12 @@ for (const t of tables) {
 for (const d of DROPPED) {
   check(`no policy named "${d}" exists (PR A drops it)`, !pol.some((p) => p[1] === d));
 }
-check('every policy is PERMISSIVE and for roles=public', pol.every((p) => p[2].includes('permissive=PERMISSIVE roles=public')));
+// quiz_mistakes (20261201, G3) is the one table whose policies are scoped `to authenticated`
+// (stricter than public: anon has no grant on it either). Every other policy stays roles=public.
+check('every policy is PERMISSIVE; roles=public, except the four of quiz_mistakes, which are roles=authenticated',
+  pol.every((p) => p[2].includes(p[0] === 'quiz_mistakes' ? 'permissive=PERMISSIVE roles=authenticated' : 'permissive=PERMISSIVE roles=public')) &&
+  pol.filter((p) => p[0] === 'quiz_mistakes').length === 4,
+  pol.filter((p) => !p[2].includes(p[0] === 'quiz_mistakes' ? 'roles=authenticated' : 'roles=public')).map((p) => `${p[0]}: ${p[1]} (${p[2]})`).join(' ; '));
 
 // --- fixture: one student, through the real signup trigger ----------------------------
 const A = '0000000a-0000-4000-8000-000000000137';
@@ -341,7 +348,7 @@ await refused('A INSERTs into subscriptions (20261004)', () => asA.from('subscri
 const probeRow = {
   account_deletion_orphans: {}, ai_spend: { user_id: A, kind: 'answer', usd: 0 }, apple_subscriptions: { user_id: A, status: 'active' }, chunks: { chunk_index: 0, content: 'x' }, conversations: { user_id: A }, documents: { filename: 'x' },
   knowledge_bases: { user_id: A, name: 'x' }, messages: { role: 'user', content: 'x' }, profiles: { id: A, email: 'x@example.invalid' },
-  quiz_items: { question: 'x', options: ['a'], correct_index: 0, position: 0 }, quizzes: {}, study_events: { user_id: A, kind: 'quiz_submitted' },
+  quiz_items: { question: 'x', options: ['a'], correct_index: 0, position: 0 }, quiz_mistakes: { user_id: A, quiz_item_id: A, due_on: '2026-12-02' }, quizzes: {}, study_events: { user_id: A, kind: 'quiz_submitted' },
   subscriptions: { user_id: A, status: 'active' }, usage_counters: { user_id: A }, waitlist: { email: 'anon@example.invalid' },
 };
 // PostgREST refuses an UPDATE or DELETE with no filter (21000) before Postgres
@@ -349,7 +356,7 @@ const probeRow = {
 // the one table without `id`. The value matches nothing; the grant, not the
 // row, is what answers.
 const NOBODY = '00000000-0000-4000-8000-000000000000';
-const keyOf = (t) => (t === 'usage_counters' ? 'user_id' : 'id');
+const keyOf = (t) => (t === 'usage_counters' || t === 'quiz_mistakes' ? 'user_id' : 'id');
 const probeSet = (t) => (t === 'quizzes' ? { model: 'x' } : t === 'account_deletion_orphans' ? { user_id: NOBODY } : probeRow[t]);
 for (const t of tables) {
   await refused(`anon INSERTs into ${t}`, () => anon.from(t).insert(probeRow[t]));
@@ -465,7 +472,12 @@ await allowed('A DELETEs chunks (the ingestion service, before re-embedding; the
 const conv = await allowed('A INSERTs a conversations row (/api/agent)', () => asA.from('conversations').insert({ kb_id: kb.id, user_id: A }).select('id').single(), (d) => !!d?.id);
 await allowed('A INSERTs a messages row (/api/agent)', () => asA.from('messages').insert({ conversation_id: conv.id, role: 'user', content: 'q' }).select('id'), (d) => d.length === 1);
 const quiz = await allowed('A INSERTs a quizzes row (/api/quiz/generate)', () => asA.from('quizzes').insert({ document_id: doc.id }).select('id').single(), (d) => !!d?.id);
-await allowed('A INSERTs quiz_items (/api/quiz/generate)', () => asA.from('quiz_items').insert({ quiz_id: quiz.id, question: 'q', options: ['a', 'b'], correct_index: 0, position: 0 }).select('id'), (d) => d.length === 1);
+const qItems = await allowed('A INSERTs quiz_items (/api/quiz/generate)', () => asA.from('quiz_items').insert({ quiz_id: quiz.id, question: 'q', options: ['a', 'b'], correct_index: 0, position: 0 }).select('id'), (d) => d.length === 1);
+// G3 (20261201): the verbs authenticated keeps on quiz_mistakes, as /api/quiz/submit
+// (upsert) and the review submit of PR 2 (update, delete) use them.
+await allowed('A UPSERTs a quiz_mistakes row on their own item (/api/quiz/submit, src/lib/mistakes/record.ts)', () => asA.from('quiz_mistakes').upsert({ user_id: A, quiz_item_id: qItems[0].id, stage: 0, due_on: '2026-12-02' }, { onConflict: 'user_id,quiz_item_id' }).select('stage'), (d) => d.length === 1 && d[0].stage === 0);
+await allowed('A UPDATEs it (stage 1, the review submit)', () => asA.from('quiz_mistakes').update({ stage: 1, due_on: '2026-12-05' }).eq('quiz_item_id', qItems[0].id).select('stage'), (d) => d.length === 1 && d[0].stage === 1);
+await allowed('A DELETEs it (the fourth right answer in review)', () => asA.from('quiz_mistakes').delete().eq('quiz_item_id', qItems[0].id).select('stage'), (d) => d.length === 1);
 await allowed('A DELETEs the quizzes row (/api/quiz/generate on a failed regeneration)', () => asA.from('quizzes').delete().eq('id', quiz.id).select('id'), (d) => d.length === 1);
 await allowed('A DELETEs the documents row (material deletion, the session client)', () => asA.from('documents').delete().eq('id', doc.id).select('id'), (d) => d.length === 1);
 

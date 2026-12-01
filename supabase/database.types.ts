@@ -410,6 +410,44 @@ export type Database = {
           },
         ]
       }
+      quiz_mistakes: {
+        Row: {
+          created_at: string
+          due_on: string
+          last_wrong_at: string
+          quiz_item_id: string
+          stage: number
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          due_on: string
+          last_wrong_at?: string
+          quiz_item_id: string
+          stage?: number
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          due_on?: string
+          last_wrong_at?: string
+          quiz_item_id?: string
+          stage?: number
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "quiz_mistakes_quiz_item_id_fkey"
+            columns: ["quiz_item_id"]
+            isOneToOne: false
+            referencedRelation: "quiz_items"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       quizzes: {
         Row: {
           created_at: string | null
