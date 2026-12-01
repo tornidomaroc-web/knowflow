@@ -7,7 +7,7 @@ import type { ActivityItem } from '@/components/dashboard/RecentActivity'
 import { getCurrentStreak, TIME_ZONE_COOKIE } from '@/lib/streak'
 import { Locale, useTranslation, resolveLocale } from '@/lib/i18n'
 import { pluralize } from '@/lib/i18n/plural'
-import { getEntitlement } from '@/lib/entitlement'
+import { getRequestEntitlement, getRequestUser } from '@/lib/supabase/request-user'
 import { FREE_LIMITS, PRO_LIMITS } from '@/lib/limits'
 import { DAILY_CAPS } from '@/lib/rate-limit'
 import { keptUploadsToday } from '@/lib/upload-allowance'
@@ -34,9 +34,11 @@ export default async function DashboardPage({
   const safeLocale: Locale = resolveLocale(locale)
   const t = useTranslation(safeLocale)
 
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  // The auth check, shared with the layout's for this render (request-user.ts):
+  // one call to the auth server, not two. Still before every read below.
+  const user = await getRequestUser()
   if (!user) redirect(`/${safeLocale}/login`)
+  const supabase = await createClient()
   // Which shell asked: inside the app the home carries no Upgrade link
   // (Apple 3.1.1(a); src/lib/platform.ts).
   const platform = await currentPlatform()
@@ -65,6 +67,7 @@ export default async function DashboardPage({
     subjectRows,
     materialRows,
     sampleDocs,
+    { data: recentActivity },
   ] = await Promise.all([
     supabase.from('knowledge_bases').select('*', { count: 'exact', head: true }),
     supabase.from('documents').select('*', { count: 'exact', head: true }),
@@ -73,7 +76,8 @@ export default async function DashboardPage({
     // Fail SOFT, and free is the safe direction to fail in: a Pro user briefly
     // shown free ceilings is a cosmetic wrong number, whereas a free user shown
     // Pro ceilings would be a promise the product does not keep.
-    getEntitlement(user.id).catch(() => ({ tier: 'free' as const })),
+    // The layout's read for this render, not a second one (request-user.ts).
+    getRequestEntitlement(user.id).catch(() => ({ tier: 'free' as const })),
     // usage_counters is read-own (no insert/update policy); `maybeSingle` because
     // a student who has done nothing TODAY has no row at all, which is a zero and
     // not an error.
@@ -94,13 +98,14 @@ export default async function DashboardPage({
     supabase.from('documents').select('id, kb_id, status, chunk_count, embedding_status, summary_generated_at, created_at'),
     // The sample file (audit cause 9), a separate tolerant read (sample-file-server.ts).
     sampleDocuments(supabase),
+    // Perf: the recent conversations need nothing from the reads above, so
+    // they ride in the same Promise.all instead of a round trip of their own.
+    supabase
+      .from('conversations')
+      .select('id, created_at, platform, knowledge_bases(name)')
+      .order('created_at', { ascending: false })
+      .limit(20),
   ])
-
-  const { data: recentActivity } = await supabase
-    .from('conversations')
-    .select('id, created_at, platform, knowledge_bases(name)')
-    .order('created_at', { ascending: false })
-    .limit(20)
   logPageTiming('home', timing)
 
   const isPro = entitlement.tier === 'pro'
