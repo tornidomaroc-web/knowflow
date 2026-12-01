@@ -181,11 +181,14 @@ async function handlePOST(request: Request) {
     // subject that is not the caller's reads as empty and is refused the same
     // way. If the read itself fails, the question goes on as before rather
     // than refusing a student who may well have material.
-    const { data: readyRows, error: readyError } = await supabase
-      .from('documents')
-      .select('status, chunk_count, embedding_status')
-      .eq('kb_id', kb_id)
-      .eq('status', 'ready');
+    //
+    // Perf: the ready read and the AI allowance read (below) are both reads
+    // and neither needs the other, so they start together; their verdicts are
+    // still applied in the order they always were.
+    const [{ data: readyRows, error: readyError }, allowance] = await Promise.all([
+      supabase.from('documents').select('status, chunk_count, embedding_status').eq('kb_id', kb_id).eq('status', 'ready'),
+      checkAiAllowance(user.id, safeLocale),
+    ]);
     if (readyError) {
       console.error('[ask-material] ready files not read; asking as before:', readyError.message);
     } else if (!hasAnswerableMaterial(readyRows)) {
@@ -202,7 +205,7 @@ async function handlePOST(request: Request) {
     // Anthropic and Voyage AI in the last 30 days, against its ceiling. Before
     // the daily counter, so a refused question is not counted, embedded, sent
     // or recorded. text/plain with the code in a header, like every refusal here.
-    const allowance = await checkAiAllowance(user.id, safeLocale);
+    // (Read above, together with the ready files; applied here, after them.)
     if (!allowance.allowed) {
       const headers: Record<string, string> = { 'Content-Type': 'text/plain' };
       if (allowance.code) headers['X-KF-Refusal'] = allowance.code;
@@ -212,8 +215,17 @@ async function handlePOST(request: Request) {
     // B7 cost guard: burst + daily query cap, in front of the expensive
     // embed/retrieve/Claude work. Returned as text/plain (not JSON) so the
     // streaming client renders the message cleanly while the status is a real 429.
+    //
+    // Perf: the monthly conversation count is a read that does not depend on
+    // the daily counter, so it starts together with it. It still starts only
+    // after the material and allowance verdicts above, and its verdict is
+    // still applied after the daily counter's, exactly as before (a question
+    // refused for the month has been counted for the day, as it always was).
     const platform = platformFromRequest(request);
-    const limit = await enforceLimit(user.id, 'query', safeLocale, platform);
+    const [limit, convoLimit] = await Promise.all([
+      enforceLimit(user.id, 'query', safeLocale, platform),
+      checkConversationLimit(user.id),
+    ]);
     if (!limit.allowed) {
       return new Response(limit.error, {
         status: limit.status,
@@ -221,7 +233,6 @@ async function handlePOST(request: Request) {
       });
     }
 
-    const convoLimit = await checkConversationLimit(user.id);
     if (!convoLimit.allowed) {
       // Tier-correct: real per-tier monthly limit; only free users get the
       // upgrade prompt (a Pro user is already on the top tier).
@@ -245,55 +256,84 @@ async function handlePOST(request: Request) {
 
     // 1. Embed the query and retrieve relevant chunks (RLS still applies because
     //    the RPC is SECURITY INVOKER).
-    let chunks: MatchedChunk[] = [];
-    try {
-      let voyageTokens: unknown;
-      const queryEmbedding = await embedQuery(message, (t) => { voyageTokens = t; });
-      // Voyage was paid: record it now, whatever retrieval does next.
-      const embedSpend = queryEmbedSpend(voyageTokens, message);
-      await recordAiSpend(user.id, 'query_embed', embedSpend.usd, embedSpend.estimated);
-      const { data, error } = await supabase.rpc('match_chunks', {
-        // pgvector's `vector` argument is generated as `string`, but the RPC
-        // accepts a JSON number[] on the wire and postgREST coerces it to a
-        // vector — which is how this has always run. Type-only assertion; the
-        // value passed is unchanged (still the number[] from embedQuery), so
-        // there is no runtime behaviour change.
-        query_embedding: queryEmbedding as unknown as string,
-        match_kb_id: kb_id,
-        match_count: MATCH_COUNT,
-        match_threshold: 0.3,
-      });
-      if (error) {
-        console.error('match_chunks error:', error.message);
-      } else {
-        chunks = (data ?? []) as MatchedChunk[];
+    //    Perf: this chain (the embedding, then the spend record and the match
+    //    together, then the page columns) runs alongside the history read of
+    //    step 2, which needs none of it. Both start only after every check
+    //    above has passed.
+    const retrieve = async () => {
+      let chunks: MatchedChunk[] = [];
+      try {
+        let voyageTokens: unknown;
+        const queryEmbedding = await embedQuery(message, (t) => { voyageTokens = t; });
+        // Voyage was paid: record it now, whatever retrieval does next.
+        const embedSpend = queryEmbedSpend(voyageTokens, message);
+        // The record and the match need nothing from each other: started together.
+        const [, { data, error }] = await Promise.all([
+          recordAiSpend(user.id, 'query_embed', embedSpend.usd, embedSpend.estimated),
+          supabase.rpc('match_chunks', {
+            // pgvector's `vector` argument is generated as `string`, but the RPC
+            // accepts a JSON number[] on the wire and postgREST coerces it to a
+            // vector — which is how this has always run. Type-only assertion; the
+            // value passed is unchanged (still the number[] from embedQuery), so
+            // there is no runtime behaviour change.
+            query_embedding: queryEmbedding as unknown as string,
+            match_kb_id: kb_id,
+            match_count: MATCH_COUNT,
+            match_threshold: 0.3,
+          }),
+        ]);
+        if (error) {
+          console.error('match_chunks error:', error.message);
+        } else {
+          chunks = (data ?? []) as MatchedChunk[];
+        }
+      } catch (e) {
+        // RETRIEVAL INFRASTRUCTURE FAILURE — this is NOT "the knowledge base had
+        // no matching chunks". Control only reaches here when embedQuery threw:
+        // the ingestion service was unreachable, returned a non-2xx (a
+        // desynchronized INGESTION_TOKEN reads exactly like this), or
+        // INGESTION_SERVICE_URL was unset. A genuine no-match returns normally
+        // with an empty `data` and never enters this catch.
+        //
+        // We still fall through with zero chunks, so the user sees the ordinary
+        // "I can't find that in your materials" answer — indistinguishable from an
+        // empty knowledge base. THAT AMBIGUITY IS THE BUG: it is why a nine-day
+        // ingestion outage produced no Ask complaints (register #54). Changing
+        // what the user sees is deliberately NOT in this PR; what changes here is
+        // that the log line names the cause and carries a tag that can be alerted
+        // on without matching prose.
+        console.error(
+          `[retrieval-infra-failure] embedQuery threw for kb_id=${kb_id}; answering with zero chunks:`,
+          e
+        );
       }
-    } catch (e) {
-      // RETRIEVAL INFRASTRUCTURE FAILURE — this is NOT "the knowledge base had
-      // no matching chunks". Control only reaches here when embedQuery threw:
-      // the ingestion service was unreachable, returned a non-2xx (a
-      // desynchronized INGESTION_TOKEN reads exactly like this), or
-      // INGESTION_SERVICE_URL was unset. A genuine no-match returns normally
-      // with an empty `data` and never enters this catch.
-      //
-      // We still fall through with zero chunks, so the user sees the ordinary
-      // "I can't find that in your materials" answer — indistinguishable from an
-      // empty knowledge base. THAT AMBIGUITY IS THE BUG: it is why a nine-day
-      // ingestion outage produced no Ask complaints (register #54). Changing
-      // what the user sees is deliberately NOT in this PR; what changes here is
-      // that the log line names the cause and carries a tag that can be alerted
-      // on without matching prose.
-      console.error(
-        `[retrieval-infra-failure] embedQuery threw for kb_id=${kb_id}; answering with zero chunks:`,
-        e
-      );
-    }
 
-    const pages = await chunkPages(supabase, chunks.map((c) => c.id));
-    const paged = chunks.map((c) => {
-      const p = pages.get(c.id);
-      return { ...c, page_start: p?.start ?? null, page_end: p?.end ?? null, page_kind: p?.kind ?? null };
-    });
+      const pages = await chunkPages(supabase, chunks.map((c) => c.id));
+      const paged = chunks.map((c) => {
+        const p = pages.get(c.id);
+        return { ...c, page_start: p?.start ?? null, page_end: p?.end ?? null, page_kind: p?.kind ?? null };
+      });
+      return paged;
+    };
+
+    // 2. Conversation bookkeeping.
+    let convoId = conversation_id;
+    let history: { role: 'user' | 'assistant'; content: string }[] = [];
+    // Recorded for the usage log so the budget's effect is measurable, not assumed.
+    let historyDropped = 0;
+    let historyTokensEst = 0;
+
+    // The history read (an existing conversation only) and the retrieval of
+    // step 1 run together: neither needs the other's answer.
+    const historyRead = convoId
+      ? supabase
+          .from('messages')
+          .select('role, content, created_at')
+          .eq('conversation_id', convoId)
+          .order('created_at', { ascending: false })
+          .limit(10)
+      : null;
+    const [paged, historyResult] = await Promise.all([retrieve(), historyRead]);
 
     const citations: Citation[] = paged.map((c, i) => ({
       index: i + 1,
@@ -309,20 +349,8 @@ async function handlePOST(request: Request) {
     // G2: "[1] (file, p. 12)" when the page is known, "[1] (file)" as before when not.
     const contextBlock = buildContextBlock(paged);
 
-    // 2. Conversation bookkeeping.
-    let convoId = conversation_id;
-    let history: { role: 'user' | 'assistant'; content: string }[] = [];
-    // Recorded for the usage log so the budget's effect is measurable, not assumed.
-    let historyDropped = 0;
-    let historyTokensEst = 0;
-
     if (convoId) {
-      const { data: msgs } = await supabase
-        .from('messages')
-        .select('role, content, created_at')
-        .eq('conversation_id', convoId)
-        .order('created_at', { ascending: false })
-        .limit(10);
+      const msgs = historyResult?.data;
       if (msgs) {
         // LEVER 2. `msgs` arrives NEWEST-FIRST, which is what makes the walk
         // correct: spend the budget on the most recent turns and drop the oldest,
@@ -491,7 +519,7 @@ async function handlePOST(request: Request) {
               stop_reason: stopReason,
               // The single number that says whether MAX_ANSWER_TOKENS is too low.
               truncated: stopReason === 'max_tokens',
-              context_chunks: chunks.length,
+              context_chunks: paged.length,
               history_msgs: history.length,
               history_dropped: historyDropped,
               history_tokens_est: historyTokensEst,

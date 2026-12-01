@@ -2,8 +2,7 @@ import { ReactNode } from 'react';
 import { cookies } from 'next/headers';
 import { DashboardShell } from '@/components/layout/DashboardShell';
 import { PasswordReplacedNotice } from '@/components/dashboard/PasswordReplacedNotice';
-import { createClient } from '@/lib/supabase/server';
-import { getEntitlement } from '@/lib/entitlement';
+import { getRequestEntitlement, getRequestUser } from '@/lib/supabase/request-user';
 import { PASSWORD_REPLACED_COOKIE } from '@/lib/auth/password-replaced';
 import { redirect } from 'next/navigation';
 import { Locale, useTranslation, resolveLocale } from '@/lib/i18n';
@@ -27,8 +26,8 @@ export default async function DashboardLayout({
   const safeLocale: Locale = resolveLocale(locale);
   const t = useTranslation(safeLocale);
 
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  // One auth check per render, shared with the page (request-user.ts).
+  const user = await getRequestUser();
 
   if (!user) {
     redirect(`/${safeLocale}/login`);
@@ -39,7 +38,7 @@ export default async function DashboardLayout({
   // statuses ('active'/'trialing'/'past_due'), so a === 'pro' check would show
   // paying users as free. getEntitlement also uses maybeSingle internally, so a
   // user with no subscription row resolves to free instead of throwing.
-  const { tier } = await getEntitlement(user.id);
+  const { tier } = await getRequestEntitlement(user.id);
   const isPro = tier === 'pro';
 
   // Set by /api/auth/callback when Google sign-in has just taken over an
