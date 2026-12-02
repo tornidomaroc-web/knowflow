@@ -543,7 +543,8 @@ const { pluralize } = await load('src/lib/i18n/plural.ts');
     const cards = html.three.match(/data-kf-mistakes-card/g) || [];
     check('E3 three due: one card, linking to the review', cards.length === 1 && /href="\/en\/dashboard\/mistakes"[^>]*data-kf-mistakes-card|data-kf-mistakes-card[^>]*href="\/en\/dashboard\/mistakes"/.test(html.three));
     check('E3 the pill reads "3 questions" in an isolate', /data-kf-mistakes-pill[^>]*><bdi>3 questions<\/bdi>/.test(html.three), (html.three.match(/data-kf-mistakes-pill[^]*?<\/span>/) || [''])[0]);
-    const twoup = (h) => (h.match(/<section class="rise rise-2 grid grid-cols-2 gap-3\.5">[\s\S]*?<\/section>/) || [''])[0];
+    // The two-up section by its leading classes (PR #364's row-gap change made it `gap-x-3.5`).
+    const twoup = (h) => (h.match(/<section class="rise rise-2 grid grid-cols-2[^"]*">[\s\S]*?<\/section>/) || [''])[0];
     check('E3 the two-up row is unchanged by the card (the streak and New subject, two cards)', twoup(html.three) === twoup(html.absent) && (twoup(html.three).match(/data-kf-twoup="/g) || []).length === 2 && !twoup(html.three).includes('data-kf-mistakes'));
     check('E3 removing the card from the markup gives the home without it', html.three.replace(/<a [^>]*data-kf-mistakes-card[\s\S]*?<\/a>/, '') === html.absent);
   }

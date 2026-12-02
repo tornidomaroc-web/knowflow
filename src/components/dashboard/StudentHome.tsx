@@ -226,9 +226,13 @@ export function StudentHome({
       {/* The text has the width (the owner's review, 2026-11-04: the English
           title broke after "Ask your", the Arabic line left "الجواب." alone):
           a 76 pt picture and an 8 pt gap, and both lines balanced. The
-          design-c render asserts no line of one word. */}
+          design-c render asserts no line of one word.
+          BELOW 375 PX, ENGLISH ONLY (PR #364, 2026-12-02): "Ask your materials"
+          is three words, so any break leaves one alone; at 23 px it measures
+          219.7 px in a 208 px column at 360. At 21 px it is 200.6 px, one line.
+          The Arabic title (125 px) and every width from 375 up keep 23 px. */}
       <div className="min-w-0 flex-1">
-        <p data-kf-ask-title className="text-[1.4375rem] font-extrabold leading-tight [text-wrap:balance]">{labels.askTitle}</p>
+        <p data-kf-ask-title className={`text-[1.4375rem] font-extrabold leading-tight [text-wrap:balance]${en ? ' max-[374px]:text-[1.3125rem]' : ''}`}>{labels.askTitle}</p>
         <p data-kf-ask-desc className="mt-1.5 text-[0.9375rem] leading-normal text-[color:var(--clay-ask-muted)] [text-wrap:balance]">{labels.askDesc}</p>
         <span className="kf-gold mt-4 inline-flex min-h-[2.875rem] items-center gap-2 whitespace-nowrap rounded-full px-5 text-[0.9375rem] font-bold">
           {labels.askTitle}
@@ -362,10 +366,19 @@ export function StudentHome({
           </Link>
         )}
 
-        <section className="rise rise-2 grid grid-cols-2 gap-3.5">
-          <div data-kf-streak={lit ? 'lit' : 'unlit'} data-kf-twoup className="kf-streak flex min-w-0 flex-col rounded-3xl p-4">
+        {/* ── One grid for both cards (PR #364, 2026-12-02): each card spans the
+            row's three rows (icon, title row, line) as a subgrid, so a title
+            row is as tall as the taller of the two. When the streak's pill
+            cannot share its title's row (English at 360 to 375 pt, or a long
+            count at any width) it wraps to a row of its own and the New
+            subject card keeps that same room empty: the titles and the lines
+            stay at the same top. When the pill fits, every row is the height
+            it was, so the picture is unchanged. Without subgrid (iOS 15) each
+            card falls back to its own three rows, the layout before this. ── */}
+        <section className="rise rise-2 grid grid-cols-2 gap-x-3.5">
+          <div data-kf-streak={lit ? 'lit' : 'unlit'} data-kf-twoup className="kf-streak row-span-3 grid min-w-0 grid-rows-subgrid rounded-3xl p-4">
             <span data-kf-twoup-icon className="flex h-[3.25rem] w-14 items-end"><ClayFlame lit={lit} /></span>
-            <p data-kf-twoup-title className="mt-2 flex min-h-[1.625rem] flex-wrap items-center gap-2 text-[1.0625rem] font-extrabold leading-6 text-foreground">
+            <p data-kf-twoup-title className="mt-2 flex min-h-[1.625rem] flex-wrap items-center gap-2 self-start text-[1.0625rem] font-extrabold leading-6 text-foreground">
               {labels.streakLabel}
               {streak ? (
                 <span className="kf-gold-sm inline-flex h-[1.625rem] items-center rounded-full px-2.5 text-sm font-extrabold">
@@ -376,9 +389,9 @@ export function StudentHome({
             </p>
             <p data-kf-twoup-line className="mt-1 min-h-[2.25rem] text-[0.8125rem] font-medium leading-[1.125rem] text-[color:var(--clay-streak-muted)]">{lit ? labels.streakLit : labels.streakUnlit}</p>
           </div>
-          <Link href={newSubjectHref} data-kf-twoup className="kf-card pressable flex min-w-0 flex-col p-4">
+          <Link href={newSubjectHref} data-kf-twoup className="kf-card pressable row-span-3 grid min-w-0 grid-rows-subgrid p-4">
             <span data-kf-twoup-icon className="flex h-[3.25rem] w-14 items-end"><ClayNewSubject /></span>
-            <p data-kf-twoup-title className="mt-2 flex min-h-[1.625rem] items-center text-[1.0625rem] font-extrabold leading-6 text-foreground">{labels.newSubject}</p>
+            <p data-kf-twoup-title className="mt-2 flex min-h-[1.625rem] items-center self-start text-[1.0625rem] font-extrabold leading-6 text-foreground">{labels.newSubject}</p>
             <p data-kf-twoup-line className="mt-1 min-h-[2.25rem] text-[0.8125rem] font-medium leading-[1.125rem] text-muted-foreground">{labels.newSubjectDesc}</p>
           </Link>
         </section>
