@@ -11,7 +11,8 @@ import { useAiConsent } from '@/components/ai-consent/AiConsentProvider';
 import { useReviewTrigger } from '@/components/review/ReviewTrigger';
 import { noteSetback } from '@/lib/review/store';
 import { useSingleFlight } from '@/lib/use-single-flight';
-import { ClayChoiceEmpty, ClayChoicePicked, ClayChoiceRight, ClayChoiceWrong, ClayDoc, ClayQuiz } from '@/components/clay/ClayIcons';
+import { ClayChoiceRight, ClayDoc, ClayQuiz } from '@/components/clay/ClayIcons';
+import { QuizItems, type GradedResultView } from '@/components/quiz/QuizItems';
 
 // Only the fields this section needs from a document, mirroring SummarySection's
 // SummaryDoc rather than accepting a whole `Document`.
@@ -45,37 +46,14 @@ interface QuizItemView {
   position: number;
 }
 
-// Exactly what /api/quiz/submit returns per item. `correct_index` is OPTIONAL — it
-// is present only for items the student attempted with an in-range choice, and is
-// ABSENT (not null) otherwise.
-interface GradedResultView {
-  item_id: string;
-  selected_index: number | null;
-  is_correct: boolean;
-  correct_index?: number;
-}
+// What /api/quiz/submit returns per item is `GradedResultView` (QuizItems.tsx),
+// with `correct_index` present only on attempted items.
 
 type Phase = 'idle' | 'loading' | 'taking' | 'submitting' | 'result';
 
-// TRAP 1 (register #29 / P4.3 spec). `correct_index` is optional AND 0 is a valid,
-// common answer index. A truthiness test — `if (r.correct_index)` — silently
-// misreads a correct answer of 0 as "not revealed", so the first option could never
-// be shown as the right one. Test for KEY PRESENCE, never for truthiness.
-function revealedIndex(r: GradedResultView): number | null {
-  return 'correct_index' in r && r.correct_index !== undefined ? r.correct_index : null;
-}
-
-// TRAP 2. /api/quiz/submit echoes `selected_index` VERBATIM, including a value the
-// route graded as out of range (it deliberately does not rewrite the client's own
-// input). Rendering `options[99]` would print nothing or crash a `.map`. Anything
-// outside the item's own options is treated as "no answer" — which is exactly how
-// the route graded it, and how it decided not to reveal the key.
-function answeredIndex(r: GradedResultView, optionCount: number): number | null {
-  const s = r.selected_index;
-  if (s === null || s === undefined) return null;
-  if (!Number.isInteger(s) || s < 0 || s >= optionCount) return null;
-  return s;
-}
+// TRAP 1 and TRAP 2 (the reveal by key presence, an out-of-range pick drawn as
+// no answer) live with the list they guard: revealedIndex and answeredIndex in
+// QuizItems.tsx.
 
 /** `previewEmpty` (design previews only): open on the drawn "no quiz from this file" state. */
 export function QuizSection({ doc, previewEmpty = false }: { doc: QuizDoc; previewEmpty?: boolean }) {
@@ -289,9 +267,6 @@ export function QuizSection({ doc, previewEmpty = false }: { doc: QuizDoc; previ
   }
 
   const showingResults = phase === 'result';
-  const resultFor = (itemId: string): GradedResultView | null =>
-    results.find((r) => r.item_id === itemId) ?? null;
-
   // Design "C", PR 4: the quiz is a pressed-in well across the card's row,
   // each question a clay card in it, each option a clay choice whose state
   // reads by its MARKER'S SHAPE as well as its colour: an empty dimple, the
@@ -318,83 +293,18 @@ export function QuizSection({ doc, previewEmpty = false }: { doc: QuizDoc; previ
         </p>
       )}
 
-      <ol className="space-y-3">
-        {items.map((item, qIndex) => {
-          const result = showingResults ? resultFor(item.id) : null;
-          const revealed = result ? revealedIndex(result) : null;
-          const answered = result ? answeredIndex(result, item.options.length) : null;
-
-          return (
-            <li key={item.id} data-kf-question="" className="kf-card space-y-2 !rounded-[1.25rem] p-3.5">
-              <p data-kf-generated="" className="text-sm font-semibold text-foreground">
-                {qIndex + 1}. {item.question}
-              </p>
-
-              {/* An unattempted item in the results: the route revealed nothing for
-                  it, so there is nothing to show but the honest fact. */}
-              {showingResults && answered === null && (
-                <p className="text-xs font-medium text-muted-foreground">{q.noAnswer}</p>
-              )}
-
-              <div className="space-y-2">
-                {item.options.map((option, oIndex) => {
-                  const chosen = showingResults
-                    ? answered === oIndex
-                    : selections[item.id] === oIndex;
-                  const isRevealedCorrect = revealed !== null && revealed === oIndex;
-                  const isWrongChoice = showingResults && chosen && !result?.is_correct;
-
-                  // The state, by fill AND marker. CORRECT is the mint the app
-                  // uses for "done" (never the gold of "picked", which is what
-                  // the quiz showed before and which read the same as a pick);
-                  // WRONG the danger tokens. Every pair is in the contrast table.
-                  let state: 'idle' | 'picked' | 'right' | 'wrong' = 'idle';
-                  if (showingResults && isRevealedCorrect) state = 'right';
-                  else if (isWrongChoice) state = 'wrong';
-                  else if (chosen) state = 'picked';
-                  const tone = {
-                    idle: 'kf-pill text-foreground',
-                    picked: 'kf-pill !bg-accent-subtle font-semibold text-foreground',
-                    right: 'kf-pill !bg-mint-subtle font-semibold text-mint',
-                    wrong: 'kf-pill !bg-danger-subtle font-semibold text-danger',
-                  }[state];
-                  const Marker = { idle: ClayChoiceEmpty, picked: ClayChoicePicked, right: ClayChoiceRight, wrong: ClayChoiceWrong }[state];
-
-                  return (
-                    <label
-                      key={oIndex}
-                      data-kf-choice={state}
-                      className={`flex min-h-11 items-center gap-3 rounded-2xl px-3 py-2.5 text-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring ${tone} ${
-                        showingResults ? 'cursor-default' : 'cursor-pointer'
-                      }`}
-                    >
-                      <input
-                        type="radio"
-                        name={item.id}
-                        checked={chosen}
-                        disabled={showingResults || phase === 'submitting'}
-                        onChange={() => choose(item.id, oIndex)}
-                        className="sr-only"
-                      />
-                      <Marker className="shrink-0" />
-                      <span data-kf-generated="" className="min-w-0">{option}</span>
-                    </label>
-                  );
-                })}
-              </div>
-
-              {/* The correct answer is shown only where the grading response
-                  actually carried correct_index — i.e. only on items the student
-                  attempted in range. Never inferred, never guessed. */}
-              {showingResults && revealed !== null && !result?.is_correct && (
-                <p data-kf-generated="" className="text-xs font-semibold text-mint">
-                  {q.correctAnswer}: {item.options[revealed]}
-                </p>
-              )}
-            </li>
-          );
-        })}
-      </ol>
+      {/* The questions: QuizItems (QuizItems.tsx), shared with today's review
+          of past mistakes (G3); extracted with no change to what it draws. */}
+      <QuizItems
+        items={items}
+        showingResults={showingResults}
+        results={results}
+        selections={selections}
+        submitting={phase === 'submitting'}
+        onChoose={choose}
+        noAnswer={q.noAnswer}
+        correctAnswer={q.correctAnswer}
+      />
 
       {error && <p className="mt-3 text-xs text-danger">{error}</p>}
 

@@ -1,7 +1,7 @@
 # Every Arabic UI string, by screen
 
-Generated 2026-11-29 by `scripts/export-arabic-strings.mjs` from
-`src/lib/i18n/locales/ar.ts` and `en.ts`. **534 Arabic strings.**
+Generated 2026-12-02 by `scripts/export-arabic-strings.mjs` from
+`src/lib/i18n/locales/ar.ts` and `en.ts`. **543 Arabic strings.**
 
 How to use it: rewrite the Arabic column in a friendly voice for young
 students; keep every `{placeholder}` exactly as it is (it is filled by the
@@ -456,6 +456,20 @@ file is not read by the app.
 | `dashboard.quiz.errors.temporary` | لم نستطع فعل ذلك الآن. جرّب بعد قليل. | Couldn't do that right now. Please try again shortly. |
 | `dashboard.quiz.errors.connection` | انقطع الاتصال. تأكد من الإنترنت وجرّب مرة أخرى. | Connection failed. Check your connection and try again. |
 
+## Signed-in app: mistakes (`dashboard.mistakes`)
+
+| Key | العربية | English |
+|---|---|---|
+| `dashboard.mistakes.title` | مراجعة اليوم | Today's review |
+| `dashboard.mistakes.description` | أخطاؤك السابقة تعود إليك اليوم. | Your past mistakes come back today. |
+| `dashboard.mistakes.unit.zero` | أسئلة |  |
+| `dashboard.mistakes.unit.one` | سؤال | question |
+| `dashboard.mistakes.unit.two` | سؤالان |  |
+| `dashboard.mistakes.unit.few` | أسئلة |  |
+| `dashboard.mistakes.unit.many` | سؤالًا |  |
+| `dashboard.mistakes.unit.other` | سؤال | questions |
+| `dashboard.mistakes.empty` | لا أسئلة للمراجعة اليوم. | Nothing to review today. |
+
 ## Signed-in app: settings (`dashboard.settings`)
 
 | Key | العربية | English |
@@ -696,3 +710,7 @@ file is not read by the app.
 - `dashboard.home.streakUnit.two`
 - `dashboard.home.streakUnit.few`
 - `dashboard.home.streakUnit.many`
+- `dashboard.mistakes.unit.zero`
+- `dashboard.mistakes.unit.two`
+- `dashboard.mistakes.unit.few`
+- `dashboard.mistakes.unit.many`

@@ -18,9 +18,11 @@
 //         nothing reaches the model, and the counter is touched exactly as on
 //         main (not for consent/material/allowance, yes for the month).
 //   B. The home page (the real page.tsx, transpiled): the auth check resolves
-//      before any read starts; all ten reads (the recent conversations
+//      before any read starts; all eleven reads (the recent conversations
 //      included) start before the first resolves; without a user it redirects
-//      having read nothing.
+//      having read nothing. (Ten until G3 PR 2, which added the due-mistakes
+//      count and moved the streak from the current_streak RPC to a read of
+//      study_events bucketed in Node: one more read, still no round trip.)
 //   C. The source: the layout and the home page take the user and the
 //      entitlement from request-user.ts, which wraps them in React's cache().
 //
@@ -277,13 +279,13 @@ if (DashboardPage) {
   try { el = await DashboardPage({ params: Promise.resolve({ locale: 'en' }) }); } finally { console.log = realLog; }
   check('the page returns its tree', !!el);
   const reads = S.events.filter((e) => e[0] === 'start' && e[1] !== 'getUser').map((e) => e[1]);
-  check('B the home makes ten reads', reads.length === 10, reads.join(', '));
+  check('B the home makes eleven reads (G3 PR 2: + the due-mistakes count)', reads.length === 11, reads.join(', '));
   const authEnd = idx('end', 'getUser');
   const firstRead = S.events.findIndex((e) => e[0] === 'start' && e[1] !== 'getUser');
   check('B the auth check resolves before any read starts', authEnd >= 0 && authEnd < firstRead, timeline());
   const fe = S.events.findIndex((e) => e[0] === 'end' && e[1] !== 'getUser');
   const lastStart = S.events.reduce((m, e, i) => (e[0] === 'start' ? i : m), -1);
-  check('B all ten reads (the recent conversations included) start before the first resolves', lastStart < fe, timeline());
+  check('B all eleven reads (the recent conversations and the due-mistakes count included) start before the first resolves', lastStart < fe, timeline());
 
   reset({ user: false });
   let redirected = false;

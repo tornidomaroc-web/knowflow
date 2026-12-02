@@ -39,7 +39,10 @@
  *     dashboard.settings.deleteAccount, approved 2026-11-20 in app v14; 535
  *     after the in-app rating added dashboard.settings.rate and rateDesc,
  *     approved 2026-11-21 in app v15; 534 after login first (#360) left
- *     auth.noAccount unread and the login-title PR retired it).
+ *     auth.noAccount unread and the login-title PR retired it; 543 after
+ *     G3 PR 2 added the nine of dashboard.mistakes (title, description,
+ *     the six forms of unit, empty), approved 2026-12-01 in app v16, four
+ *     of them Arabic-only plural forms like streakUnit's).
  *  7. RETIRED KEYS. A key the app no longer has is listed in RETIRED with the
  *     ruling that removed it. Its rows stay in the batch files, which are the
  *     owner's approved record and are never edited; they are read and checked
@@ -177,12 +180,13 @@ console.error(`${approved.size} keys asserted, ${superseded} earlier rows supers
 
 // 2. The key set.
 {
-  const pluralOnly = ['dashboard.home.streakUnit.zero', 'dashboard.home.streakUnit.two', 'dashboard.home.streakUnit.few', 'dashboard.home.streakUnit.many'];
+  const pluralOnly = ['dashboard.home.streakUnit.zero', 'dashboard.home.streakUnit.two', 'dashboard.home.streakUnit.few', 'dashboard.home.streakUnit.many',
+    'dashboard.mistakes.unit.zero', 'dashboard.mistakes.unit.two', 'dashboard.mistakes.unit.few', 'dashboard.mistakes.unit.many'];
   const onlyAr = [...A.keys()].filter((k) => !E.has(k)).sort();
   const onlyEn = [...E.keys()].filter((k) => !A.has(k)).sort();
-  check(onlyAr.join() === [...pluralOnly].sort().join(), `keys only in ar.ts: ${onlyAr.join(', ') || '(none)'}; expected the four plural forms`);
+  check(onlyAr.join() === [...pluralOnly].sort().join(), `keys only in ar.ts: ${onlyAr.join(', ') || '(none)'}; expected the eight Arabic-only plural forms`);
   check(onlyEn.length === 0, `keys missing from ar.ts: ${onlyEn.join(', ')}`);
-  check(A.size === 534, `ar.ts has ${A.size} leaves, expected 534`);
+  check(A.size === 543, `ar.ts has ${A.size} leaves, expected 543`);
 }
 
 // 3. Placeholders on every key.

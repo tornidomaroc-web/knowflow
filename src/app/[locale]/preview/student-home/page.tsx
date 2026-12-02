@@ -7,7 +7,7 @@ import { Locale, locales, useTranslation } from '@/lib/i18n'
 import { pluralize } from '@/lib/i18n/plural'
 import { FREE_LIMITS } from '@/lib/limits'
 import { DAILY_CAPS } from '@/lib/rate-limit'
-import { accountInitial, buildHomeLabels, buildHomeProgress, buildHrefs, buildOnboarding, buildQuotas } from '@/lib/home-props'
+import { accountInitial, buildHomeLabels, buildHomeProgress, buildHrefs, buildMistakesCard, buildOnboarding, buildQuotas } from '@/lib/home-props'
 import { resolvePlatform } from '@/lib/platform'
 import { formatDayDate } from '@/lib/format-date'
 import { DashboardShell } from '@/components/layout/DashboardShell'
@@ -54,7 +54,7 @@ export default async function StudentHomePreview({
   searchParams,
 }: {
   params: Promise<{ locale: string }>
-  searchParams: Promise<{ state?: string; theme?: string; platform?: string; streak?: string; sample?: string }>
+  searchParams: Promise<{ state?: string; theme?: string; platform?: string; streak?: string; sample?: string; due?: string }>
 }) {
   // ── THE GATE. A `noindex` tag is not access control: it asks crawlers not to
   //    list the path, and does nothing about anyone who has the URL. This route
@@ -79,7 +79,11 @@ export default async function StudentHomePreview({
   const t = useTranslation(safeLocale)
   const home = t.dashboard.home
 
-  const { state: rawState, theme: rawTheme, platform: rawPlatform, streak: rawStreak, sample: rawSample } = await searchParams
+  const { state: rawState, theme: rawTheme, platform: rawPlatform, streak: rawStreak, sample: rawSample, due: rawDue } = await searchParams
+  // G3 PR 2: `?due=N`, N mistakes due today, draws the "Today's review" card
+  // through buildMistakesCard, the function the real home calls. Absent or 0:
+  // no card, the home exactly as before.
+  const due = rawDue && /^\d{1,4}$/.test(rawDue) ? Number(rawDue) : null
   // The sample file (audit cause 9): `?sample=declined|failed|adding` freezes
   // the button under the three steps in that state; no request is made.
   const samplePreview = rawSample === 'declined' || rawSample === 'failed' || rawSample === 'adding' ? rawSample : undefined
@@ -243,6 +247,7 @@ export default async function StudentHomePreview({
           })}
           recentActivity={recentActivity}
           samplePreview={samplePreview}
+          mistakes={buildMistakesCard(t.dashboard.mistakes, safeLocale, due)}
         />
       </DashboardShell>
       </PlatformProvider>

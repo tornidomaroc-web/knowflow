@@ -357,8 +357,11 @@ check('C2 nothing under src/lib/mistakes/ names correct_index', mistakesFiles.ev
   for (const f of SRC) {
     for (const m of f.text.matchAll(/\.select\(\s*(['`"])([^'`"]*)\1/g)) if (/correct_index/.test(m[2])) hits.push(f.rel);
   }
-  const allowed = ['src/app/api/quiz/submit/route.ts'];
-  check('C2 correct_index is SELECTed only by the grading read of /api/quiz/submit', hits.length > 0 && hits.every((h) => allowed.includes(h)), [...new Set(hits)].join(', '));
+  // G3 PR 2 adds the second grading route, /api/mistakes/submit (its grading
+  // read, after the due rows); verify-mistakes-ui.mjs proves it reads the key
+  // for due items only and returns it for attempted items only.
+  const allowed = ['src/app/api/quiz/submit/route.ts', 'src/app/api/mistakes/submit/route.ts'];
+  check('C2 correct_index is SELECTed only by the grading reads of /api/quiz/submit and /api/mistakes/submit', hits.length > 0 && hits.every((h) => allowed.includes(h)), [...new Set(hits)].join(', '));
 }
 check('C3 nothing under src/lib/mistakes/ says "review" in an identifier or import (that word is the rating feature)',
   mistakesFiles.every((f) => !/@\/lib\/review|\bReview[A-Z]\w*|\buseReview|data-kf-review/.test(f.text)));

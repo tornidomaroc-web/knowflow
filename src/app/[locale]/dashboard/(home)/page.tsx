@@ -5,6 +5,7 @@ import { StudentHome } from '@/components/dashboard/StudentHome'
 import { TimeZoneSync } from '@/components/dashboard/TimeZoneSync'
 import type { ActivityItem } from '@/components/dashboard/RecentActivity'
 import { getCurrentStreak, TIME_ZONE_COOKIE } from '@/lib/streak'
+import { countDueMistakes } from '@/lib/mistakes/due'
 import { Locale, useTranslation, resolveLocale } from '@/lib/i18n'
 import { pluralize } from '@/lib/i18n/plural'
 import { getRequestEntitlement, getRequestUser } from '@/lib/supabase/request-user'
@@ -12,7 +13,7 @@ import { FREE_LIMITS, PRO_LIMITS } from '@/lib/limits'
 import { DAILY_CAPS } from '@/lib/rate-limit'
 import { keptUploadsToday } from '@/lib/upload-allowance'
 import { formatDate, formatDayDate } from '@/lib/format-date'
-import { accountInitial, buildHomeLabels, buildHomeProgress, buildHrefs, buildOnboarding, buildQuotas } from '@/lib/home-props'
+import { accountInitial, buildHomeLabels, buildHomeProgress, buildHrefs, buildMistakesCard, buildOnboarding, buildQuotas } from '@/lib/home-props'
 import { currentPlatform } from '@/lib/platform-server'
 import { sampleDocuments } from '@/lib/sample-file-server'
 import { markSampleRows } from '@/lib/sample-file'
@@ -68,11 +69,12 @@ export default async function DashboardPage({
     materialRows,
     sampleDocs,
     { data: recentActivity },
+    dueMistakes,
   ] = await Promise.all([
     supabase.from('knowledge_bases').select('*', { count: 'exact', head: true }),
     supabase.from('documents').select('*', { count: 'exact', head: true }),
     supabase.from('conversations').select('*', { count: 'exact', head: true }),
-    getCurrentStreak(supabase, timeZone),
+    getCurrentStreak(supabase, user.id, timeZone),
     // Fail SOFT, and free is the safe direction to fail in: a Pro user briefly
     // shown free ceilings is a cosmetic wrong number, whereas a free user shown
     // Pro ceilings would be a promise the product does not keep.
@@ -105,6 +107,10 @@ export default async function DashboardPage({
       .select('id, created_at, platform, knowledge_bases(name)')
       .order('created_at', { ascending: false })
       .limit(20),
+    // G3 PR 2: how many past mistakes are due today, in the same zone and by the
+    // same day function as the streak (src/lib/local-day.ts). Null (no zone yet,
+    // or a failed read) and 0 both draw today's home exactly: no card.
+    countDueMistakes(supabase, user.id, timeZone),
   ])
   logPageTiming('home', timing)
 
@@ -139,6 +145,8 @@ export default async function DashboardPage({
       <StudentHome
         stats={stats}
         streak={streak} // P5.3: real number, or null while the zone is unknown (honest ghost).
+        // G3 PR 2: the "Today's review" card, only with at least one mistake due.
+        mistakes={buildMistakesCard(t.dashboard.mistakes, safeLocale, dueMistakes)}
         // Step Redesign-2: the weekday from the real date in the student's zone.
         dateLine={formatDayDate(new Date(), safeLocale, timeZone)}
         {...buildHrefs(safeLocale, platform)}

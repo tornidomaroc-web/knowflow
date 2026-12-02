@@ -69,7 +69,7 @@ export function rateHref(root) {
 }
 
 /** Every kind ratePlant() forces; each must run somewhere and be caught everywhere it runs. */
-export const RATE_KINDS = ['count', 'href', 'target', 'last', 'lines', 'height', 'wording', 'isolate', 'contrast', 'planted', 'reading', 'request', 'dangle', 'split', 'single'];
+export const RATE_KINDS = ['count', 'href', 'target', 'last', 'lines', 'height', 'wording', 'isolate', 'contrast', 'planted', 'reading', 'request', 'dangle', 'split', 'single', 'mistakes'];
 
 /** dashboard.settings.rateDesc in each language, read from the dictionaries (never typed). */
 export function rateDesc(root) {
@@ -143,6 +143,9 @@ export function rateScreens(add, { APP, SAFARI }) {
   c('rate-quiz-gate-app1-stub', Q, { platform: 'native' }, APP, { ...quiz, same: true, only: lightOnly, rate: { stub: true, row: false, quiz: true, reading: null } });
   c('rate-quiz-gate-web-stub', Q, { platform: 'web' }, SAFARI, { ...quiz, same: true, only: lightOnly, rate: { stub: true, row: false, quiz: true, reading: null } });
   c('rate-quiz-app2-stub', Q, { platform: 'native' }, APP2, { ...quiz, same: true, only: lightOnly, rate: { stub: true, row: false, quiz: true, reading: 'storage' } });
+  // G3 PR 2: today's review of past mistakes, its result at shell 2 WITH the stub (where the trigger
+  // could run): no data-kf-review and no KnowFlowReview call at all. A new screen, held to nothing.
+  c('rate-mistakes-app2-stub', 'preview/mistakes', { platform: 'native' }, APP2, { same: false, only: lightOnly, mistakes: { kind: 'review', view: 'result', act: 'result' }, rate: { stub: true, row: false, mistakes: true } });
 }
 
 /** The expectation check 31 reads. */
@@ -283,6 +286,15 @@ export function rateCheck(expect) {
     if (supDesc && desc && getComputedStyle(desc).color !== getComputedStyle(supDesc).color) f.push(`the line is ${getComputedStyle(desc).color}, Support's ${getComputedStyle(supDesc).color}`);
     if (supLabel && a && getComputedStyle(a).backgroundColor !== getComputedStyle(supLabel.closest('a')).backgroundColor) f.push('the tile is not drawn as the Support tile');
   }
+  if (expect.mistakes) {
+    // G3 PR 2: the review of past mistakes never runs the rating trigger.
+    const root = document.querySelector('[data-kf-mistakes]');
+    m.mistakes = root ? root.getAttribute('data-kf-mistakes') : '(no review root)';
+    if (!root) f.push('no review root on the mistakes screen');
+    const read = [...document.querySelectorAll('[data-kf-review]')].map((e) => e.getAttribute('data-kf-review'));
+    if (read.length) f.push(`the mistakes screen carries data-kf-review ${JSON.stringify(read)} (the rating trigger must not run there)`);
+    if (stub && stub.calls.length) f.push(`the mistakes screen asked KnowFlowReview ${stub.calls.join(', ')}`);
+  }
   if (expect.quiz) {
     const root = document.querySelector('[data-kf-quiz]');
     m.reading = root ? root.getAttribute('data-kf-review') : '(no quiz root)';
@@ -380,6 +392,10 @@ export function ratePlant(expect) {
       const was = root.getAttribute('data-kf-review');
       run('reading', () => root.setAttribute('data-kf-review', 'ask'), () => { if (was === null) root.removeAttribute('data-kf-review'); else root.setAttribute('data-kf-review', was); });
     }
+  }
+  if (expect.mistakes) {
+    const root = document.querySelector('[data-kf-mistakes]');
+    if (root) run('mistakes', () => root.setAttribute('data-kf-review', 'storage'), () => root.removeAttribute('data-kf-review'));
   }
   if (expect.stub && window.__kfReview) {
     const calls = window.__kfReview.calls;
