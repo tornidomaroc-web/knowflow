@@ -386,20 +386,33 @@ const st = async (instants, tz, now, opts) => {
   const q = r.calls.find((c) => c.table);
   check('B1 it reads study_events: occurred_at, own rows (user_id), newest first, one page', !!q && q.table === 'study_events' && q.cols === 'occurred_at' && q.filters.some((f) => eq(f, ['eq', 'user_id', 'user-A'])) && eq(q.order, ['occurred_at', { ascending: false }]) && q.limit === streak.STREAK_PAGE, JSON.stringify(q));
 }
-{
-  // THE DEFECT, 2026-12-01: Postgres says Casablanca is UTC+1, Node and the phones UTC+0.
+// THE DEFECT, 2026-12-01: Postgres says Casablanca is UTC+1, Node on Vercel (tz
+// 2026e) and the phones UTC+0. Which offset a Node build has depends on ITS ICU tz
+// data: the GitHub runner's Node 22.23.1 carries 2026a, which still has UTC+1 (CI
+// run 46775562428). So the expected DATE is derived from this runtime's own offset
+// for the zone; what must hold everywhere is that the streak and the mistakes, both
+// in Node, agree. KF_B2_ZONE lets the UTC+1 branch be exercised on a 2026e runtime
+// (e.g. Africa/Lagos, UTC+1 all year).
+const B2_ZONE = process.env.KF_B2_ZONE || 'Africa/Casablanca';
+async function b2(zone) {
   const at = new Date('2026-12-01T23:30:00Z');
-  const fmt = local.dayFormatter ? local.dayFormatter('Africa/Casablanca', 'Africa/Casablanca') : null;
+  const part = new Intl.DateTimeFormat('en-US', { timeZone: zone, timeZoneName: 'longOffset' }).formatToParts(at).find((x) => x.type === 'timeZoneName')?.value ?? '';
+  const off = part === 'GMT' ? 0 : (/^GMT([+-])(\d{2}):(\d{2})$/.exec(part) || []).slice(1).reduce((a, v, i) => (i === 0 ? (v === '-' ? -1 : 1) : i === 1 ? a * Number(v) * 60 : a + Math.sign(a || 1) * Number(v)), 1);
+  const fmt = local.dayFormatter ? local.dayFormatter(zone, 'Africa/Casablanca') : null;
   const streakDay = fmt ? local.dayOf(fmt, at) : '(no local-day.ts)';
-  const mistakesDay = sch.localDay ? sch.localDay(at, 'Africa/Casablanca') : '(no localDay)';
-  realLog(`        node ${process.version}, ICU tz data ${process.versions.tz ?? '?'}: Casablanca 2026-12-01T23:30Z is ${streakDay} for the streak, ${mistakesDay} for the mistakes`);
-  check('B2 Casablanca 23:30Z: the streak\'s day === the mistakes\' day (one source of zone data)', streakDay === mistakesDay && /^\d{4}-\d{2}-\d{2}$/.test(streakDay), `${streakDay} vs ${mistakesDay}`);
-  check('B2 Casablanca 23:30Z is 2026-12-01 under this runtime\'s tz data (UTC+0, as the phones say)', streakDay === '2026-12-01', `${streakDay} (ICU tz ${process.versions.tz})`);
-  const r = await st(['2026-12-01T23:30:00Z'], 'Africa/Casablanca', '2026-12-01T23:45:00Z');
-  check('B2 studied at 23:30Z, read at 23:45Z: streak 1 (today counted, not "tomorrow")', r.v === 1, String(r.v));
-  const r2 = await st(['2026-12-01T23:30:00Z', '2026-12-02T12:00:00Z'], 'Africa/Casablanca', '2026-12-02T13:00:00Z');
-  check('B2 23:30Z on the 1st and noon on the 2nd are two days: streak 2 (Postgres\'s UTC+1 filed both on the 2nd: 1)', r2.v === 2, String(r2.v));
+  const mistakesDay = sch.localDay ? sch.localDay(at, zone) : '(no localDay)';
+  const wantDay = off >= 30 ? '2026-12-02' : '2026-12-01';
+  realLog(`        node ${process.version}, ICU tz data ${process.versions.tz ?? '?'}: ${zone} is ${part || '?'} at 2026-12-01T23:30Z, which is ${streakDay} for the streak, ${mistakesDay} for the mistakes`);
+  check(`B2 ${zone} 23:30Z: the streak's day === the mistakes' day (one source of zone data)`, streakDay === mistakesDay && /^\d{4}-\d{2}-\d{2}$/.test(streakDay), `${streakDay} vs ${mistakesDay}`);
+  check(`B2 ${zone} 23:30Z is ${wantDay}, the day this runtime's own offset (${part}) gives`, streakDay === wantDay, `${streakDay} (ICU tz ${process.versions.tz})`);
+  const r = await st(['2026-12-01T23:30:00Z'], zone, '2026-12-01T23:45:00Z');
+  check(`B2 ${zone}: studied at 23:30Z, read at 23:45Z: streak 1 (the study is today's, by the same function)`, r.v === 1, String(r.v));
+  const r2 = await st(['2026-12-01T23:30:00Z', '2026-12-02T12:00:00Z'], zone, '2026-12-02T13:00:00Z');
+  const want2 = wantDay === '2026-12-01' ? 2 : 1;
+  check(`B2 ${zone}: 23:30Z on the 1st and noon on the 2nd are ${want2} day(s) under ${part} (the mistakes' days)`, r2.v === want2, String(r2.v));
 }
+await b2(B2_ZONE);
+
 {
   const N = '2026-12-10T12:00:00Z';
   check('B3 newest study yesterday keeps the streak (grace window)', (await st(['2026-12-09T09:00:00Z'], 'UTC', N)).v === 1);
