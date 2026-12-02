@@ -10,7 +10,18 @@ import { ClayChoiceEmpty, ClayChoicePicked, ClayChoiceRight, ClayChoiceWrong } f
  * Extracted from QuizSection without a change to a class, an attribute or the
  * order of anything it draws (design-c check 22 holds every quiz screen to
  * main's picture). The two optional props draw nothing when absent.
+ *
+ * TWO LANGUAGES IN ONE CARD (`lang`, the review only). A card takes its
+ * question's language and direction, since one review can mix an Arabic and
+ * an English quiz. The APP's own words in that card (the blank question's
+ * sentence, the "Correct answer" label) are not the question's: they take the
+ * app's lang and dir, so they read, and start, as every other line of the
+ * page (632138b drew "You didn't answer this question." with its full stop at
+ * the start in an Arabic card). The answer quoted after the label keeps the
+ * question's language, as its own isolate. design-c check 36 holds both.
  */
+
+const dirOf = (lang: string): 'rtl' | 'ltr' => (lang === 'ar' ? 'rtl' : 'ltr');
 
 // Exactly what a grading route returns per item. `correct_index` is OPTIONAL — it
 // is present only for items the student attempted with an in-range choice, and is
@@ -59,7 +70,7 @@ export function QuizItems<T extends QuizItemLike>({
   noAnswer,
   correctAnswer,
   itemHead,
-  itemLang,
+  lang,
 }: {
   items: T[];
   showingResults: boolean;
@@ -71,8 +82,12 @@ export function QuizItems<T extends QuizItemLike>({
   correctAnswer: string;
   /** Drawn above an item's question (the review names the material). */
   itemHead?: (item: T) => ReactNode;
-  /** The language an item was written in, for its lang and dir. */
-  itemLang?: (item: T) => string;
+  /**
+   * The languages, both or neither: `item` is the language an item was
+   * written in (its card's lang and dir), `app` the page's locale (the lang
+   * and dir of the app's own words in the card).
+   */
+  lang?: { app: string; item: (item: T) => string };
 }) {
   const resultFor = (itemId: string): GradedResultView | null =>
     results.find((r) => r.item_id === itemId) ?? null;
@@ -83,10 +98,13 @@ export function QuizItems<T extends QuizItemLike>({
         const result = showingResults ? resultFor(item.id) : null;
         const revealed = result ? revealedIndex(result) : null;
         const answered = result ? answeredIndex(result, item.options.length) : null;
-        const lang = itemLang ? itemLang(item) : undefined;
+        const itemLang = lang ? lang.item(item) : undefined;
+        // The app's own words: the page's lang and dir (nothing without `lang`,
+        // so the quiz draws exactly what it drew).
+        const appText = lang ? { lang: lang.app, dir: dirOf(lang.app) } : {};
 
         return (
-          <li key={item.id} data-kf-question="" className="kf-card space-y-2 !rounded-[1.25rem] p-3.5" {...(lang ? { lang, dir: lang === 'ar' ? 'rtl' : 'ltr' } : {})}>
+          <li key={item.id} data-kf-question="" className="kf-card space-y-2 !rounded-[1.25rem] p-3.5" {...(itemLang ? { lang: itemLang, dir: dirOf(itemLang) } : {})}>
             {itemHead ? itemHead(item) : null}
             <p data-kf-generated="" className="text-sm font-semibold text-foreground">
               {qIndex + 1}. {item.question}
@@ -95,7 +113,7 @@ export function QuizItems<T extends QuizItemLike>({
             {/* An unattempted item in the results: the route revealed nothing for
                 it, so there is nothing to show but the honest fact. */}
             {showingResults && answered === null && (
-              <p className="text-xs font-medium text-muted-foreground">{noAnswer}</p>
+              <p className="text-xs font-medium text-muted-foreground" {...appText}>{noAnswer}</p>
             )}
 
             <div className="space-y-2">
@@ -149,8 +167,8 @@ export function QuizItems<T extends QuizItemLike>({
                 actually carried correct_index — i.e. only on items the student
                 attempted in range. Never inferred, never guessed. */}
             {showingResults && revealed !== null && !result?.is_correct && (
-              <p data-kf-generated="" className="text-xs font-semibold text-mint">
-                {correctAnswer}: {item.options[revealed]}
+              <p data-kf-generated="" className="text-xs font-semibold text-mint" {...appText}>
+                {correctAnswer}: {itemLang ? <bdi lang={itemLang} dir={dirOf(itemLang)}>{item.options[revealed]}</bdi> : item.options[revealed]}
               </p>
             )}
           </li>

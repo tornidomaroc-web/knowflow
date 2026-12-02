@@ -36,7 +36,9 @@
 //      (ar 0/1/2/3/11/100/111, en 0/1/2); the card outside the two-up row,
 //      which keeps its two cards; countDueMistakes.
 //   F. QuizItems is the one question list: QuizSection and the review both
-//      draw it.
+//      draw it. F2 (#364 fix): in the review, the app's words in a card take
+//      the app's lang and dir, the quoted answer the item's, in a <bdi>; the
+//      quiz (no `lang`) draws no lang, dir or isolate. F2 is RED on 632138b.
 //
 // RED ON 86c1e41 (main before this change): A, B (an RPC is called and the
 // 23:30Z study is not counted), D, E and F fail; the modules do not exist.
@@ -579,6 +581,51 @@ realLog('F. QuizItems, the one question list:');
   check('F1 QuizSection keeps its rating trigger (the quiz result only)', /useReviewTrigger\(phase, score, total\)/.test(qs) && /data-kf-review/.test(qs));
   const qi = read('src/components/quiz/QuizItems.tsx');
   check('F1 QuizItems reveals by key presence (TRAP 1) and draws an out-of-range pick as no answer (TRAP 2)', /'correct_index' in r && r\.correct_index !== undefined/.test(qi) && /s < 0 \|\| s >= optionCount/.test(qi));
+  check('F1 the review passes both languages: the app locale and each item\'s', /lang=\{\{\s*app:\s*locale,\s*item:\s*\(it\)\s*=>\s*it\.lang\s*\}\}/.test(ms));
+}
+{
+  // F2. #364 fix: in a card of the other language, the APP's words (the blank
+  // one's sentence, the "Correct answer" label) take the app's lang and dir;
+  // the question, its options and the quoted answer keep the item's. Without
+  // `lang` (the quiz), nothing of it is drawn: no lang, no dir, no isolate.
+  // RED on 632138b: the sentence and the label inherit the card's direction.
+  // `itemLang` is 632138b's name for the item's language: passed as well (the
+  // fix ignores it), so on the old code the cards still get their language and
+  // the RED is the real one, the app's lines in the card's direction.
+  let out = null;
+  try {
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const { createElement } = await import('react');
+    const { QuizItems } = await load('src/components/quiz/QuizItems.tsx');
+    const items = [
+      { id: 'i1', question: 'Q1?', options: ['a1', 'b1', 'c1'], lang: 'ar' },
+      { id: 'i2', question: 'Q2?', options: ['a2', 'b2', 'c2'], lang: 'ar' },
+      { id: 'i3', question: 'Q3?', options: ['a3', 'b3', 'c3'], lang: 'en' },
+    ];
+    const results = [
+      { item_id: 'i1', selected_index: null, is_correct: false },
+      { item_id: 'i2', selected_index: 0, is_correct: false, correct_index: 2 },
+      { item_id: 'i3', selected_index: 0, is_correct: false, correct_index: 1 },
+    ];
+    const base = { items, showingResults: true, results, selections: {}, submitting: false, onChoose: () => {}, noAnswer: 'NO-ANSWER.', correctAnswer: 'RIGHT-LABEL' };
+    const cards = (html) => html.split('<li ').slice(1);
+    out = {
+      quiz: renderToStaticMarkup(createElement(QuizItems, base)),
+      review: cards(renderToStaticMarkup(createElement(QuizItems, { ...base, lang: { app: 'en', item: (it) => it.lang }, itemLang: (it) => it.lang }))),
+    };
+    out.reviewAr = cards(renderToStaticMarkup(createElement(QuizItems, { ...base, lang: { app: 'ar', item: (it) => it.lang }, itemLang: (it) => it.lang })));
+  } catch (e) {
+    out = { error: String(e).slice(0, 200) };
+  }
+  const q = out.quiz || '';
+  check('F2 the quiz (no lang): no lang, no dir, no isolate anywhere; its lines as before', !!q && !/ lang=| dir=|<bdi/.test(q) && /<p class="text-xs font-medium text-muted-foreground">NO-ANSWER\.<\/p>/.test(q) && /<p data-kf-generated="" class="text-xs font-semibold text-mint">RIGHT-LABEL(?:<!-- -->)?: (?:<!-- -->)?c2<\/p>/.test(q), out.error || q.slice(0, 300));
+  const [c1, c2, c3] = out.review || [];
+  check('F2 en page, Arabic card: the card ar/rtl, the blank one\'s sentence en/ltr', !!c1 && /^[^>]* lang="ar" dir="rtl">/.test(c1) &&/<p class="text-xs font-medium text-muted-foreground" lang="en" dir="ltr">NO-ANSWER\.<\/p>/.test(c1), c1 && c1.slice(0, 400));
+  check('F2 en page, Arabic card: "Correct answer" en/ltr, the answer in a <bdi> ar/rtl', !!c2 && /<p data-kf-generated="" class="text-xs font-semibold text-mint" lang="en" dir="ltr">RIGHT-LABEL(?:<!-- -->)?: <bdi lang="ar" dir="rtl">c2<\/bdi><\/p>/.test(c2), c2 && c2.slice(-300));
+  check('F2 en page, English card: the same lines in en/ltr (the card agrees with the page)', !!c3 && /lang="en" dir="ltr">RIGHT-LABEL(?:<!-- -->)?: <bdi lang="en" dir="ltr">b3<\/bdi><\/p>/.test(c3), c3 && c3.slice(-300));
+  check('F2 the question paragraph and the options carry no lang or dir of their own (the card\'s)', (out.review || []).every((c) => /<p data-kf-generated="" class="text-sm font-semibold text-foreground">/.test(c) && !/<label[^>]* (lang|dir)=/.test(c) && !/<span data-kf-generated="" class="min-w-0" (lang|dir)=/.test(c)));
+  const [a1, a2, a3] = out.reviewAr || [];
+  check('F2 ar page: every app line ar/rtl, whatever the card (an English card\'s answer in a <bdi> en/ltr)', !!a1 && !!a3 && /lang="ar" dir="rtl">NO-ANSWER\.<\/p>/.test(a1) && /lang="ar" dir="rtl">RIGHT-LABEL(?:<!-- -->)?: <bdi lang="ar" dir="rtl">c2<\/bdi>/.test(a2) && /lang="ar" dir="rtl">RIGHT-LABEL(?:<!-- -->)?: <bdi lang="en" dir="ltr">b3<\/bdi>/.test(a3), a3 && a3.slice(-300));
 }
 
 realLog('');

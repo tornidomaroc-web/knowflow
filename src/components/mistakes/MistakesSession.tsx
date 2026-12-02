@@ -134,7 +134,7 @@ export function MistakesSession({ items, locale, homeHref }: { items: MistakeIte
             onChoose={choose}
             noAnswer={q.noAnswer}
             correctAnswer={q.correctAnswer}
-            itemLang={(it) => it.lang}
+            lang={{ app: locale, item: (it) => it.lang }}
             itemHead={(it) =>
               it.filename ? (
                 <div data-kf-mistakes-file="" className="flex min-w-0">

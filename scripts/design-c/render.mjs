@@ -247,7 +247,9 @@
  * CHECK 36 on every home and every review screen: the card iff due, once,
  * outside the two-up row (which keeps the streak and New subject), its pill
  * on one line and its title row one row; the review's states, languages and
- * marks; four forced cases. Check 31 also reads the review screen at shell 2
+ * marks; the app's own lines in a card of the other language in the page's
+ * lang, direction and reading start, no line led by a full stop, the quoted
+ * answer in an isolate (#364 fix); eight forced cases. Check 31 also reads the review screen at shell 2
  * with the rating stub: no data-kf-review, no KnowFlowReview call. These
  * screens are registered last and held to nothing; every screen that
  * existed (every 0-due home, every quiz screen) stays held by check 22.

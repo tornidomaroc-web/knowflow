@@ -17,8 +17,8 @@ import { MISTAKES_FIXTURE } from './fixture'
  * read or write a student's data. design-c renders it, and answers the grading
  * route in the browser (scripts/design-c/mistakes.mjs) for the result view.
  *
- * `?view=empty`: no question due, the empty state. Otherwise three questions,
- * two in the page's language and one in the other.
+ * `?view=empty`: no question due, the empty state. Otherwise four questions,
+ * two in the page's language and two in the other.
  *
  * Gated off production exactly like /preview/student-home.
  */
