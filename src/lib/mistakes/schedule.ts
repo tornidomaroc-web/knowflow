@@ -24,6 +24,7 @@
  * same `kf_tz` cookie and the same default as the streak (`streak.ts`).
  */
 import { DEFAULT_TIME_ZONE } from '@/lib/streak';
+import { addDays, localDayIn } from '@/lib/local-day';
 
 /** Days until the next showing, by stage: stage 0 is due +1, 1 +3, 2 +7, 3 +14. */
 export const MISTAKE_INTERVALS = [1, 3, 7, 14] as const;
@@ -36,26 +37,6 @@ export type MistakeStep =
   | { action: 'upsert'; stage: number; due_on: string }
   | { action: 'delete' };
 
-// An IANA name ("Africa/Casablanca", "UTC", "Etc/GMT-4"), never a bare offset.
-// Intl also accepts "+05:00", but the streak's SQL validates against
-// pg_timezone_names, which does not: accepting it here would let the two count
-// days in different zones. And a fixed offset is wrong for Morocco's Ramadan.
-const IANA_NAME = /^[A-Za-z][A-Za-z0-9_+-]*(\/[A-Za-z0-9_+-]+)*$/;
-
-function formatterFor(timeZone: string): Intl.DateTimeFormat | null {
-  if (!IANA_NAME.test(timeZone)) return null;
-  try {
-    return new Intl.DateTimeFormat('en-CA', {
-      timeZone,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    });
-  } catch {
-    return null; // RangeError: not an IANA zone this runtime knows
-  }
-}
-
 /**
  * The calendar date of `now` in `timeZone`, as 'YYYY-MM-DD'.
  *
@@ -63,20 +44,16 @@ function formatterFor(timeZone: string): Intl.DateTimeFormat | null {
  * imported so it lives in one place). Unlike the streak's home read, which shows
  * "not measured" without a zone, a wrong answer is still recorded without one:
  * at worst its due date is a day off.
+ *
+ * The zone arithmetic itself is `src/lib/local-day.ts`, shared with the streak
+ * (G3 PR 2), so a mistake's day and a study day are the same day by
+ * construction: both come from Node's tz data, never from Postgres zone names.
  */
 export function localDay(now: Date, timeZone: string | undefined | null): string {
-  const f = (timeZone && formatterFor(timeZone)) || formatterFor(DEFAULT_TIME_ZONE);
-  // en-CA formats as YYYY-MM-DD; read the parts so no locale detail can leak in.
-  const parts = f!.formatToParts(now);
-  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
-  return `${get('year')}-${get('month')}-${get('day')}`;
+  return localDayIn(now, timeZone, DEFAULT_TIME_ZONE);
 }
 
-/** 'YYYY-MM-DD' + n calendar days (UTC arithmetic on a date carries no zone). */
-export function addDays(day: string, n: number): string {
-  const [y, m, d] = day.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
-}
+export { addDays };
 
 /** "Due today" includes overdue: due_on <= today. */
 export function isDue(dueOn: string, today: string): boolean {

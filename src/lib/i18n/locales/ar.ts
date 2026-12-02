@@ -427,6 +427,19 @@ export const ar: Translation = {
         connection: "انقطع الاتصال. تأكد من الإنترنت وجرّب مرة أخرى."
       }
     },
+    mistakes: {
+      title: "مراجعة اليوم",
+      description: "أخطاؤك السابقة تعود إليك اليوم.",
+      unit: {
+        zero: "أسئلة",
+        one: "سؤال",
+        two: "سؤالان",
+        few: "أسئلة",
+        many: "سؤالًا",
+        other: "سؤال",
+      },
+      empty: "لا أسئلة للمراجعة اليوم.",
+    },
     settings: {
       title: "الإعدادات",
       subtitle: "حسابك وباقتك وتفضيلاتك.",

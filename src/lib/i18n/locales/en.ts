@@ -453,6 +453,17 @@ export const en = {
         connection: "Connection failed. Check your connection and try again."
       }
     },
+    // G3, PR 2: the spaced review of quiz mistakes. "mistakes", never
+    // "review" (the App Store rating owns that word in code). The home card
+    // and the screen share the title; the unit is a counted noun, so it
+    // carries its plural forms like streakUnit. Owner-approved 2026-12-01
+    // (docs/copy/ARABIC_STRINGS_app_v16.md).
+    mistakes: {
+      title: "Today's review",
+      description: "Your past mistakes come back today.",
+      unit: { one: "question", other: "questions" } as PluralForms,
+      empty: "Nothing to review today."
+    },
     settings: {
       title: "Settings",
       // #46. The rebuilt page: a subtitle, a sentence per plan, the

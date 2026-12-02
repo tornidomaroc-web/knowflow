@@ -350,6 +350,15 @@ jobs:
       - name: Verify the mistakes schedule and the quiz submit's mistakes write (G3 PR 1)
         run: node --experimental-strip-types scripts/verify-mistakes-schedule.mjs
 
+      # G3, PR 2 (UI half): /api/mistakes/submit driven for real over a
+      # stateful table (right moves, wrong resets, the last stage deletes,
+      # not-due ignored, a replay changes nothing, two tabs advance an item
+      # once); the streak's day from Node's tz data, the mistakes' function
+      # (Casablanca 23:30Z the same day for both); isAttempted once; the answer
+      # key never on the review screen; the home card only with a due item.
+      - name: Verify the mistakes review, its submit and the shared local day (G3 PR 2)
+        run: node --experimental-strip-types scripts/verify-mistakes-ui.mjs
+
       # Register #121: six defects seen on production 2026-09-25 (the Apple gate, the
       # RTL canvas, the Continue card bidi, content-based suggestions, one date
       # format, the material action grid), each held here.

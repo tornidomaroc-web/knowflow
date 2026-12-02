@@ -26,6 +26,7 @@ import { RecentActivity, type ActivityItem, type RecentActivityLabels } from './
 import { UserName } from '@/components/ui/UserName';
 import { homeStepsFirst } from '@/lib/home-order';
 import { SampleFileButton, type SamplePreviewState } from './SampleFileButton';
+import type { MistakesCard } from '@/lib/home-props';
 
 interface StudentHomeStat {
   label: string;
@@ -139,6 +140,8 @@ export interface StudentHomeProps {
   recentActivity: ActivityItem[];
   /** PREVIEW ONLY: the sample-file button frozen in one of its states (SampleFileButton). */
   samplePreview?: SamplePreviewState;
+  /** G3 PR 2: the "Today's review" card; null or absent draws the home exactly as before. */
+  mistakes?: MistakesCard | null;
 }
 
 /**
@@ -195,6 +198,7 @@ export function StudentHome({
   continueCard = null,
   locale,
   samplePreview,
+  mistakes = null,
 }: StudentHomeProps) {
   const stepsLeft = onboarding.filter((s) => !s.done).length;
   const lit = (streak ?? 0) > 0;
@@ -336,6 +340,28 @@ export function StudentHome({
             "Add a subject and upload its materials" two in 140 pt); the room,
             the tops and the card heights match, and no line is one word.
             The design-c render asserts the alignment. ── */}
+        {/* ── G3 PR 2, "Today's review": past quiz mistakes due today. Only
+            with at least one due; with none (or not known) nothing is drawn
+            and the home is exactly the home it was. The two-up cards' own
+            structure (a 56 x 52 icon box, a 26 pt title row holding the
+            title and its count pill as the streak's does, one line), across
+            the whole row: beside the streak at 360 and 390 pt the title and
+            its pill could not share one row (measured, 127 + 104 px in a 125
+            to 140 px card), and the two-up keeps the streak and New subject.
+            design-c check 36 asserts it. ── */}
+        {mistakes && (
+          <Link href={mistakes.href} data-kf-mistakes-card="" className="kf-card pressable rise rise-2 flex min-w-0 flex-col p-4">
+            <span data-kf-mistakes-icon className="flex h-[3.25rem] w-14 items-end"><ClayQuiz width={52} height={52} /></span>
+            <p data-kf-mistakes-title className="mt-2 flex min-h-[1.625rem] flex-wrap items-center gap-2 text-[1.0625rem] font-extrabold leading-6 text-foreground">
+              {mistakes.title}
+              <span data-kf-mistakes-pill className="kf-gold-sm inline-flex h-[1.625rem] items-center whitespace-nowrap rounded-full px-2.5 text-sm font-extrabold">
+                <bdi>{mistakes.count} {mistakes.unit}</bdi>
+              </span>
+            </p>
+            <p data-kf-mistakes-line className="mt-1 text-[0.8125rem] font-medium leading-[1.125rem] text-muted-foreground">{mistakes.description}</p>
+          </Link>
+        )}
+
         <section className="rise rise-2 grid grid-cols-2 gap-3.5">
           <div data-kf-streak={lit ? 'lit' : 'unlit'} data-kf-twoup className="kf-streak flex min-w-0 flex-col rounded-3xl p-4">
             <span data-kf-twoup-icon className="flex h-[3.25rem] w-14 items-end"><ClayFlame lit={lit} /></span>

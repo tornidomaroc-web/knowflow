@@ -1,6 +1,6 @@
 import type { Locale } from '@/lib/i18n'
 import { purchaseLinksAllowed, type Platform } from '@/lib/platform'
-import type { PluralForms } from '@/lib/i18n/plural'
+import { pluralize, type PluralForms } from '@/lib/i18n/plural'
 import type {
   OnboardingStep,
   QuotaMeter,
@@ -231,5 +231,36 @@ export function buildHomeProgress(
       const st = stats.get(s.id)
       return { id: s.id, name: s.name, materials: st ? progressBase(st) : 0, summarised: st?.summarised ?? 0 }
     }),
+  }
+}
+
+/** The "Today's review" card (G3 PR 2): what StudentHome draws, already resolved. */
+export interface MistakesCard {
+  /** How many mistakes are due today; always >= 1 (otherwise there is no card). */
+  count: number
+  title: string
+  description: string
+  /** The counted noun for `count`, chosen by pluralize (all six Arabic forms). */
+  unit: string
+  href: string
+}
+
+/**
+ * The card, or null. Null for a null count (no zone yet, a failed read) and
+ * for 0: the home is then exactly the home it was before G3. Shared by the
+ * real home and the preview, so the preview cannot drift from the screen.
+ */
+export function buildMistakesCard(
+  dict: { title: string; description: string; unit: PluralForms },
+  locale: Locale,
+  due: number | null
+): MistakesCard | null {
+  if (due === null || !Number.isInteger(due) || due < 1) return null
+  return {
+    count: due,
+    title: dict.title,
+    description: dict.description,
+    unit: pluralize(locale, due, dict.unit),
+    href: `/${locale}/dashboard/mistakes`,
   }
 }
