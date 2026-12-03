@@ -13,6 +13,10 @@
  *      section `2.privs`), compared line for line with the matrix declared
  *      below. A migration that creates a table and forgets its REVOKE, or a
  *      REVOKE that over-reaches, both go red here.
+ *      The column-level grants (section `9.colacl`) are asserted exactly too
+ *      (COLUMN_ACLS): `has_table_privilege` reads only the table-wide
+ *      privilege, so a role narrowed to some columns (knowledge_bases UPDATE
+ *      on name and icon, 20261203) is checked there.
  *   2. THE POLICY SET. The exact policy names per table (section `3.policies`):
  *      the open `Anyone can join waitlist` is gone and none of the five
  *      hand-made duplicates production carried exists.
@@ -82,7 +86,7 @@ const INTENDED = {
   chunks:                   { anon: 'r',    authenticated: 'rawd', service_role: 'rawd' },
   conversations:            { anon: 'r',    authenticated: 'rawd', service_role: 'rawd' },
   documents:                { anon: 'r',    authenticated: 'rawd', service_role: 'rawd' },
-  knowledge_bases:          { anon: 'r',    authenticated: 'rawd', service_role: 'rawd' },
+  knowledge_bases:          { anon: 'r',    authenticated: 'rad',  service_role: 'rawd' }, // 20261203: UPDATE only on (name, icon), COLUMN_UPDATE below
   messages:                 { anon: 'r',    authenticated: 'rawd', service_role: 'rawd' },
   profiles:                 { anon: 'r',    authenticated: 'rawd', service_role: 'rawd' },
   quiz_items:               { anon: 'r',    authenticated: 'rawd', service_role: 'rawd' },
@@ -94,6 +98,15 @@ const INTENDED = {
   waitlist:                 { anon: 'r',    authenticated: 'r',    service_role: 'rawd' }, // PR A
 };
 const VERBS = [['SELECT', 'r'], ['INSERT', 'a'], ['UPDATE', 'w'], ['DELETE', 'd']];
+// Column-level grants (section `9.colacl`), exactly. `has_table_privilege` in
+// the matrix above reads the TABLE-wide privilege only, so a role that holds
+// UPDATE on some columns shows UPDATE=false there; these lines are the rest of
+// the truth. 20261203 (subject settings): authenticated may update a subject's
+// name and icon, and no other column.
+const COLUMN_ACLS = [
+  'knowledge_bases.name acl={authenticated=w/postgres}',
+  'knowledge_bases.icon acl={authenticated=w/postgres}',
+];
 const ROLES = ['anon', 'authenticated', 'service_role'];
 
 // The policy names each table must carry, exactly (the migrations' own).
@@ -264,6 +277,10 @@ for (const exp of expectedPrivLines) {
 check('no privs line is outside the declared matrix',
   privs.every((l) => expectedPrivLines.includes(l)), privs.filter((l) => !expectedPrivLines.includes(l)).join(' ; '));
 
+const colacl = sections['9.colacl'] ?? [];
+check(`section 9.colacl lists exactly the ${COLUMN_ACLS.length} declared column grants (knowledge_bases name and icon to authenticated, 20261203)`,
+  JSON.stringify(colacl) === JSON.stringify(COLUMN_ACLS), `read: ${colacl.join(' ; ')}`);
+
 console.log('');
 console.log('2. the policy set per table (section 3.policies):');
 const pol = (sections['3.policies'] ?? []).map((l) => l.split(' | ')).filter((p) => p.length >= 3);
@@ -396,6 +413,10 @@ check('anon SELECT on waitlist is 200 with [] (no SELECT policy; nothing readabl
 
 // Every verb `authenticated` keeps, once, in the order the routes use them.
 const kb = await allowed('A INSERTs a knowledge_bases row (dashboard/knowledge/new)', () => asA.from('knowledge_bases').insert({ user_id: A, name: 'Subject' }).select('id').single(), (d) => !!d?.id);
+// 20261203 (subject settings): UPDATE is (name, icon) only; the rest of the row is refused by the grant.
+await allowed("A UPDATEs their subject's name and icon (the subject settings sheet, PR 2)", () => asA.from('knowledge_bases').update({ name: 'Subject 1', icon: 'maths' }).eq('id', kb.id).select('name, icon'), (d) => d.length === 1 && d[0].icon === 'maths');
+await refused("A UPDATEs their subject's created_at (no column grant)", () => asA.from('knowledge_bases').update({ created_at: '2020-01-01T00:00:00Z' }).eq('id', kb.id).select());
+await refused("A UPDATEs their subject's language (no column grant)", () => asA.from('knowledge_bases').update({ language: 'xx' }).eq('id', kb.id).select());
 const doc = await allowed('A INSERTs a documents row (/api/ingest)', () => asA.from('documents').insert({ kb_id: kb.id, filename: 'notes.txt' }).select('id').single(), (d) => !!d?.id);
 await allowed('A UPDATEs the documents row (/api/ingest, /api/summarize, rename, the ingestion service)', () => asA.from('documents').update({ status: 'ready', embedding_status: 'ready' }).eq('id', doc.id).select('id'), (d) => d.length === 1);
 
