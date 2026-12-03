@@ -362,6 +362,8 @@ export function subjectSettingsPlant(e) {
         cap.textContent = `${was} Wm`;
         cap.style.width = `${Math.ceil(w) + 2}px`;
         cap.style.whiteSpace = 'normal';
+        // The sheet asks for text-wrap: pretty, which would move a word down to keep this one company.
+        cap.style.textWrap = 'wrap';
       }, () => { cap.textContent = was; undo(); });
     }
   } else if (e.kind === 'icons') {
