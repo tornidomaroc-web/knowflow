@@ -359,6 +359,15 @@ jobs:
       - name: Verify the mistakes review, its submit and the shared local day (G3 PR 2)
         run: node --experimental-strip-types scripts/verify-mistakes-ui.mjs
 
+      # Big item 6, subject settings PR 1: one list of the eleven icon keys
+      # (src/lib/subject-icons.ts) equal to the migration's CHECK; every key
+      # has a drawing (34 x 34, shared gradients, no text, not in its tile's
+      # hue) and a fixed tint; unknown values read as the book; the name bound
+      # is one number (60) in the CHECK and the creation form; nothing draws
+      # the new icons yet (no screen change).
+      - name: Verify the subject icon keys, drawings, tints and the name bound (subject settings PR 1)
+        run: node --experimental-strip-types scripts/verify-subject-icons.mjs
+
       # Register #121: six defects seen on production 2026-09-25 (the Apple gate, the
       # RTL canvas, the Continue card bidi, content-based suggestions, one date
       # format, the material action grid), each held here.
@@ -894,3 +903,43 @@ jobs:
             echo "KF_MISTAKES_PLANT=skip PASSED: the proof does not depend on the migration"; cat plant-skip.log; exit 1
           fi
           echo "KF_MISTAKES_PLANT=skip failed, as it must:"; grep -E 'FAIL|passed,|Error' plant-skip.log | head -40
+
+  # Big item 6, subject settings PR 1 of 2: supabase/migrations/20261203_subject_settings.sql
+  # (applied to production BY HAND before the merge, after its read-only
+  # PRE-CHECK) against Supabase's postgres image with every migration in the
+  # manifest's order, and PostgREST with run-only JWTs. The PRE-CHECK answers
+  # its listed rows on main's schema; the VERIFY query its eleven, twice
+  # (idempotent); the eleven keys and null land, anything else is refused; a
+  # name is 1..60 characters, not blank; a student's UPDATE of any column but
+  # name and icon is refused by the grant; another student and anon change
+  # nothing; cascades unchanged; a name already over 60 leaves the check NOT
+  # VALID without rewriting it. Then the same proof with the migration left
+  # out must FAIL. Its own job, NOT required (a new check proves itself on
+  # main first).
+  subject-settings-db:
+    needs: detect
+    if: ${{ !cancelled() && needs.detect.outputs.code != 'no' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+
+      - name: Set up Node
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: 22.23.1
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify subject icons, the name bound and the column grants on knowledge_bases on real Postgres
+        run: node --experimental-strip-types scripts/verify-subject-settings-db.mjs
+
+      - name: The same proof must FAIL without the migration
+        run: |
+          if KF_SUBJECT_PLANT=skip node --experimental-strip-types scripts/verify-subject-settings-db.mjs > plant-skip.log 2>&1; then
+            echo "KF_SUBJECT_PLANT=skip PASSED: the proof does not depend on the migration"; cat plant-skip.log; exit 1
+          fi
+          echo "KF_SUBJECT_PLANT=skip failed, as it must:"; grep -E 'FAIL|passed,|Error' plant-skip.log | head -40

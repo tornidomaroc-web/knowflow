@@ -10,6 +10,7 @@ import { purchaseLinksAllowed } from '@/lib/platform';
 import { usePlatform } from '@/components/platform/PlatformProvider';
 import { KB_LANGUAGES, type KbLanguage } from '@/types';
 import { subjectCreatedPath } from '@/lib/subject-create';
+import { SUBJECT_NAME_MAX } from '@/lib/subject-icons';
 
 // 16 px below md, 20 px line kept: iOS zooms into a field under 16 px on
 // focus and the zoom stays (Guideline 4.0; see AuthField.tsx).
@@ -118,9 +119,12 @@ export default function NewKnowledgeBasePage({
 
           <div className="flex flex-col gap-2">
             <label className="text-sm font-medium text-foreground">{t.dashboard.newKb.name}</label>
+            {/* The database holds a name to 1..60 characters (knowledge_bases_name_length,
+                20261203); the field stops at the same number, so a typed name never runs past it. */}
             <Input
               type="text"
               required
+              maxLength={SUBJECT_NAME_MAX}
               value={name}
               onChange={(e) => setName(e.target.value)}
             />

@@ -166,3 +166,13 @@
 # cascades, the real record.ts write). Applied to production by hand BEFORE
 # the merge, with the owner's yes.
 20261201_quiz_mistakes.sql  apply
+# 20261203_subject_settings is big item 6 (subject settings), PR 1 of 2, no
+# screen change: knowledge_bases.icon (NULL = the book) with a CHECK on the
+# eleven keys of src/lib/subject-icons.ts; a CHECK holding a name to 1..60
+# characters, not blank (VALIDATED only when every existing name passes);
+# authenticated's UPDATE narrowed from the whole table to (name, icon). Proved
+# by scripts/verify-subject-settings-db.mjs (the PRE-CHECK's rows before, the
+# VERIFY query's eleven rows twice, keys, names, refused columns, RLS,
+# cascades). Applied to production by hand BEFORE the merge, with the owner's
+# yes, after the PRE-CHECK.
+20261203_subject_settings.sql  apply
