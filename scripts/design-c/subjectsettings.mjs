@@ -35,7 +35,10 @@
  *     draws its glyph (data-kf-subject-glyph) on its FIXED tint, the book
  *     draws no glyph mark on the position's tint (Ask's book: kf-tile); every
  *     tile 52 x 52 with a 34 x 34 glyph (Ask 36 / 22), all of one size; the
- *     subject header's tile is the settings button, visible, named.
+ *     subject header's tile is the settings button, visible, named; its name
+ *     inside the card, no word of it split across lines, and NO WORD ALONE:
+ *     a name of three words or more that wraps keeps two on its last line (a
+ *     two-word name that wraps has no other way, so it is not asked).
  *   blank: the approved sentence under the field, aria-invalid, still on the
  *     form, no other error box.
  * subjectSettingsPlant() then forces, on every AFTER render where it applies
@@ -44,15 +47,17 @@
  * painted the sheet's colour ("faint"), the caption made to leave one word
  * alone ("orphan"); a chosen tile given another tint ("tint"), a chosen
  * glyph's mark removed ("glyph"); the sentence removed ("sentence"); on the
- * subject header, a name of one unbreakable 60-letter word ("spill") and the
- * name squeezed to 60 px so its words break mid-word ("split"). Check 37
+ * subject header, a name of one unbreakable 60-letter word ("spill"), the
+ * name squeezed to 60 px so its words break mid-word ("split"), and a name
+ * of three short words made to wrap with its last word alone, as the Arabic
+ * preview name did before UserName keepEnd ("alone"). Check 37
  * must flag every one, on every render it ran on, or the run fails.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { A360 } from './android360.mjs';
 
-export const SS_KINDS = ['unnamed', 'unchecked', 'size', 'faint', 'orphan', 'tint', 'glyph', 'sentence', 'spill', 'split'];
+export const SS_KINDS = ['unnamed', 'unchecked', 'size', 'faint', 'orphan', 'tint', 'glyph', 'sentence', 'spill', 'split', 'alone'];
 
 const KEYS = ['science', 'maths', 'physics', 'chemistry', 'languages', 'literature', 'social', 'islamic', 'philosophy', 'economics', 'computing'];
 // The preview fixtures' icons, in the order each screen draws its tiles.
@@ -339,6 +344,12 @@ export function subjectSettingsCheck(e) {
         }
         m.titleSplit = split;
         if (split.length) f.push(`${T}: a word of the subject's name is split across lines at ${e.width}: ${JSON.stringify(split)}`);
+        // No word alone: the Arabic preview name left its last word alone on line 2 (PR #366
+        // review); the header balances the name and keeps its last two words together.
+        const words = (h1.textContent.match(/\S+/g) || []).length;
+        const wl = lastLineWords(h1);
+        m.titleLines = `${words}w ${wl.lines}/${wl.last}`;
+        if (words >= 3 && wl.lines > 1 && wl.last === 1) f.push(`${T}: the subject's name leaves one word alone on its last line at ${e.width}`);
       }
       m.pageWidth = document.documentElement.scrollWidth;
       if (m.pageWidth > window.innerWidth + 1) f.push(`${T}: the page is ${m.pageWidth} px wide on a ${window.innerWidth} px screen`);
@@ -360,9 +371,13 @@ export function subjectSettingsCheck(e) {
 /** Check 37's forced cases, after the shot, on AFTER. Self-contained; needs window.subjectSettingsCheck. */
 export function subjectSettingsPlant(e) {
   const out = [];
-  const run = (kind, apply, undo) => {
+  // `want`, when given, is what the finding must say: the case is caught by its own rule, not by another one it set off.
+  const run = (kind, apply, undo, want) => {
     apply();
-    try { out.push({ kind, caught: !!window.subjectSettingsCheck(e).finding }); } finally { undo(); }
+    try {
+      const fd = window.subjectSettingsCheck(e).finding;
+      out.push({ kind, caught: !!fd && (!want || want.test(fd)) });
+    } finally { undo(); }
   };
   const keepStyle = (el) => { const s = el.getAttribute('style'); return () => { if (s === null) el.removeAttribute('style'); else el.setAttribute('style', s); }; };
   if (e.kind === 'sheet') {
@@ -417,6 +432,18 @@ export function subjectSettingsPlant(e) {
       const was = h1.innerHTML;
       run('spill', () => { h1.textContent = 'W'.repeat(60); h1.style.overflowWrap = 'normal'; h1.style.wordBreak = 'normal'; }, () => { h1.innerHTML = was; undo(); });
       run('split', () => { h1.style.width = '60px'; h1.style.overflowWrap = 'anywhere'; }, undo);
+      // Three short plain words (no kf-keep-end), the box as wide as the first two: the third drops alone.
+      run('alone', () => {
+        h1.textContent = 'Wm Wm';
+        h1.style.whiteSpace = 'nowrap';
+        h1.style.width = 'max-content';
+        const w = h1.getBoundingClientRect().width;
+        h1.textContent = 'Wm Wm Wm';
+        h1.style.width = `${Math.ceil(w) + 2}px`;
+        h1.style.whiteSpace = 'normal';
+        h1.style.textWrap = 'wrap';
+        h1.style.overflowWrap = 'normal';
+      }, () => { h1.innerHTML = was; undo(); }, /one word alone/);
     }
   } else if (e.kind === 'blank') {
     const err = document.querySelector('[data-kf-subject-name-error]');

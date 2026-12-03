@@ -573,8 +573,14 @@ body { background-color: var(--background); color: var(--foreground); }
 /* The subject's name beside its 52 px tile (subject settings PR 2): smaller
    on a phone, so one long word ("Microeconomics", 268 px at 34 px) fits the
    ~248 px left at 393 and the 224 px at 360; a word longer still breaks
-   instead of running off the card. 430 and wider are unchanged. */
-.kf-subject-title { overflow-wrap: break-word; }
+   instead of running off the card. 430 and wider are unchanged.
+   A name that wraps is balanced, and its last two words stay together
+   (UserName keepEnd), so no word is left alone on the last line: balance
+   alone picks the split with the shorter longest line, which for a short
+   first word is the one that leaves the last word alone. The pair wraps
+   inside only when it is wider than a line. */
+.kf-subject-title { overflow-wrap: break-word; text-wrap: balance; }
+.kf-keep-end { display: inline-block; max-width: 100%; }
 @media (max-width: 374px) { .kf-clay .kf-subject-title { font-size: 1.5rem; line-height: 1.875rem; } }
 @media (min-width: 375px) and (max-width: 429px) { .kf-clay .kf-subject-title { font-size: 1.75rem; line-height: 2.125rem; } }
 
