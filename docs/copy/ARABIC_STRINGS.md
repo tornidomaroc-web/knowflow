@@ -1,7 +1,7 @@
 # Every Arabic UI string, by screen
 
-Generated 2026-12-02 by `scripts/export-arabic-strings.mjs` from
-`src/lib/i18n/locales/ar.ts` and `en.ts`. **543 Arabic strings.**
+Generated 2026-12-03 by `scripts/export-arabic-strings.mjs` from
+`src/lib/i18n/locales/ar.ts` and `en.ts`. **565 Arabic strings.**
 
 How to use it: rewrite the Arabic column in a friendly voice for young
 students; keep every `{placeholder}` exactly as it is (it is filled by the
@@ -469,6 +469,33 @@ file is not read by the app.
 | `dashboard.mistakes.unit.many` | سؤالًا |  |
 | `dashboard.mistakes.unit.other` | سؤال | questions |
 | `dashboard.mistakes.empty` | لا أسئلة للمراجعة اليوم. | Nothing to review today. |
+
+## Signed-in app: subjectSettings (`dashboard.subjectSettings`)
+
+| Key | العربية | English |
+|---|---|---|
+| `dashboard.subjectSettings.open` | إعدادات المادة | Subject settings |
+| `dashboard.subjectSettings.title` | إعدادات المادة | Subject settings |
+| `dashboard.subjectSettings.nameLabel` | اسم المادة | Subject name |
+| `dashboard.subjectSettings.nameHint` | حتى 60 حرفًا. | Up to 60 characters. |
+| `dashboard.subjectSettings.nameEmpty` | اكتب اسمًا للمادة. | Enter a name for the subject. |
+| `dashboard.subjectSettings.iconLabel` | الأيقونة | Icon |
+| `dashboard.subjectSettings.save` | احفظ | Save |
+| `dashboard.subjectSettings.saving` | جارٍ الحفظ... | Saving... |
+| `dashboard.subjectSettings.cancel` | إلغاء | Cancel |
+| `dashboard.subjectSettings.failed` | لم تُحفظ التغييرات. حاول مجددًا. | Your changes were not saved. Try again. |
+| `dashboard.subjectSettings.icons.book` | كتاب | Book |
+| `dashboard.subjectSettings.icons.science` | علوم الحياة والأرض | Life and earth sciences |
+| `dashboard.subjectSettings.icons.maths` | الرياضيات | Mathematics |
+| `dashboard.subjectSettings.icons.physics` | الفيزياء | Physics |
+| `dashboard.subjectSettings.icons.chemistry` | الكيمياء | Chemistry |
+| `dashboard.subjectSettings.icons.languages` | اللغات | Languages |
+| `dashboard.subjectSettings.icons.literature` | الأدب | Literature |
+| `dashboard.subjectSettings.icons.social` | الاجتماعيات | History and geography |
+| `dashboard.subjectSettings.icons.islamic` | التربية الإسلامية | Islamic education |
+| `dashboard.subjectSettings.icons.philosophy` | الفلسفة | Philosophy |
+| `dashboard.subjectSettings.icons.economics` | الاقتصاد | Economics |
+| `dashboard.subjectSettings.icons.computing` | المعلوميات | Computing |
 
 ## Signed-in app: settings (`dashboard.settings`)
 

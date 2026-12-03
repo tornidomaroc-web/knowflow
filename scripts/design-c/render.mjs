@@ -254,6 +254,19 @@
  * screens are registered last and held to nothing; every screen that
  * existed (every 0-due home, every quiz screen) stays held by check 22.
  *
+ * SUBJECT SETTINGS (subjectsettings.mjs, big item 6 PR 2) adds the settings
+ * sheet in four states (a tile chosen, the blank-name sentence, saving,
+ * failed; 390, 360, 1280), chosen icons on the subject header, the home, the
+ * subjects list (390, 360, 1280) and the Ask header (390, 1280), and the
+ * new-subject form after a blank name (390, 1280). CHECK 37: the sheet's
+ * dialog, field, one fieldset of 12 named radios (book first), one checked,
+ * its caption, tiles of one size >= 44 in 4 or 6 columns, the checked edge
+ * >= 3:1, Save and Cancel on one row, each state's line, no word alone; every
+ * tile's glyph and fixed tint (the book on its position's); the blank name's
+ * sentence; eight forced cases. Every preview/subject screen leaves check 22
+ * on purpose (the header's tile now shows at every width); every other
+ * screen with null icons (home, list, Ask, the form) stays held.
+ *
  * Usage: node scripts/design-c/render.mjs --out DIR
  * Env: BEFORE (default http://127.0.0.1:3001), AFTER (default
  *      http://127.0.0.1:3000), CHROME, PUPPETEER_DIR, FONT_DIR (the
@@ -285,6 +298,7 @@ import { legalScreens, legalExpect, legalCheck, legalPlant, LEGAL_KINDS } from '
 import { rateScreens, rateExpect, rateStubSrc, rateCheck, ratePlant, rateHref, rateDesc, rateLineRules, rateBreakAt, RATE_LINE_KINDS, RATE_KINDS } from './review.mjs';
 import { tapScreens, realUrl, skelRead, realRead, skelVerdict, skelPlant, skelPlantCaught, tapHold, tapAct, tapVerdict } from './tap.mjs';
 import { mistakesScreens, mistakesExpect, mistakesMock, mistakesAct, mistakesCheck, mistakesPlant, MISTAKES_KINDS } from './mistakes.mjs';
+import { subjectSettingsScreens, subjectSettingsData, subjectSettingsExpect, subjectSettingsAct, subjectSettingsCheck, subjectSettingsPlant, SS_KINDS } from './subjectsettings.mjs';
 
 const args = process.argv.slice(2);
 const out = resolve(args[args.indexOf('--out') + 1] || 'design-c-renders');
@@ -414,6 +428,14 @@ for (const s of SCREENS) if (s.path === 'privacy') s.same = false;
 // after every marking of check 22, and each marked same: false: main draws no card and has no review
 // screen. Every screen above (the 0-due homes and every quiz screen) stays held to main's picture.
 mistakesScreens(add, { APP, SAFARI, DESK, DESKTOP });
+// Subject settings PR 2 (subjectsettings.mjs): every preview/subject screen leaves check 22 on purpose
+// (the header now shows the subject's tile at every width, where main drew the spark book from sm only);
+// then the sheet, the chosen icons and the blank-name form, check 37, each new (same: false). Every
+// other screen (the home, the list, Ask and the new-subject form, all with null icons) stays held.
+for (const s of SCREENS) if (s.path === 'preview/subject') s.same = false;
+subjectSettingsScreens(add, { APP, SAFARI, DESK, DESKTOP });
+// Check 37's expectations: the approved strings and the fixed tints, read from the app's own files.
+const SS37 = subjectSettingsData(resolve('.'));
 // Check 31: the one write-review URL, read from src/lib/review/bridge.ts.
 const HREF31 = rateHref(resolve('.'));
 // Check 31's line rules (fix 2 of #345): the approved description, read from en.ts and ar.ts.
@@ -1177,6 +1199,8 @@ const termsForced = {};
 const legalForced = {};
 // Check 36's forced cases (mistakes.mjs): per kind (MISTAKES_KINDS), the AFTER renders it ran on and those flagged.
 const mistakesForced = {};
+// Check 37's forced cases (subjectsettings.mjs): per kind (SS_KINDS), the AFTER renders it ran on and those flagged.
+const ssForced = {};
 // Check 32's forced cases (tap.mjs): AFTER skeleton renders that ran them, and those where both were flagged.
 const skelForced = { ran: 0, caught: 0 };
 // Check 33 (tap.mjs): AFTER renders pressed, those whose planted double counted two, those where every control sent once.
@@ -1245,7 +1269,8 @@ async function shoot(side, job) {
     : job.s.refusal ? await refusalAct(tab, job, side).catch((e) => ({ act: `refusal-${job.s.refusal.surface}`, error: String(e).slice(0, 200) }))
     : job.s.voice ? await voiceAct(tab, job, side).catch((e) => ({ act: `voice-${job.s.voice.view}`, error: String(e).slice(0, 200) }))
     : job.s.apple?.open ? await appleOpenAct(tab).catch((e) => ({ act: 'delete-open', error: String(e).slice(0, 200) }))
-    : job.s.mistakes?.act && side === 'after' ? await mistakesAct(tab, job).catch((e) => ({ act: `mistakes-${job.s.mistakes.act}`, error: String(e).slice(0, 200) })) : null;
+    : job.s.mistakes?.act && side === 'after' ? await mistakesAct(tab, job).catch((e) => ({ act: `mistakes-${job.s.mistakes.act}`, error: String(e).slice(0, 200) }))
+    : job.s.ss?.kind === 'blank' && side === 'after' ? await subjectSettingsAct(tab).catch((e) => ({ act: 'blank-name', error: String(e).slice(0, 200) })) : null;
   // Finite animations are finished. An INFINITE one (a processing spinner,
   // Tailwind's `animate-spin`, which reduced motion does not stop: it is the
   // state itself) is paused at its first frame, the same on both sides, and
@@ -1375,6 +1400,11 @@ async function shoot(side, job) {
   const want36 = mistakesExpect(job);
   if (want36 && side === 'after') await tab.evaluate(`window.mistakesCheck = ${mistakesCheck.toString()};`);
   const mistakes36 = want36 && side === 'after' ? await tab.evaluate(mistakesCheck, want36) : null;
+  // Check 37 (subjectsettings.mjs): the sheet, the chosen icons, the blank name. AFTER only (main has none of them),
+  // at the screen's own size; forced cases after the shot.
+  const want37 = side === 'after' ? subjectSettingsExpect(job, SS37) : null;
+  if (want37) await tab.evaluate(`window.subjectSettingsCheck = ${subjectSettingsCheck.toString()};`);
+  const ss37 = want37 ? await tab.evaluate(subjectSettingsCheck, want37) : null;
   // Check 32 (tap.mjs): the skeleton read at the screen's own size, before the page is made one tall viewport.
   if (job.s.skel) await tab.evaluate(`window.skelRead = ${skelRead.toString()}`);
   const skelSk = job.s.skel ? await tab.evaluate(skelRead, job.s.skel) : null;
@@ -1421,6 +1451,9 @@ async function shoot(side, job) {
   const rate31Plant = job.s.rate && side === 'after' ? await tab.evaluate(ratePlant, rateExpect(job, HREF31, DESC31)) : null;
   // Check 36's forced cases, after the shot, on AFTER (mistakes.mjs, mistakesPlant).
   const mistakes36Plant = want36 && side === 'after' ? await tab.evaluate(mistakesPlant, want36) : null;
+  // Check 37's forced cases, after the shot, on AFTER (subjectsettings.mjs, subjectSettingsPlant). The shot made the
+  // viewport as tall as the page; the sheet's geometry checks hold at any height, so they read the same.
+  const ss37Plant = want37 ? await tab.evaluate(subjectSettingsPlant, want37) : null;
   // G2: check 9's forced wrong cases, after the shot (pr4.mjs, pageLabelPlant).
   const labelPlant = job.s.pr4 === 'ask' ? await tab.evaluate(pageLabelPlant) : null;
   // Finding (b): check 10's forced wrong cases, after the shot (pr4.mjs, latinPlant).
@@ -1445,7 +1478,7 @@ async function shoot(side, job) {
   }
   for (const h of held) h.abort().catch(() => {});
   await ctx.close();
-  return { url, landed, status: res.status(), fonts, anim, theme, a, home, lines, gate, tiles, pr3, picker, review, plant, acted, pr4, hidden, shotCard: job.s.shot ? !!card : undefined, phrases, ring, labelPlant, latin, markers, orphans, firstView, firstPlant, stepsView, stepsPlant, crossLink, askPath, askPlant, dzError, dzPlant, runs15, runs15Plant, auth16, auth16Plant, sample17, sample17Plant, whole18, whole18Plant, whole18Revert, stats19, stats19Plant, note20, note20Plant, term20Plant, chipCut, camera21, camera21Plant, iap24, iap24Plant, price25, price25Plant, split24Plant, adjacent24Plant, paywall26, keep26Plant, voice27, voice27Plant, voice28, voice28Plant, voice29, voice29Plant, apple30, apple30Plant, rate31, rate31Plant, terms34, terms34Plant, legal35, legal35Plant, mistakes36, mistakes36Plant, skel32, tap33 };
+  return { url, landed, status: res.status(), fonts, anim, theme, a, home, lines, gate, tiles, pr3, picker, review, plant, acted, pr4, hidden, shotCard: job.s.shot ? !!card : undefined, phrases, ring, labelPlant, latin, markers, orphans, firstView, firstPlant, stepsView, stepsPlant, crossLink, askPath, askPlant, dzError, dzPlant, runs15, runs15Plant, auth16, auth16Plant, sample17, sample17Plant, whole18, whole18Plant, whole18Revert, stats19, stats19Plant, note20, note20Plant, term20Plant, chipCut, camera21, camera21Plant, iap24, iap24Plant, price25, price25Plant, split24Plant, adjacent24Plant, paywall26, keep26Plant, voice27, voice27Plant, voice28, voice28Plant, voice29, voice29Plant, apple30, apple30Plant, rate31, rate31Plant, terms34, terms34Plant, legal35, legal35Plant, mistakes36, mistakes36Plant, ss37, ss37Plant, skel32, tap33 };
 }
 
 for (const job of JOBS) {
@@ -1553,6 +1586,10 @@ for (const job of JOBS) {
       // Check 36 (mistakes.mjs), and its forced cases on AFTER.
       ...(r.mistakes36?.finding ? [`mistakes: ${r.mistakes36.finding}`] : []),
       ...(r.mistakes36Plant || []).filter((x) => !x.caught).map((x) => `mistakes: check 36 is blind: the forced case "${x.kind}" was not flagged`),
+      // Check 37 (subjectsettings.mjs), its act, and its forced cases on AFTER.
+      ...(r.ss37?.finding ? [`subject settings: ${r.ss37.finding}`] : []),
+      ...(job.s.ss?.kind === 'blank' && side === 'after' && r.acted?.error ? [`subject settings: the blank-name act failed: ${r.acted.error}`] : []),
+      ...(r.ss37Plant || []).filter((x) => !x.caught).map((x) => `subject settings: check 37 is blind: the forced case "${x.kind}" was not flagged`),
       // Check 32 (tap.mjs): the loading screen, and its forced cases on AFTER.
       ...(r.skel32 ? r.skel32.findings.map((f) => `skeleton: ${f}`) : []),
       ...(r.skel32?.forced && !r.skel32.forced.word ? ['skeleton: check 32 is blind: a word planted in the skeleton was not flagged'] : []),
@@ -1584,6 +1621,7 @@ for (const job of JOBS) {
     if (side === 'after') for (const x of r.terms34Plant || []) { const c = (termsForced[x.kind] ||= { ran: 0, caught: 0 }); c.ran++; if (x.caught) c.caught++; }
     if (side === 'after') for (const x of r.legal35Plant || []) { const c = (legalForced[x.kind] ||= { ran: 0, caught: 0 }); c.ran++; if (x.caught) c.caught++; }
     if (side === 'after') for (const x of r.mistakes36Plant || []) { const c = (mistakesForced[x.kind] ||= { ran: 0, caught: 0 }); c.ran++; if (x.caught) c.caught++; }
+    if (side === 'after') for (const x of r.ss37Plant || []) { const c = (ssForced[x.kind] ||= { ran: 0, caught: 0 }); c.ran++; if (x.caught) c.caught++; }
     if (side === 'after') for (const x of r.rate31Plant || []) { const c = (rateForced[x.kind] ||= { ran: 0, caught: 0 }); c.ran++; if (x.caught) c.caught++; }
     if (side === 'after' && r.skel32?.forced) { skelForced.ran++; if (r.skel32.forced.word && r.skel32.forced.push) skelForced.caught++; }
     if (side === 'after' && r.tap33 && !r.tap33.error) { tapSeen.ran++; if (r.tap33.plant === 2) tapSeen.planted++; if (!tapVerdict(job, r.tap33).length) tapSeen.single++; }
@@ -1628,6 +1666,7 @@ for (const job of JOBS) {
       ...(r.rate31 ? { rate: { expect: job.s.rate, ...r.rate31.measured, finding: r.rate31.finding, ...(r.rate31Plant ? { forced: r.rate31Plant.map((x) => ({ kind: x.kind, caught: x.caught })) } : {}) } } : {}),
       ...(r.terms34 ? { terms: { expect: job.s.terms, ...r.terms34.measured, finding: r.terms34.finding, ...(r.terms34Plant ? { forced: r.terms34Plant.map((x) => ({ kind: x.kind, caught: x.caught })) } : {}) } } : {}),
       ...(r.legal35 ? { legal: { expect: job.s.legal, ...r.legal35.measured, finding: r.legal35.finding, ...(r.legal35Plant ? { forced: r.legal35Plant.map((x) => ({ kind: x.kind, caught: x.caught })) } : {}) } } : {}),
+      ...(r.ss37 ? { subjectSettings: { expect: { kind: job.s.ss.kind, state: job.s.ss.state ?? null, where: job.s.ss.where ?? null }, ...r.ss37.measured, finding: r.ss37.finding, act: r.acted || null, ...(r.ss37Plant ? { forced: r.ss37Plant.map((x) => ({ kind: x.kind, caught: x.caught })) } : {}) } } : {}),
       ...(r.mistakes36 ? { mistakes: { expect: mistakesExpect(job), ...r.mistakes36.measured, finding: r.mistakes36.finding, act: r.acted || null, ...(r.mistakes36Plant ? { forced: r.mistakes36Plant.map((x) => ({ kind: x.kind, caught: x.caught })) } : {}) } } : {}),
       ...(job.s.native ? { app: { appleButtons: r.gate.apple.length, googleButtons: r.gate.google.length, purchaseWords: words } } : {}),
       ...(r.skel32 ? { skeleton: { route: job.s.skel, findings: r.skel32.findings, deltas: r.skel32.deltas, skeleton: r.skel32.skeleton, real: r.skel32.real, ...(r.skel32.forced ? { forced: r.skel32.forced } : {}) } } : {}),
@@ -1732,6 +1771,13 @@ for (const k of MISTAKES_KINDS) {
   if (!c || !c.ran) never(`check 36 was never forced for "${k}": no AFTER home or review render ran it`);
   else if (c.caught !== c.ran) never(`check 36 is blind for "${k}": caught on ${c.caught} of ${c.ran} AFTER render(s)`);
   else console.log(`check 36 ("Today's review": the card, the two-up row, the review screen), forced case "${k}": caught on ${c.caught} of ${c.ran} AFTER render(s)`);
+}
+// Check 37 (subjectsettings.mjs): every forced kind ran and was caught on every AFTER render it ran on.
+for (const k of SS_KINDS) {
+  const c = ssForced[k];
+  if (!c || !c.ran) never(`check 37 was never forced for "${k}": no AFTER subject settings render ran it`);
+  else if (c.caught !== c.ran) never(`check 37 is blind for "${k}": caught on ${c.caught} of ${c.ran} AFTER render(s)`);
+  else console.log(`check 37 (subject settings: the sheet, the chosen icons, the blank name), forced case "${k}": caught on ${c.caught} of ${c.ran} AFTER render(s)`);
 }
 // Check 32 (tap.mjs): every AFTER skeleton render ran both forced cases, and each was flagged.
 if (!skelForced.ran) never('check 32 was never forced: no AFTER skeleton render ran its forced cases');

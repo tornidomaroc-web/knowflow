@@ -1,6 +1,8 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { SubjectHeader } from '@/components/materials/SubjectHeader'
+import { SubjectSettingsControl, type SubjectSettingsDemo } from '@/components/materials/SubjectSettings'
+import { subjectIconKey } from '@/lib/subject-icons'
 import { MaterialCard } from '@/components/materials/MaterialCard'
 import { DropZone } from '@/components/upload/DropZone'
 import { DashboardShell } from '@/components/layout/DashboardShell'
@@ -39,7 +41,7 @@ export default async function SubjectPreview({
   searchParams,
 }: {
   params: Promise<{ locale: string }>
-  searchParams: Promise<{ platform?: string; view?: string }>
+  searchParams: Promise<{ platform?: string; view?: string; icon?: string; sheet?: string }>
 }) {
   if (process.env.VERCEL_ENV === 'production') notFound()
   const { locale } = await params
@@ -53,13 +55,22 @@ export default async function SubjectPreview({
   // state); `?view=quizempty` the first card's quiz panel on its drawn "no
   // quiz from this file" state. Activation fix 1: `?view=new` the page a
   // just-created subject opens on, a short name, no description, no file.
-  const { platform: rawPlatform, view } = await searchParams
+  // Subject settings PR 2: `?icon=<key>` the subject with a chosen icon (any
+  // other value is the book, as in the app); `?sheet=<state>` the settings
+  // sheet open at once in that state (SubjectSettingsDemo), never writing.
+  const { platform: rawPlatform, view, icon: rawIcon, sheet: rawSheet } = await searchParams
+  const icon = subjectIconKey(rawIcon)
+  // Listed here, not imported: a constant from a client module is a client
+  // reference on the server, not the array.
+  const SHEETS: readonly SubjectSettingsDemo[] = ['open', 'selected', 'empty', 'saving', 'failed']
+  const sheet = SHEETS.find((s) => s === rawSheet)
   const fresh = view === 'new'
   const noFiles = view === 'empty' || fresh
   // The sample file (audit cause 9): `?view=sample` the subject /api/sample
   // creates, holding the one ready file about the cell.
   const sample = view === 'sample'
   const home = t.dashboard.home
+  const subjectName = sample ? home.sampleSubjectName : fresh ? (ar ? 'الأحياء' : 'Biology') : ar ? 'مبادئ الاقتصاد الجزئي' : 'Microeconomics'
   const platform = resolvePlatform(rawPlatform)
   // The camera screen: the shell's version from the request's own user agent
   // (KnowFlowApp/2 offers the camera), as the dashboard layout reads it.
@@ -137,7 +148,16 @@ export default async function SubjectPreview({
       >
         <div className="mx-auto max-w-4xl space-y-6 [text-wrap:balance]">
           <SubjectHeader
-            name={sample ? home.sampleSubjectName : fresh ? (ar ? 'الأحياء' : 'Biology') : ar ? 'مبادئ الاقتصاد الجزئي' : 'Microeconomics'}
+            icon={
+              <SubjectSettingsControl
+                subjectId="00000000-0000-0000-0000-000000000000"
+                name={subjectName}
+                icon={icon}
+                labels={t.dashboard.subjectSettings}
+                demo={sheet}
+              />
+            }
+            name={subjectName}
             description={fresh || sample ? null : ar ? 'الفصل الأول، د. العلوي' : 'Semester 1, Dr. Alaoui'}
             stats={stats}
             askHref="#"

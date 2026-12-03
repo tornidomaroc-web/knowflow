@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { Loader2 } from 'lucide-react';
 import { buttonVariants } from '@/components/ui';
-import { ClayChat, ClayFile, ClayQuiz, ClaySparkBook, ClaySummary } from '@/components/clay/ClayIcons';
+import type { ReactNode } from 'react';
+import { ClayChat, ClayFile, ClayQuiz, ClaySummary } from '@/components/clay/ClayIcons';
 import type { SubjectStats } from '@/lib/subject-stats';
 import { UserName } from '@/components/ui/UserName';
 
@@ -22,6 +23,10 @@ export interface SubjectHeaderLabels {
  * file, a summary page and a quiz card on the three counts, the clay icons of
  * the home). The spinner beside "still processing" stays a line: it is the
  * state itself, not a picture.
+ *
+ * Subject settings PR 2: the picture beside the name is the subject's own
+ * tile (`icon`, the SubjectSettingsControl that opens the settings sheet), at
+ * every width; it replaces the open spark book, which showed from sm only.
  */
 export function SubjectHeader({
   name,
@@ -29,7 +34,10 @@ export function SubjectHeader({
   stats,
   askHref,
   labels,
+  icon,
 }: {
+  /** The subject's tile: the settings control (SubjectSettings.tsx). */
+  icon: ReactNode;
   name: string;
   description: string | null;
   stats: SubjectStats;
@@ -45,7 +53,7 @@ export function SubjectHeader({
     <header className="kf-card rise rounded-2xl border border-border bg-surface p-5">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex min-w-0 items-center gap-4">
-          <ClaySparkBook width={72} height={72} className="hidden shrink-0 sm:block" />
+          {icon}
           <div className="min-w-0">
           <UserName as="h1" className="kf-title text-2xl font-bold text-foreground md:text-3xl">{name}</UserName>
           {description ? <p className="mt-1 text-sm text-muted-foreground">{description}</p> : null}

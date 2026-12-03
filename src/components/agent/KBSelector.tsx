@@ -196,6 +196,7 @@ export function KBSelector({ kbs, materials = [], answerableIds, preview, sample
             key={`${selectedKb.id}-${mountKey}`}
             kbId={selectedKb.id}
             kbName={selectedKb.name}
+            kbIcon={selectedKb.icon}
             materials={materials.filter((m) => m.kb_id === selectedKb.id).map((m) => ({ filename: m.filename, lead: m.lead }))}
             initialConversationId={selection.conversationId}
             initialMessages={selection.messages}

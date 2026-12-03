@@ -53,7 +53,8 @@ if (has('src/lib/subject-create.ts')) {
   check(/router\.push\(subjectCreatedPath\(safeLocale,/.test(src), 'new/page.tsx: after a successful insert it must push subjectCreatedPath(safeLocale, id)');
   check(!/router\.push\(`\/\$\{safeLocale\}\/dashboard\/knowledge`\)/.test(src), 'new/page.tsx: the unconditional push to the list is still there');
   // Unchanged: the fields, the limit check and its error path.
-  check(/user_id: user\.id,\s*name,\s*description,\s*language/.test(src), 'new/page.tsx: the insert fields changed');
+  // Subject settings PR 2: the name is sent trimmed (item 5); the fields are the same four.
+  check(/user_id: user\.id,\s*name: trimmedName,\s*description,\s*language/.test(src), 'new/page.tsx: the insert fields changed');
   check(src.includes("fetch('/api/check-limit')") && src.includes('errorLimitApp'), 'new/page.tsx: the subject limit check or its error path changed');
 }
 
@@ -81,7 +82,8 @@ if (has('src/lib/subject-create.ts')) {
 {
   const src = read('src/app/[locale]/dashboard/(home)/page.tsx');
   check(/newestSubjectId:\s*subjectRows\.data\?\.\[0\]\?\.id/.test(src), 'dashboard/page.tsx: buildOnboarding must get newestSubjectId from subjectRows (ordered newest first)');
-  check(/from\('knowledge_bases'\)\.select\('id, name'\)\.order\('created_at', \{ ascending: false \}\)/.test(src), 'dashboard/page.tsx: subjectRows must stay ordered newest first');
+  // Widened on purpose by subject settings PR 2: the same read now carries the chosen icon.
+  check(/from\('knowledge_bases'\)\.select\('id, name, icon'\)\.order\('created_at', \{ ascending: false \}\)/.test(src), 'dashboard/page.tsx: subjectRows must stay ordered newest first (and read the icon)');
 }
 
 if (failures.length) {

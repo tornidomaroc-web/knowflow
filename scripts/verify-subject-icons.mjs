@@ -20,8 +20,9 @@
  *   5. THE NAME BOUND. SUBJECT_NAME_MAX is 60, the migration's
  *      knowledge_bases_name_length says 60, and the creation form's name field
  *      carries maxLength={SUBJECT_NAME_MAX}.
- *   6. NO SCREEN CHANGE (PR 1). Nothing under src/ imports SubjectIcons.tsx
- *      yet, and ClayBook is untouched.
+ *   6. ONE DOOR TO THE DRAWINGS (PR 2; in PR 1 nothing imported them). Only
+ *      src/components/clay/SubjectGlyph.tsx imports SubjectIcons.tsx, so every
+ *      tile goes through its null-is-the-book rule; ClayBook is untouched.
  *
  * Usage:
  *   node --experimental-strip-types scripts/verify-subject-icons.mjs
@@ -130,13 +131,14 @@ check('SUBJECT_NAME_MAX is 60', keysMod?.SUBJECT_NAME_MAX === 60, String(keysMod
 const nameCheck = /add constraint knowledge_bases_name_length\s+check \(char_length\(name\) between 1 and (\d+) and btrim\(name\) <> ''\) not valid;/.exec(migSql);
 check("the migration's knowledge_bases_name_length bounds the name to 1..SUBJECT_NAME_MAX, not blank", !!nameCheck && Number(nameCheck[1]) === keysMod?.SUBJECT_NAME_MAX, nameCheck?.[0] ?? 'constraint not found');
 const newPage = read('src/app/[locale]/dashboard/knowledge/new/page.tsx');
-const nameInput = /<Input\s+type="text"\s+required\s+maxLength=\{SUBJECT_NAME_MAX\}\s+value=\{name\}/.test(newPage);
+// Subject settings PR 2 gave the field an id, a ref and the empty-name state; the bound is the same.
+const nameInput = /<Input\s+id="kf-new-subject-name"\s+ref=\{nameRef\}\s+type="text"\s+required\s+maxLength=\{SUBJECT_NAME_MAX\}\s+value=\{name\}/.test(newPage);
 check('the creation form\'s name field carries maxLength={SUBJECT_NAME_MAX}, imported from src/lib/subject-icons', nameInput && /import \{ SUBJECT_NAME_MAX \} from '@\/lib\/subject-icons';/.test(newPage));
 check('the creation form has no other maxLength (description and language unchanged)', (newPage.match(/maxLength=/g) ?? []).length === 1);
 
 // --- 6. no screen change ---------------------------------------------------------------------
 console.log('');
-console.log('6. no screen change in PR 1:');
+console.log('6. one door to the drawings:');
 const files = [];
 (function walk(d) {
   for (const n of readdirSync(d)) {
@@ -145,8 +147,8 @@ const files = [];
     else if (/\.(ts|tsx)$/.test(n)) files.push(p);
   }
 })(resolvePath(ROOT, 'src'));
-const importers = files.filter((f) => !f.endsWith('SubjectIcons.tsx') && /from ['"][^'"]*clay\/SubjectIcons['"]/.test(readFileSync(f, 'utf8'))).map((f) => relative(ROOT, f));
-check('nothing under src/ imports SubjectIcons.tsx yet (the picker and tiles are PR 2)', importers.length === 0, importers.join(', '));
+const importers = files.filter((f) => !f.endsWith('SubjectIcons.tsx') && /from ['"](?:[^'"]*clay\/|\.\/)SubjectIcons['"]/.test(readFileSync(f, 'utf8'))).map((f) => relative(ROOT, f));
+check('only SubjectGlyph.tsx imports SubjectIcons.tsx (subject settings PR 2)', importers.length === 1 && /SubjectGlyph\.tsx$/.test(importers[0]), importers.join(', '));
 check('the book is untouched: ClayBook still picks peach, green, blue by index', /const BOOK_TONES = \['peach', 'green', 'blue'\] as const;/.test(read('src/components/clay/ClayIcons.tsx')) &&
   book.includes('url(#kf-c-peach)'));
 

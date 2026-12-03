@@ -75,7 +75,7 @@ export default async function AskPreview({
   searchParams,
 }: {
   params: Promise<{ locale: string }>
-  searchParams: Promise<{ view?: string; platform?: string; tail?: string; q?: string; open?: string; drawer?: string; sample?: string }>
+  searchParams: Promise<{ view?: string; platform?: string; tail?: string; q?: string; open?: string; drawer?: string; sample?: string; icons?: string }>
 }) {
   if (process.env.VERCEL_ENV === 'production') notFound()
   const { locale } = await params
@@ -156,7 +156,10 @@ export default async function AskPreview({
   // other language). The messages table stores no sources; the preview
   // passes them so the opened conversation shows its pills.
   const day = (d: number) => new Date(Date.UTC(2026, 10, d, 9, 30)).toISOString()
-  const appKbs = [...sampleKbs, ...kbs].map((k) => ({ ...k, user_id: 'u', description: null, language: ar ? 'ar' : 'en', created_at: day(1) })) as unknown as KnowledgeBase[]
+  // Subject settings PR 2: `?icons=1` gives every subject a chosen icon, so
+  // the conversation header draws one whichever subject opens.
+  const ASK_ICONS: Record<string, string> = { k1: 'economics', k2: 'languages', k3: 'maths', k4: 'chemistry', k5: 'philosophy' }
+  const appKbs = [...sampleKbs, ...kbs].map((k) => ({ ...k, user_id: 'u', description: null, language: ar ? 'ar' : 'en', icon: sp.icons === '1' ? (ASK_ICONS[k.id] ?? 'science') : null, created_at: day(1) })) as unknown as KnowledgeBase[]
   const historyList = [
     { id: 'c1', kb_id: 'k1', created_at: day(5), knowledge_bases: { name: kbs[0].name } },
     { id: 'c2', kb_id: 'k4', created_at: day(4), knowledge_bases: { name: kbs[3].name } },
@@ -313,6 +316,7 @@ export default async function AskPreview({
               <ChatBox
                 kbId="00000000-0000-0000-0000-000000000000"
                 kbName={ar ? 'مبادئ الاقتصاد الجزئي' : 'Microeconomics'}
+                kbIcon={sp.icons === '1' ? 'economics' : null}
                 materials={materials}
                 initialMessages={view === 'answer' ? conversation : null}
               />

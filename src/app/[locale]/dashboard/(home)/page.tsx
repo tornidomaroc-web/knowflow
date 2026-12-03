@@ -89,7 +89,8 @@ export default async function DashboardPage({
       .eq('user_id', user.id)
       .eq('day', new Date().toISOString().slice(0, 10))
       .maybeSingle(),
-    supabase.from('knowledge_bases').select('id, name').order('created_at', { ascending: false }).limit(6),
+    // Subject settings PR 2: the chosen icon rides in the same read.
+    supabase.from('knowledge_bases').select('id, name, icon').order('created_at', { ascending: false }).limit(6),
     // Per-subject progress = materials that HAVE a summary. `summary_generated_at`
     // is written in the same update as `summary` (api/summarize/route.ts:200-205),
     // so its presence is the cheap test; selecting `summary` itself would drag the

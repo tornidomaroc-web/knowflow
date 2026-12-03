@@ -440,6 +440,32 @@ export const ar: Translation = {
       },
       empty: "لا أسئلة للمراجعة اليوم.",
     },
+    subjectSettings: {
+      open: "إعدادات المادة",
+      title: "إعدادات المادة",
+      nameLabel: "اسم المادة",
+      nameHint: "حتى 60 حرفًا.",
+      nameEmpty: "اكتب اسمًا للمادة.",
+      iconLabel: "الأيقونة",
+      save: "احفظ",
+      saving: "جارٍ الحفظ...",
+      cancel: "إلغاء",
+      failed: "لم تُحفظ التغييرات. حاول مجددًا.",
+      icons: {
+        book: "كتاب",
+        science: "علوم الحياة والأرض",
+        maths: "الرياضيات",
+        physics: "الفيزياء",
+        chemistry: "الكيمياء",
+        languages: "اللغات",
+        literature: "الأدب",
+        social: "الاجتماعيات",
+        islamic: "التربية الإسلامية",
+        philosophy: "الفلسفة",
+        economics: "الاقتصاد",
+        computing: "المعلوميات"
+      }
+    },
     settings: {
       title: "الإعدادات",
       subtitle: "حسابك وباقتك وتفضيلاتك.",

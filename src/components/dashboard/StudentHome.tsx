@@ -6,7 +6,6 @@ import {
   ClayArrow,
   ClayAnswer,
   ClayAskArt,
-  ClayBook,
   ClayBooksGlyph,
   ClayChat,
   ClayCheck,
@@ -22,6 +21,8 @@ import {
   ClayQuestionGlyph,
   ClayUploadGlyph,
 } from '@/components/clay/ClayIcons';
+import { SubjectGlyph, subjectTint } from '@/components/clay/SubjectGlyph';
+import { subjectIconKey } from '@/lib/subject-icons';
 import { RecentActivity, type ActivityItem, type RecentActivityLabels } from './RecentActivity';
 import { UserName } from '@/components/ui/UserName';
 import { homeStepsFirst } from '@/lib/home-order';
@@ -55,6 +56,8 @@ export interface QuotaMeter {
 export interface SubjectProgress {
   id: string;
   name: string;
+  /** The chosen icon key, or null/absent for the book (subject settings PR 2). */
+  icon?: string | null;
   materials: number;
   summarised: number;
 }
@@ -506,8 +509,10 @@ export function StudentHome({
                 return (
                   <li key={s.id}>
                     <Link href={`${subjectsHref}/${s.id}`} className="kf-row pressable flex items-center gap-3.5 px-4 py-3.5">
-                      <span className={`kf-tint-${(i % 3) + 1} inline-flex h-[3.25rem] w-[3.25rem] shrink-0 items-center justify-center rounded-[1.0625rem]`}>
-                        <ClayBook index={i} />
+                      {/* Subject settings PR 2: a chosen icon on its fixed tint; null is
+                          today's book on the position's tint (SubjectGlyph). */}
+                      <span data-kf-subject-tile={subjectIconKey(s.icon) ?? 'book'} className={`kf-tint-${subjectTint(s.icon, i)} inline-flex h-[3.25rem] w-[3.25rem] shrink-0 items-center justify-center rounded-[1.0625rem]`}>
+                        <SubjectGlyph icon={s.icon} index={i} />
                       </span>
                       <div className="min-w-0 flex-1 space-y-2">
                         <div className="flex items-baseline justify-between gap-2">

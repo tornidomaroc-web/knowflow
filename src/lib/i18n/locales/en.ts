@@ -464,6 +464,32 @@ export const en = {
       unit: { one: "question", other: "questions" } as PluralForms,
       empty: "Nothing to review today."
     },
+    subjectSettings: {
+      open: "Subject settings",
+      title: "Subject settings",
+      nameLabel: "Subject name",
+      nameHint: "Up to 60 characters.",
+      nameEmpty: "Enter a name for the subject.",
+      iconLabel: "Icon",
+      save: "Save",
+      saving: "Saving...",
+      cancel: "Cancel",
+      failed: "Your changes were not saved. Try again.",
+      icons: {
+        book: "Book",
+        science: "Life and earth sciences",
+        maths: "Mathematics",
+        physics: "Physics",
+        chemistry: "Chemistry",
+        languages: "Languages",
+        literature: "Literature",
+        social: "History and geography",
+        islamic: "Islamic education",
+        philosophy: "Philosophy",
+        economics: "Economics",
+        computing: "Computing"
+      }
+    },
     settings: {
       title: "Settings",
       // #46. The rebuilt page: a subtitle, a sentence per plan, the
