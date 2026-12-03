@@ -43,14 +43,15 @@
  * checked ("unchecked"), one tile made narrower ("size"), the checked edge
  * painted the sheet's colour ("faint"), the caption made to leave one word
  * alone ("orphan"); a chosen tile given another tint ("tint"), a chosen
- * glyph's mark removed ("glyph"); the sentence removed ("sentence"). Check 37
+ * glyph's mark removed ("glyph"); the sentence removed ("sentence"); on the
+ * subject header, a name of one unbreakable 60-letter word ("spill"). Check 37
  * must flag every one, on every render it ran on, or the run fails.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { A360 } from './android360.mjs';
 
-export const SS_KINDS = ['unnamed', 'unchecked', 'size', 'faint', 'orphan', 'tint', 'glyph', 'sentence'];
+export const SS_KINDS = ['unnamed', 'unchecked', 'size', 'faint', 'orphan', 'tint', 'glyph', 'sentence', 'spill'];
 
 const KEYS = ['science', 'maths', 'physics', 'chemistry', 'languages', 'literature', 'social', 'islamic', 'philosophy', 'economics', 'computing'];
 // The preview fixtures' icons, in the order each screen draws its tiles.
@@ -310,6 +311,20 @@ export function subjectSettingsCheck(e) {
       }
     });
     if (e.where === 'subject') {
+      // The name stays inside its card, and the page no wider than the phone
+      // (design-c 47179670337: "Microeconomics" ran off the card at 360).
+      const h1 = document.querySelector('[data-kf-subject-settings]')?.closest('header')?.querySelector('h1');
+      const card = h1 && h1.closest('header');
+      if (h1 && card) {
+        const r = document.createRange();
+        r.selectNodeContents(h1);
+        const t = r.getBoundingClientRect();
+        const c = box(card);
+        m.titleSpill = r1(Math.max(0, t.right - c.right, c.left - t.left));
+        if (m.titleSpill > 1) f.push(`${T}: the subject's name runs ${m.titleSpill} px outside its card at ${e.width}`);
+      }
+      m.pageWidth = document.documentElement.scrollWidth;
+      if (m.pageWidth > window.innerWidth + 1) f.push(`${T}: the page is ${m.pageWidth} px wide on a ${window.innerWidth} px screen`);
       const b = tiles[0];
       if (b && (b.tagName !== 'BUTTON' || b.getAttribute('aria-label') !== e.S.open)) f.push(`${T}: the header's tile is not the "${e.S.open}" button`);
     }
@@ -349,7 +364,8 @@ export function subjectSettingsPlant(e) {
       const dialog = root.closest('[role="dialog"]');
       let bg = 'rgb(255, 255, 255)';
       for (let n = dialog; n; n = n.parentElement) { const c = getComputedStyle(n).backgroundColor; if (c && !/rgba\(0, 0, 0, 0\)|transparent/.test(c)) { bg = c; break; } }
-      run('faint', () => { ct.style.borderColor = bg; }, undo);
+      // .pressable animates border-color over 160 ms: without transition: none the colour read at once is still the gold (design-c 47179670337).
+      run('faint', () => { ct.style.transition = 'none'; ct.style.borderColor = bg; }, undo);
     }
     const cap = root.querySelector('[data-kf-icon-caption]');
     if (cap) {
@@ -378,6 +394,12 @@ export function subjectSettingsPlant(e) {
       run('glyph', () => g.removeAttribute('data-kf-subject-glyph'), () => g.setAttribute('data-kf-subject-glyph', key));
     }
     if (tiles[0]) { const undo = keepStyle(tiles[0]); run('size', () => { tiles[0].style.width = `${e.tile - 8}px`; }, undo); }
+    const h1 = e.where === 'subject' && document.querySelector('[data-kf-subject-settings]')?.closest('header')?.querySelector('h1');
+    if (h1) {
+      const undo = keepStyle(h1);
+      const was = h1.innerHTML;
+      run('spill', () => { h1.textContent = 'W'.repeat(60); h1.style.overflowWrap = 'normal'; h1.style.wordBreak = 'normal'; }, () => { h1.innerHTML = was; undo(); });
+    }
   } else if (e.kind === 'blank') {
     const err = document.querySelector('[data-kf-subject-name-error]');
     if (err) {

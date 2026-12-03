@@ -27,6 +27,10 @@ export interface SubjectHeaderLabels {
  * Subject settings PR 2: the picture beside the name is the subject's own
  * tile (`icon`, the SubjectSettingsControl that opens the settings sheet), at
  * every width; it replaces the open spark book, which showed from sm only.
+ * The 52 px tile leaves the name 224 px at 360, where one long word at the
+ * 34 px large title ("Microeconomics") ran off the card and made the page
+ * wider than the phone (design-c 47179670337): `kf-subject-title` sets 24 px
+ * below 375 px and breaks a word that still does not fit.
  */
 export function SubjectHeader({
   name,
@@ -55,7 +59,7 @@ export function SubjectHeader({
         <div className="flex min-w-0 items-center gap-4">
           {icon}
           <div className="min-w-0">
-          <UserName as="h1" className="kf-title text-2xl font-bold text-foreground md:text-3xl">{name}</UserName>
+          <UserName as="h1" className="kf-title kf-subject-title text-2xl font-bold text-foreground md:text-3xl">{name}</UserName>
           {description ? <p className="mt-1 text-sm text-muted-foreground">{description}</p> : null}
           </div>
         </div>
