@@ -81,8 +81,10 @@ export default async function StudentHomePreview({
 
   const { state: rawState, theme: rawTheme, platform: rawPlatform, streak: rawStreak, sample: rawSample, due: rawDue, icons: rawIcons } = await searchParams
   // Subject settings PR 2: `?icons=1` gives three of the four full-home
-  // subjects a chosen icon (the fourth keeps the book, on its position's tint).
-  const ICONS: Record<string, string | null> = rawIcons === '1' ? { s1: 'science', s2: 'chemistry', s3: 'maths', s4: null } : {}
+  // subjects a chosen icon (the first keeps the book, on its position's tint).
+  // s2..s4 carry the same icons as preview/subjects, so one subject draws one
+  // picture on both screens.
+  const ICONS: Record<string, string | null> = rawIcons === '1' ? { s1: null, s2: 'chemistry', s3: 'maths', s4: 'philosophy' } : {}
   // G3 PR 2: `?due=N`, N mistakes due today, draws the "Today's review" card
   // through buildMistakesCard, the function the real home calls. Absent or 0:
   // no card, the home exactly as before.

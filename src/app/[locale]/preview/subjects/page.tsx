@@ -51,9 +51,10 @@ export default async function SubjectsPreview({
   const t = useTranslation(safeLocale)
   // `?platform=native` renders the app's structure (no top bar, the floating tab bar).
   const { state, platform: rawPlatform, icons } = await searchParams
-  // Subject settings PR 2: `?icons=1` gives three subjects a chosen icon; the
-  // third keeps the book, on its position's tint.
-  const ICONS: Record<string, string | null> = icons === '1' ? { s1: 'economics', s2: 'chemistry', s3: null, s4: 'philosophy' } : {}
+  // Subject settings PR 2: `?icons=1` gives four subjects a chosen icon; the
+  // fifth keeps the book, on its position's tint. s2..s4 carry the same icons
+  // as preview/student-home, so one subject draws one picture on both screens.
+  const ICONS: Record<string, string | null> = icons === '1' ? { s1: 'economics', s2: 'chemistry', s3: 'maths', s4: 'philosophy' } : {}
   const platform = resolvePlatform(rawPlatform)
   const ar = safeLocale === 'ar'
 

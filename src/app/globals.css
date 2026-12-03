@@ -571,10 +571,12 @@ body { background-color: var(--background); color: var(--foreground); }
 .kf-clay .kf-title { font-size: 2.125rem; line-height: 2.5625rem; font-weight: 700; letter-spacing: -0.4px; }
 @media (min-width: 768px) { .kf-clay .kf-title { font-size: 2.25rem; line-height: 2.75rem; } }
 /* The subject's name beside its 52 px tile (subject settings PR 2): smaller
-   below 375 px, and a word longer than the line breaks instead of running
-   off the card. 390 and wider are unchanged. */
+   on a phone, so one long word ("Microeconomics", 268 px at 34 px) fits the
+   ~248 px left at 393 and the 224 px at 360; a word longer still breaks
+   instead of running off the card. 430 and wider are unchanged. */
 .kf-subject-title { overflow-wrap: break-word; }
 @media (max-width: 374px) { .kf-clay .kf-subject-title { font-size: 1.5rem; line-height: 1.875rem; } }
+@media (min-width: 375px) and (max-width: 429px) { .kf-clay .kf-subject-title { font-size: 1.75rem; line-height: 2.125rem; } }
 
 /* Cards (<Card> and the hand-written ones carry `kf-card`). */
 :is(.kf-clay, .kf-site) .kf-card {

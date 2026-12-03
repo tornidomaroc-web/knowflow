@@ -29,8 +29,9 @@ export interface SubjectHeaderLabels {
  * every width; it replaces the open spark book, which showed from sm only.
  * The 52 px tile leaves the name 224 px at 360, where one long word at the
  * 34 px large title ("Microeconomics") ran off the card and made the page
- * wider than the phone (design-c 47179670337): `kf-subject-title` sets 24 px
- * below 375 px and breaks a word that still does not fit.
+ * wider than the phone (design-c 47179670337), and at 393 it broke mid-word
+ * (redesign-built 47197852006): `kf-subject-title` sets 24 px below 375 px and
+ * 28 px up to 429 px, and breaks only a word that still does not fit.
  */
 export function SubjectHeader({
   name,

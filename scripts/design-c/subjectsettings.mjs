@@ -44,19 +44,20 @@
  * painted the sheet's colour ("faint"), the caption made to leave one word
  * alone ("orphan"); a chosen tile given another tint ("tint"), a chosen
  * glyph's mark removed ("glyph"); the sentence removed ("sentence"); on the
- * subject header, a name of one unbreakable 60-letter word ("spill"). Check 37
+ * subject header, a name of one unbreakable 60-letter word ("spill") and the
+ * name squeezed to 60 px so its words break mid-word ("split"). Check 37
  * must flag every one, on every render it ran on, or the run fails.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { A360 } from './android360.mjs';
 
-export const SS_KINDS = ['unnamed', 'unchecked', 'size', 'faint', 'orphan', 'tint', 'glyph', 'sentence', 'spill'];
+export const SS_KINDS = ['unnamed', 'unchecked', 'size', 'faint', 'orphan', 'tint', 'glyph', 'sentence', 'spill', 'split'];
 
 const KEYS = ['science', 'maths', 'physics', 'chemistry', 'languages', 'literature', 'social', 'islamic', 'philosophy', 'economics', 'computing'];
 // The preview fixtures' icons, in the order each screen draws its tiles.
-const HOME = ['science', 'chemistry', 'maths', null]; // preview/student-home ?icons=1 (s1..s4)
-const LIST = ['economics', 'chemistry', null, 'philosophy', null]; // preview/subjects ?icons=1 (s1..s5)
+const HOME = [null, 'chemistry', 'maths', 'philosophy']; // preview/student-home ?icons=1 (s1..s4)
+const LIST = ['economics', 'chemistry', 'maths', 'philosophy', null]; // preview/subjects ?icons=1 (s1..s5)
 const DEMO_PICK = 'economics'; // SubjectSettings.tsx DEMO_PICK
 
 export function subjectSettingsScreens(add, { APP, SAFARI, DESK, DESKTOP }) {
@@ -322,6 +323,22 @@ export function subjectSettingsCheck(e) {
         const c = box(card);
         m.titleSpill = r1(Math.max(0, t.right - c.right, c.left - t.left));
         if (m.titleSpill > 1) f.push(`${T}: the subject's name runs ${m.titleSpill} px outside its card at ${e.width}`);
+        // No word of the name split across two lines (redesign-built 47197852006: at 393 the
+        // 34 px "Microeconomics" broke as "Microeconomi / cs", inside the card, so the spill
+        // test above passed). Each word's own rects must sit on one line.
+        const split = [];
+        const walk = document.createTreeWalker(h1, NodeFilter.SHOW_TEXT);
+        for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+          for (const w of n.data.matchAll(/\S+/g)) {
+            const wr = document.createRange();
+            wr.setStart(n, w.index);
+            wr.setEnd(n, w.index + w[0].length);
+            const tops = new Set([...wr.getClientRects()].filter((q) => q.width > 0).map((q) => Math.round(q.top)));
+            if (tops.size > 1) split.push(w[0]);
+          }
+        }
+        m.titleSplit = split;
+        if (split.length) f.push(`${T}: a word of the subject's name is split across lines at ${e.width}: ${JSON.stringify(split)}`);
       }
       m.pageWidth = document.documentElement.scrollWidth;
       if (m.pageWidth > window.innerWidth + 1) f.push(`${T}: the page is ${m.pageWidth} px wide on a ${window.innerWidth} px screen`);
@@ -399,6 +416,7 @@ export function subjectSettingsPlant(e) {
       const undo = keepStyle(h1);
       const was = h1.innerHTML;
       run('spill', () => { h1.textContent = 'W'.repeat(60); h1.style.overflowWrap = 'normal'; h1.style.wordBreak = 'normal'; }, () => { h1.innerHTML = was; undo(); });
+      run('split', () => { h1.style.width = '60px'; h1.style.overflowWrap = 'anywhere'; }, undo);
     }
   } else if (e.kind === 'blank') {
     const err = document.querySelector('[data-kf-subject-name-error]');
