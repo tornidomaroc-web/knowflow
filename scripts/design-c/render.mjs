@@ -267,6 +267,16 @@
  * on purpose (the header's tile now shows at every width); every other
  * screen with null icons (home, list, Ask, the form) stays held.
  *
+ * THE SHEET FROM THE PAGE (sheetportal.mjs, CHECK 38) is not a screen of the
+ * list: after every render, with motion ON (the only place in design-c), it
+ * taps the subject header's tile on preview/subject at 390 and 360, in the
+ * app and on the web, ar and en, and asserts the sheet is drawn under <body>
+ * (no ancestor its position: fixed is measured from), fills the screen's
+ * width inside the screen, its title and name field uncovered, the page held
+ * still while it is open and given back on Escape, focus back on the tile.
+ * AFTER is judged; BEFORE is the witness; two forced cases on every AFTER
+ * case. Its pictures are in sheet-portal/, its rows in report.json.
+ *
  * Usage: node scripts/design-c/render.mjs --out DIR
  * Env: BEFORE (default http://127.0.0.1:3001), AFTER (default
  *      http://127.0.0.1:3000), CHROME, PUPPETEER_DIR, FONT_DIR (the
@@ -289,6 +299,8 @@ import { activation5Screens, a5Prepare, a5Act, askPathCheck, askPathPlant, dropZ
 import { latinRunsCheck, latinRunsPlant } from './latin-runs.mjs';
 import { authErrorScreens, authPrepare, authAct, authErrorCheck, authErrorPlant, isAuthPage } from './auth-errors.mjs';
 import { sampleScreens, sampleMode, sampleCheck, samplePlant, sampleWholeMode, sampleWholeCheck, sampleWholePlant, sampleWholeRevert } from './sample.mjs';
+import { ANDROID as ANDROID_UA, A360 as A360_VIEW } from './android360.mjs';
+import { sheetPortalRun, SP_KINDS } from './sheetportal.mjs';
 import { android360Screens, statRowCheck, statRowPlant, signupNoteCheck, signupNotePlant, signupTermPlant, chipCutPlant } from './android360.mjs';
 import { cameraScreens, cameraCheck, cameraPlant, sameCheck } from './camera.mjs';
 import { voiceScreens, voiceExpect, voiceStubSrc, voiceMock, voiceAct, voiceCheck, voicePlant, voiceStackCheck, voiceStackPlant, keepVoiceList, voicePhraseCheck, voicePhrasePlant } from './voice.mjs';
@@ -1690,6 +1702,11 @@ for (const job of JOBS) {
   }
   results.push(row);
 }
+// Check 38 (sheetportal.mjs): the subject settings sheet opened from the page, motion on. AFTER judged, BEFORE the witness.
+const sheetPortal = !ONLY || ONLY.test('sheet-portal')
+  ? await sheetPortalRun({ browser, sides: SIDES, out, font: { PIN, FONT_HOST, fontFiles, FAMILY, WEIGHTS }, ua: { APP, SAFARI, ANDROID: ANDROID_UA }, views: { PHONE, A360: A360_VIEW } })
+  : null;
+if (sheetPortal) failures += sheetPortal.failures;
 await browser.close();
 if (fontSets.size !== 1) { console.log(`FAIL the pages loaded different static font sets: ${[...fontSets].join(' | ')}`); failures++; }
 // A run-wide forced case never exercised fails the run; in a partial local run (KF_DESIGN_C_ONLY) it is reported only.
@@ -1787,9 +1804,20 @@ else console.log(`check 32 (the loading screens: no text, no spinner, the chrome
 if (!tapSeen.ran) never('check 33 never ran: no AFTER render pressed the study or Ask controls');
 else if (tapSeen.planted !== tapSeen.ran) never(`check 33 is blind: the planted double counted two on ${tapSeen.planted} of ${tapSeen.ran} AFTER render(s)`);
 else console.log(`check 33 (one press, one request): every control sent once on ${tapSeen.single} of ${tapSeen.ran} AFTER render(s); the planted double counted two on all`);
+// Check 38 (sheetportal.mjs): both forced cases ran and were caught on every AFTER case.
+for (const k of SP_KINDS) {
+  const c = sheetPortal ? sheetPortal.forced[k] : null;
+  if (!c || !c.ran) never(`check 38 was never forced for "${k}": no AFTER case of the sheet opened from the page ran it`);
+  else if (c.caught !== c.ran) never(`check 38 is blind for "${k}": caught on ${c.caught} of ${c.ran} AFTER case(s)`);
+  else console.log(`check 38 (the subject settings sheet opened from the page, motion on), forced case "${k}": caught on ${c.caught} of ${c.ran} AFTER case(s)`);
+}
+if (sheetPortal) {
+  const of = (side) => sheetPortal.rows.filter((r) => r.side === side);
+  console.log(`check 38: AFTER ${of('after').filter((r) => !r.findings.length).length} of ${of('after').length} case(s) without a finding; BEFORE (the witness, not judged) ${of('before').filter((r) => r.findings.length).length} of ${of('before').length} case(s) with a finding`);
+}
 if (!sameSeen.compared) never('check 22 compared no screen');
 else console.log(`check 22 (shell 1, the web, and shell 2 without the plugin unchanged): ${sameSeen.same} of ${sameSeen.compared} screen(s) the same picture before and after`);
-writeFileSync(join(out, 'report.json'), JSON.stringify({ fonts: { family: FAMILY, package: '@fontsource/rubik@5.2.5', weights: WEIGHTS, files: fontHashes }, results }, null, 2) + '\n');
+writeFileSync(join(out, 'report.json'), JSON.stringify({ fonts: { family: FAMILY, package: '@fontsource/rubik@5.2.5', weights: WEIGHTS, files: fontHashes }, results, sheetPortal: sheetPortal ? sheetPortal.rows : null }, null, 2) + '\n');
 console.log(`\nfonts: one static set on every page (${[...fontSets][0]}), ${Object.keys(fontHashes).length} files hashed`);
 console.log(`${failures} failure(s) on AFTER across ${JOBS.length} screens (${JOBS.length * 2} renders)`);
 process.exit(failures ? 1 : 0);

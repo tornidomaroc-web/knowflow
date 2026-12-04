@@ -1,7 +1,8 @@
 'use client';
 
 import { cn } from '@/lib/utils';
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 
 interface SheetProps {
   open: boolean;
@@ -18,8 +19,22 @@ interface SheetProps {
    * permission sheet opened with a ring around its privacy link).
    */
   initialFocus?: 'first' | 'panel';
+  /**
+   * Draw the sheet as a child of <body> instead of where it is written, and
+   * hold the page still while it is open. For a sheet whose trigger sits
+   * inside a card: `position: fixed` is measured from the nearest ancestor
+   * with a transform, and a card's entrance (`.rise`, globals.css: a transform
+   * animation that fills forwards) leaves it one for good, so the subject
+   * settings sheet, written inside the subject header, was drawn inside the
+   * header card with its top cut off (PR #366 on a phone). Off by default:
+   * the other sheets are written outside any card, and the history drawer
+   * relies on its `md:hidden` wrapper.
+   */
+  portal?: boolean;
   children: ReactNode;
 }
+
+const noop = () => () => {};
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -30,8 +45,13 @@ const FOCUSABLE =
  * open, Tab/Shift+Tab cycle within it, and focus is restored to the trigger on
  * close. Required now that Sheet hosts the interactive conversation drawer.
  */
-export function Sheet({ open, onClose, side = 'bottom', className, label, initialFocus = 'first', children }: SheetProps) {
+export function Sheet({ open, onClose, side = 'bottom', className, label, initialFocus = 'first', portal = false, children }: SheetProps) {
   const panelRef = useRef<HTMLDivElement>(null);
+  // <body> exists in the browser only. On the server and while hydrating a
+  // portalled sheet is written in place, as every sheet was (the same HTML);
+  // from the first client render on it is drawn under <body>.
+  const onClient = useSyncExternalStore(noop, () => true, () => false);
+  const inBody = portal && onClient;
   // Keep the latest onClose without re-running the open effect on every parent
   // render (callers pass inline arrows), which would otherwise re-steal focus.
   const onCloseRef = useRef(onClose);
@@ -82,7 +102,20 @@ export function Sheet({ open, onClose, side = 'bottom', className, label, initia
       document.removeEventListener('keydown', onKey);
       previouslyFocused?.focus?.();
     };
-  }, [open, initialFocus]);
+  // `inBody`: the panel is a new element once the sheet moves under <body>.
+  }, [open, initialFocus, inBody]);
+
+  // A portalled sheet holds the page behind it still while it is open, and
+  // gives back what was there when it closes.
+  useEffect(() => {
+    if (!open || !portal) return;
+    const root = document.documentElement;
+    const was = root.style.overflow;
+    root.style.overflow = 'hidden';
+    return () => {
+      root.style.overflow = was;
+    };
+  }, [open, portal]);
 
   const panelPos =
     side === 'bottom'
@@ -94,7 +127,7 @@ export function Sheet({ open, onClose, side = 'bottom', className, label, initia
   const panelClosed =
     side === 'bottom' ? 'translate-y-full' : side === 'left' ? '-translate-x-full' : 'translate-x-full';
 
-  return (
+  const sheet = (
     <div className={cn('fixed inset-0 z-50', !open && 'pointer-events-none')} aria-hidden={!open}>
       <div
         onClick={onClose}
@@ -120,4 +153,5 @@ export function Sheet({ open, onClose, side = 'bottom', className, label, initia
       </div>
     </div>
   );
+  return inBody ? createPortal(sheet, document.body) : sheet;
 }

@@ -9,7 +9,7 @@
  *   settings", with a small gold pencil coin on its corner that says it can
  *   be changed.
  * - THE SHEET (the shared Sheet: focus trap, Escape, focus restore,
- *   aria-modal) holds the name field (trimmed, 1..60, maxLength 60, 16 px
+ *   aria-modal; drawn under <body> with the page held still, `portal`) holds the name field (trimmed, 1..60, maxLength 60, 16 px
  *   below md so iOS does not zoom; a blank name shows the approved sentence
  *   under the field and writes nothing) and twelve native radios in one
  *   fieldset: the book (null) first, then the eleven keys in
@@ -127,6 +127,10 @@ export function SubjectSettingsControl({
         side="bottom"
         label={labels.title}
         initialFocus="panel"
+        // The tile sits inside the subject header's card, whose entrance
+        // leaves it a transform: written here, the sheet was drawn inside the
+        // card. `portal` draws it under <body> and holds the page still.
+        portal
         className="kf-clay mx-auto max-w-lg rounded-t-[1.75rem]"
       >
         {open && (
