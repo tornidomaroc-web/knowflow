@@ -69,6 +69,7 @@ const { ar } = await load('src/lib/i18n/locales/ar.ts');
 const { SubjectsList } = await load('src/components/dashboard/SubjectsList.tsx');
 const { buildSubjectsLabels } = await load('src/lib/subjects-props.ts');
 const { SubjectHeader } = await load('src/components/materials/SubjectHeader.tsx');
+const { keepEndParts } = await load('src/components/ui/UserName.tsx');
 const { SubjectChips } = await load('src/components/agent/SubjectChips.tsx');
 const { RecentActivity } = await load('src/components/dashboard/RecentActivity.tsx');
 const { ChatBox } = await load('src/components/agent/ChatBox.tsx');
@@ -84,12 +85,33 @@ const activity = renderToStaticMarkup(h(RecentActivity, {
   labels: { platformWeb: 'web', noActivity: 'n', conversation: 'c', showLess: 'l', viewAll: 'v', unknownKb: 'u' }, locale: 'ar',
 }));
 
+console.log('\nkeepEndParts (the subject header keeps the last two words of a wrapped name together)');
+{
+  const ar3 = [NAMES[2], NAMES[2], NAMES[2]].join(' ');
+  const cases = [
+    ['Organic Chemistry 2', ['Organic', ' ', 'Chemistry 2']],
+    ['A  b c', ['A', '  ', 'b c']],
+    ['One two', null],
+    ['One', null],
+    [ar3, [NAMES[2], ' ', `${NAMES[2]} ${NAMES[2]}`]],
+    [`Physique ${NAMES[2]} 2`, null],
+  ];
+  for (const [n, want] of cases) check(`keepEndParts(${JSON.stringify(n)})`, JSON.stringify(keepEndParts(n)) === JSON.stringify(want), JSON.stringify(keepEndParts(n)));
+}
+
 for (const name of NAMES) {
   console.log(`\n${name}`);
   check('SubjectsList title: dir="auto", data-username, text is the name', isolatedOk(nameElements(list, name).filter((e) => e.tag === 'h2')),
     JSON.stringify(nameElements(list, name)));
   const header = renderToStaticMarkup(h(SubjectHeader, { name, description: null, stats, askHref: '/ar/a', labels: { materials: 'm', summarised: 's', quizzed: 'q', stillProcessing: 'p', askAbout: 'a' } }));
-  check('SubjectHeader h1: dir="auto", data-username', isolatedOk(nameElements(header, name).filter((e) => e.tag === 'h1')), JSON.stringify(nameElements(header, name)));
+  // The header's h1 may hold its last two words in a kf-keep-end span (keepEnd): its TEXT is the name.
+  const h1 = header.match(/<h1([^>]*)>([\s\S]*?)<\/h1>/);
+  const h1Text = h1 ? decode(h1[2].replace(/<[^>]+>/g, '')) : null;
+  check('SubjectHeader h1: dir="auto", data-username, text is the name', !!h1 && h1Text === name && /\bdir="auto"/.test(h1[1]) && /data-username=""/.test(h1[1]), JSON.stringify(h1 && h1[0]));
+  const parts = keepEndParts(name);
+  const wantKeep = parts ? `<span class="kf-keep-end">${parts[2]}</span>` : null;
+  check(`SubjectHeader h1: ${parts ? 'the last two words in one kf-keep-end span' : 'no kf-keep-end span (mixed direction or under three words)'}`,
+    !!h1 && (parts ? h1[2].endsWith(wantKeep) && (h1[2].match(/kf-keep-end/g) || []).length === 1 : !/kf-keep-end/.test(h1[2])), JSON.stringify(h1 && h1[2]));
   check('SubjectChips (Ask subject bar): dir="auto", data-username', isolatedOk(nameElements(chips, name)), JSON.stringify(nameElements(chips, name)));
   check('RecentActivity: dir="auto", data-username', isolatedOk(nameElements(activity, name)), JSON.stringify(nameElements(activity, name)));
 

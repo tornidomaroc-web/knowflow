@@ -222,14 +222,14 @@ export type { OnboardingStep, QuotaMeter, SubjectProgress, ActivityItem }
  */
 export function buildHomeProgress(
   rows: DocumentRow[],
-  subjects: { id: string; name: string }[],
+  subjects: { id: string; name: string; icon?: string | null }[],
 ): { answerable: number; subjects: SubjectProgress[] } {
   const stats = subjectStats(rows, [], [])
   return {
     answerable: rows.filter(isAnswerable).length,
     subjects: subjects.map((s) => {
       const st = stats.get(s.id)
-      return { id: s.id, name: s.name, materials: st ? progressBase(st) : 0, summarised: st?.summarised ?? 0 }
+      return { id: s.id, name: s.name, icon: s.icon ?? null, materials: st ? progressBase(st) : 0, summarised: st?.summarised ?? 0 }
     }),
   }
 }

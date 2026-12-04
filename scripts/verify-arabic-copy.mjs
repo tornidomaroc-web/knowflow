@@ -42,7 +42,9 @@
  *     auth.noAccount unread and the login-title PR retired it; 543 after
  *     G3 PR 2 added the nine of dashboard.mistakes (title, description,
  *     the six forms of unit, empty), approved 2026-12-01 in app v16, four
- *     of them Arabic-only plural forms like streakUnit's).
+ *     of them Arabic-only plural forms like streakUnit's; 565 after subject
+ *     settings PR 2 added the 22 of dashboard.subjectSettings (the sheet and
+ *     the twelve icon names), approved 2026-12-03 in app v17).
  *  7. RETIRED KEYS. A key the app no longer has is listed in RETIRED with the
  *     ruling that removed it. Its rows stay in the batch files, which are the
  *     owner's approved record and are never edited; they are read and checked
@@ -186,7 +188,7 @@ console.error(`${approved.size} keys asserted, ${superseded} earlier rows supers
   const onlyEn = [...E.keys()].filter((k) => !A.has(k)).sort();
   check(onlyAr.join() === [...pluralOnly].sort().join(), `keys only in ar.ts: ${onlyAr.join(', ') || '(none)'}; expected the eight Arabic-only plural forms`);
   check(onlyEn.length === 0, `keys missing from ar.ts: ${onlyEn.join(', ')}`);
-  check(A.size === 543, `ar.ts has ${A.size} leaves, expected 543`);
+  check(A.size === 565, `ar.ts has ${A.size} leaves, expected 565`);
 }
 
 // 3. Placeholders on every key.

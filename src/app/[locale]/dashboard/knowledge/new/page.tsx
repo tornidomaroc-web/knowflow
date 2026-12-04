@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, use } from 'react';
+import { useState, use, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { cn } from '@/lib/utils';
@@ -11,6 +11,7 @@ import { usePlatform } from '@/components/platform/PlatformProvider';
 import { KB_LANGUAGES, type KbLanguage } from '@/types';
 import { subjectCreatedPath } from '@/lib/subject-create';
 import { SUBJECT_NAME_MAX } from '@/lib/subject-icons';
+import { trimSubjectName } from '@/lib/subject-settings';
 
 // 16 px below md, 20 px line kept: iOS zooms into a field under 16 px on
 // focus and the zoom stays (Guideline 4.0; see AuthField.tsx).
@@ -52,9 +53,20 @@ export default function NewKnowledgeBasePage({
   const [language, setLanguage] = useState<KbLanguage>('ar');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  // Subject settings PR 2: a name that is blank once trimmed gets the
+  // approved sentence under the field, and nothing is sent. Before, spaces
+  // passed `required` and the database's CHECK answered with its raw message.
+  const [nameEmpty, setNameEmpty] = useState(false);
+  const nameRef = useRef<HTMLInputElement>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const trimmedName = trimSubjectName(name);
+    if (!trimmedName) {
+      setNameEmpty(true);
+      nameRef.current?.focus();
+      return;
+    }
     setLoading(true);
     setError(null);
 
@@ -88,7 +100,7 @@ export default function NewKnowledgeBasePage({
       .from('knowledge_bases')
       .insert({
         user_id: user.id,
-        name,
+        name: trimmedName,
         description,
         language
       })
@@ -96,7 +108,16 @@ export default function NewKnowledgeBasePage({
       .single();
 
     if (insertError) {
-      setError(insertError.message);
+      // 23514: a CHECK refused the row; on this insert only the name has one
+      // (knowledge_bases_name_length), so it is the name sentence, never the
+      // database's own message. Unreachable after the trim above, kept as the
+      // floor. Any other error keeps today's behaviour.
+      if (insertError.code === '23514') {
+        setNameEmpty(true);
+        nameRef.current?.focus();
+      } else {
+        setError(insertError.message);
+      }
       setLoading(false);
     } else {
       router.push(subjectCreatedPath(safeLocale, created?.id));
@@ -110,7 +131,7 @@ export default function NewKnowledgeBasePage({
           {t.dashboard.newKb.title}
         </h1>
 
-        <form onSubmit={handleSubmit} className="space-y-5">
+        <form onSubmit={handleSubmit} noValidate className="space-y-5">
           {error && (
             <div className="rounded-xl border border-danger-border bg-danger-subtle px-4 py-3 text-sm text-danger">
               {error}
@@ -118,16 +139,28 @@ export default function NewKnowledgeBasePage({
           )}
 
           <div className="flex flex-col gap-2">
-            <label className="text-sm font-medium text-foreground">{t.dashboard.newKb.name}</label>
+            <label htmlFor="kf-new-subject-name" className="text-sm font-medium text-foreground">{t.dashboard.newKb.name}</label>
             {/* The database holds a name to 1..60 characters (knowledge_bases_name_length,
                 20261203); the field stops at the same number, so a typed name never runs past it. */}
             <Input
+              id="kf-new-subject-name"
+              ref={nameRef}
               type="text"
               required
               maxLength={SUBJECT_NAME_MAX}
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => {
+                setName(e.target.value);
+                if (nameEmpty) setNameEmpty(false);
+              }}
+              aria-invalid={nameEmpty || undefined}
+              aria-describedby={nameEmpty ? 'kf-new-subject-name-error' : undefined}
             />
+            {nameEmpty && (
+              <p id="kf-new-subject-name-error" data-kf-subject-name-error="" className="text-sm font-medium text-danger">
+                {t.dashboard.subjectSettings.nameEmpty}
+              </p>
+            )}
           </div>
 
           <div className="flex flex-col gap-2">

@@ -2,7 +2,9 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { buttonVariants } from '@/components/ui';
 import { Ring } from '@/components/ui/Ring';
-import { ClayAddFile, ClayArrow, ClayBook, ClayChat, ClayEmptyShelf, ClayFile, ClayPlus, ClayQuiz, ClaySummary } from '@/components/clay/ClayIcons';
+import { ClayAddFile, ClayArrow, ClayChat, ClayEmptyShelf, ClayFile, ClayPlus, ClayQuiz, ClaySummary } from '@/components/clay/ClayIcons';
+import { SubjectGlyph, subjectTint } from '@/components/clay/SubjectGlyph';
+import { subjectIconKey } from '@/lib/subject-icons';
 import { cn } from '@/lib/utils';
 import type { SubjectStats } from '@/lib/subject-stats';
 import { summarisedPercent } from '@/lib/subject-stats';
@@ -15,6 +17,8 @@ export interface SubjectItem {
   name: string;
   description: string | null;
   language: string;
+  /** The chosen icon key, or null/absent for the book (subject settings PR 2). */
+  icon?: string | null;
   href: string;
   askHref: string;
   createdAt: string;
@@ -118,8 +122,8 @@ function SubjectCard({ subject: s, locale, labels, index }: { subject: SubjectIt
           left with the ring alone; from sm the 1280 layout stands (the pill in
           the title row, the ring beside the tiles). */}
       <div className="flex items-center gap-3.5">
-        <span data-kf-subject-icon="" className={`kf-tint-${(index % 3) + 1} inline-flex h-[3.25rem] w-[3.25rem] shrink-0 items-center justify-center rounded-[1.0625rem]`}>
-          <ClayBook index={index} />
+        <span data-kf-subject-icon="" data-kf-subject-tile={subjectIconKey(s.icon) ?? 'book'} className={`kf-tint-${subjectTint(s.icon, index)} inline-flex h-[3.25rem] w-[3.25rem] shrink-0 items-center justify-center rounded-[1.0625rem]`}>
+          <SubjectGlyph icon={s.icon} index={index} />
         </span>
         <Link href={s.href} className="flex min-h-[2.75rem] min-w-0 flex-1 flex-col justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
           <UserName as="h2" className="truncate text-lg font-extrabold text-foreground">{s.name}</UserName>

@@ -42,7 +42,7 @@ export default async function SubjectsPreview({
   searchParams,
 }: {
   params: Promise<{ locale: string }>
-  searchParams: Promise<{ state?: string; platform?: string }>
+  searchParams: Promise<{ state?: string; platform?: string; icons?: string }>
 }) {
   if (process.env.VERCEL_ENV === 'production') notFound()
   const { locale } = await params
@@ -50,11 +50,15 @@ export default async function SubjectsPreview({
   const safeLocale = locale as Locale
   const t = useTranslation(safeLocale)
   // `?platform=native` renders the app's structure (no top bar, the floating tab bar).
-  const { state, platform: rawPlatform } = await searchParams
+  const { state, platform: rawPlatform, icons } = await searchParams
+  // Subject settings PR 2: `?icons=1` gives four subjects a chosen icon; the
+  // fifth keeps the book, on its position's tint. s2..s4 carry the same icons
+  // as preview/student-home, so one subject draws one picture on both screens.
+  const ICONS: Record<string, string | null> = icons === '1' ? { s1: 'economics', s2: 'chemistry', s3: 'maths', s4: 'philosophy' } : {}
   const platform = resolvePlatform(rawPlatform)
   const ar = safeLocale === 'ar'
 
-  const subjects = state === 'zero' ? [] : [
+  const subjects = (state === 'zero' ? [] : [
     {
       id: 's1', name: ar ? 'مبادئ الاقتصاد الجزئي' : 'Microeconomics', description: ar ? 'الفصل الأول، د. العلوي' : 'Semester 1, Dr. Alaoui', language: 'ar',
       href: '#', askHref: '#', createdAt: '2026-09-02T10:00:00Z',
@@ -80,7 +84,7 @@ export default async function SubjectsPreview({
       href: '#', askHref: '#', createdAt: '2026-09-26T10:00:00Z',
       stats: fromRows.get('s5')!,
     },
-  ]
+  ]).map((s) => (s.id in ICONS ? { ...s, icon: ICONS[s.id] } : s))
 
   return (
     <div className="min-h-screen">

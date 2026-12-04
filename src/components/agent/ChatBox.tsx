@@ -10,7 +10,9 @@ import { askSuggestions, type MaterialForSuggestion } from '@/lib/ask-suggestion
 import { useAiConsent } from '@/components/ai-consent/AiConsentProvider';
 import { noteSetback } from '@/lib/review/store';
 import Link from 'next/link';
-import { ClayAnswer, ClayAskArt, ClayBook, ClayQuiz, ClaySend, ClaySpark, ClaySummary, ClayUploadGlyph } from '@/components/clay/ClayIcons';
+import { ClayAnswer, ClayAskArt, ClayQuiz, ClaySend, ClaySpark, ClaySummary, ClayUploadGlyph } from '@/components/clay/ClayIcons';
+import { SubjectGlyph, subjectTint } from '@/components/clay/SubjectGlyph';
+import { subjectIconKey } from '@/lib/subject-icons';
 import { UserName } from '@/components/ui/UserName';
 import { NO_MATERIAL_REFUSAL, subjectUploadHref } from '@/lib/ask-material';
 import { QUESTION_TOO_LONG } from '@/lib/question-cap';
@@ -32,6 +34,8 @@ interface Message {
 interface ChatBoxProps {
   kbId: string;
   kbName: string;
+  /** The subject's chosen icon key, or null for the book (subject settings PR 2). */
+  kbIcon?: string | null;
   /** The subject's materials (name and summary lead), for the suggested first questions (#85, #121). */
   materials?: MaterialForSuggestion[];
   initialConversationId?: string | null;
@@ -133,7 +137,7 @@ function isolated(q: string, subject: string) {
 }
 const TRAILING = /^[.,!?\u060C\u061F\u00BB\u201D:;]+/;
 
-export function ChatBox({ kbId, kbName, materials = [], initialConversationId, initialMessages, onConversationCreated, answerable = true, compact = false, onNoMaterial, sampleQuestion = null }: ChatBoxProps) {
+export function ChatBox({ kbId, kbName, kbIcon = null, materials = [], initialConversationId, initialMessages, onConversationCreated, answerable = true, compact = false, onNoMaterial, sampleQuestion = null }: ChatBoxProps) {
   const params = useParams<{ locale: Locale }>();
   const safeLocale: Locale = resolveLocale(params.locale);
   const t = useTranslation(safeLocale);
@@ -330,8 +334,10 @@ export function ChatBox({ kbId, kbName, materials = [], initialConversationId, i
        render-fix2.mjs reads it). */
     <div className={`flex min-h-0 flex-col bg-surface ${compact ? 'flex-none pb-2' : fit ? 'flex-none' : 'flex-1'}`}>
       <div className="flex items-center gap-3 bg-surface px-4 py-3">
-        <span className="kf-tile inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl">
-          <ClayBook width={22} height={22} />
+        {/* Subject settings PR 2: a chosen icon on its fixed tint; null keeps
+            today's peach book on the plain tile. */}
+        <span data-kf-subject-tile={subjectIconKey(kbIcon) ?? 'book'} className={`${subjectIconKey(kbIcon) ? `kf-tint-${subjectTint(kbIcon, 0)}` : 'kf-tile'} inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl`}>
+          <SubjectGlyph icon={kbIcon} width={22} height={22} />
         </span>
         <div className="min-w-0">
           <p className="text-xs text-muted-foreground">{t.dashboard.agent.chatWith}</p>

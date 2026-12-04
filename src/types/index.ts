@@ -29,6 +29,8 @@ export interface KnowledgeBase {
   name: string;
   description: string | null;
   language: KbLanguage;
+  /** A key of SUBJECT_ICON_KEYS, or null for the book (20261203_subject_settings.sql). */
+  icon: string | null;
   created_at: string;
 }
 

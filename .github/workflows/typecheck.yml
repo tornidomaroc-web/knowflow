@@ -363,10 +363,20 @@ jobs:
       # (src/lib/subject-icons.ts) equal to the migration's CHECK; every key
       # has a drawing (34 x 34, shared gradients, no text, not in its tile's
       # hue) and a fixed tint; unknown values read as the book; the name bound
-      # is one number (60) in the CHECK and the creation form; nothing draws
-      # the new icons yet (no screen change).
+      # is one number (60) in the CHECK and the creation form; only
+      # SubjectGlyph.tsx imports the drawings (PR 2).
       - name: Verify the subject icon keys, drawings, tints and the name bound (subject settings PR 1)
         run: node --experimental-strip-types scripts/verify-subject-icons.mjs
+
+      # Big item 6, subject settings PR 2: the one write of { name, icon }
+      # refuses an unknown key, a blank name and 61 characters before any
+      # request, and is one scoped UPDATE that must return its row; null draws
+      # today's book byte-equal; every tile goes through SubjectGlyph; the
+      # reads carry the icon; the sheet rendered in its states (12 named
+      # radios, one checked, the sentences); the creation form trims and says
+      # the approved sentence for a blank name.
+      - name: Verify the subject settings sheet, its write and the chosen icons (subject settings PR 2)
+        run: node --experimental-strip-types scripts/verify-subject-settings-ui.mjs
 
       # Register #121: six defects seen on production 2026-09-25 (the Apple gate, the
       # RTL canvas, the Continue card bidi, content-based suggestions, one date

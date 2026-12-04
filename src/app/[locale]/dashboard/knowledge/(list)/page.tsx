@@ -42,6 +42,7 @@ export default async function KnowledgeBasesPage({
     name: kb.name,
     description: kb.description,
     language: kb.language,
+    icon: kb.icon,
     href: `/${safeLocale}/dashboard/knowledge/${kb.id}`,
     askHref: `/${safeLocale}/dashboard/agent?kb=${kb.id}`,
     createdAt: kb.created_at,

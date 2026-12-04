@@ -9,6 +9,7 @@ import { QuizSection } from '@/components/quiz/QuizSection'
 import { DeleteMaterialControl } from '@/components/materials/DeleteMaterialControl'
 import { RenameMaterialControl } from '@/components/materials/RenameMaterialControl'
 import { SubjectHeader } from '@/components/materials/SubjectHeader'
+import { SubjectSettingsControl } from '@/components/materials/SubjectSettings'
 import { MaterialCard } from '@/components/materials/MaterialCard'
 import { SubjectSkeleton } from '@/components/skeleton/DashboardSkeletons'
 import type { Document } from '@/types'
@@ -22,6 +23,7 @@ interface KB {
   name: string
   description: string
   language: string
+  icon: string | null
 }
 
 export default function KBDetailPage({ params }: { params: Promise<{ id: string; locale: Locale }> }) {
@@ -112,6 +114,15 @@ export default function KBDetailPage({ params }: { params: Promise<{ id: string;
       <div className="max-w-5xl space-y-6 [text-wrap:balance]">
         {kb ? (
           <SubjectHeader
+            icon={
+              <SubjectSettingsControl
+                subjectId={kb.id}
+                name={kb.name}
+                icon={kb.icon}
+                labels={t.dashboard.subjectSettings}
+                onSaved={(row) => setKb((prev) => (prev ? { ...prev, name: row.name, icon: row.icon } : prev))}
+              />
+            }
             name={kb.name}
             description={kb.description}
             stats={stats}

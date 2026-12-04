@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { Loader2 } from 'lucide-react';
 import { buttonVariants } from '@/components/ui';
-import { ClayChat, ClayFile, ClayQuiz, ClaySparkBook, ClaySummary } from '@/components/clay/ClayIcons';
+import type { ReactNode } from 'react';
+import { ClayChat, ClayFile, ClayQuiz, ClaySummary } from '@/components/clay/ClayIcons';
 import type { SubjectStats } from '@/lib/subject-stats';
 import { UserName } from '@/components/ui/UserName';
 
@@ -22,6 +23,19 @@ export interface SubjectHeaderLabels {
  * file, a summary page and a quiz card on the three counts, the clay icons of
  * the home). The spinner beside "still processing" stays a line: it is the
  * state itself, not a picture.
+ *
+ * Subject settings PR 2: the picture beside the name is the subject's own
+ * tile (`icon`, the SubjectSettingsControl that opens the settings sheet), at
+ * every width; it replaces the open spark book, which showed from sm only.
+ * The 52 px tile leaves the name 224 px at 360, where one long word at the
+ * 34 px large title ("Microeconomics") ran off the card and made the page
+ * wider than the phone (design-c 47179670337), and at 393 it broke mid-word
+ * (redesign-built 47197852006): `kf-subject-title` sets 24 px below 375 px and
+ * 28 px up to 429 px, and breaks only a word that still does not fit. A
+ * name that wraps is balanced and never leaves its last word alone (the
+ * Arabic preview name, "Principles of microeconomics", left its last word on
+ * line 2): `keepEnd`
+ * holds the last two words together, `text-wrap: balance` evens the rest.
  */
 export function SubjectHeader({
   name,
@@ -29,7 +43,10 @@ export function SubjectHeader({
   stats,
   askHref,
   labels,
+  icon,
 }: {
+  /** The subject's tile: the settings control (SubjectSettings.tsx). */
+  icon: ReactNode;
   name: string;
   description: string | null;
   stats: SubjectStats;
@@ -45,9 +62,9 @@ export function SubjectHeader({
     <header className="kf-card rise rounded-2xl border border-border bg-surface p-5">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex min-w-0 items-center gap-4">
-          <ClaySparkBook width={72} height={72} className="hidden shrink-0 sm:block" />
+          {icon}
           <div className="min-w-0">
-          <UserName as="h1" className="kf-title text-2xl font-bold text-foreground md:text-3xl">{name}</UserName>
+          <UserName as="h1" keepEnd className="kf-title kf-subject-title text-2xl font-bold text-foreground md:text-3xl">{name}</UserName>
           {description ? <p className="mt-1 text-sm text-muted-foreground">{description}</p> : null}
           </div>
         </div>
