@@ -34,7 +34,9 @@
  *      Cancel; "empty" shows the approved sentence and aria-invalid; "saving"
  *      shows the saving label, aria-busy and no `disabled`; "failed" shows
  *      the failed line as an alert; the header button is named "Subject
- *      settings".
+ *      settings". The sheet asks the shared Sheet for `portal`, which draws
+ *      it under <body> and holds the page still (design-c check 38 opens it
+ *      from the page).
  *   7. THE STRINGS. dashboard.subjectSettings has the 22 keys in en and ar,
  *      the twelve icon names exactly book + SUBJECT_ICON_KEYS.
  *   8. THE CREATION FORM (item 5): it trims the name, refuses a blank one
@@ -266,6 +268,18 @@ if (sheetMod && en && ar) {
   }
 } else {
   check('src/components/materials/SubjectSettings.tsx renders (SubjectSettingsControl)', false);
+}
+// The sheet is drawn under <body>, never inside the header card (the card's entrance leaves it a
+// transform, which `position: fixed` is measured from: on a phone the sheet sat inside the card,
+// its top cut off). design-c check 38 opens it from the page; this pins the two lines it rests on.
+{
+  const sheetSrc = read('src/components/ui/Sheet.tsx');
+  const control = read('src/components/materials/SubjectSettings.tsx');
+  const tag = control.match(/<Sheet\b[\s\S]*?\r?\n {6}>/)?.[0] ?? '';
+  check('the settings sheet asks the shared Sheet for `portal`', /^\s+portal$/m.test(tag), tag.slice(0, 200));
+  check('a `portal` Sheet is drawn under <body> once in the browser', /const inBody = portal && onClient;/.test(sheetSrc) && /return inBody \? createPortal\(sheet, document\.body\) : sheet;/.test(sheetSrc));
+  check('a `portal` Sheet holds the page still while open and gives the old value back', /if \(!open \|\| !portal\) return;[\s\S]{0,160}root\.style\.overflow = 'hidden';[\s\S]{0,80}root\.style\.overflow = was;/.test(sheetSrc));
+  check('`portal` is off unless asked (the other sheets are as they were)', /portal = false,/.test(sheetSrc));
 }
 
 // --- 7. the strings -----------------------------------------------------------------------
