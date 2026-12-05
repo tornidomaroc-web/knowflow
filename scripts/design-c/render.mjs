@@ -277,6 +277,19 @@
  * AFTER is judged; BEFORE is the witness; two forced cases on every AFTER
  * case. Its pictures are in sheet-portal/, its rows in report.json.
  *
+ * THE SUBJECT DELETE BUTTON AND ITS CONFIRM VIEW (subjectdelete.mjs, CHECK
+ * 39; big item 6b, PR 2) is not a screen of the list either: like check 38,
+ * motion ON, it taps the tile on preview/subject, ar and en, light and dark,
+ * 390 and 360, app and web, and drives the real flow with DELETE answered
+ * in the browser: the button inside the portal sheet and >= 44 px, the
+ * confirm view replacing the form with focus on its title, Keep giving focus
+ * back, Escape and the backdrop closing with zero requests, one press one
+ * request, the sheet held open while it runs, each button on one line, the
+ * kept phrases glued, nothing clipped; ten forced cases. Its pictures (the
+ * form and the confirm view) are in subject-delete/, its rows in
+ * report.json. The confirm view's three demo states are also screens of the
+ * list (sd-confirm-*, new), for every generic check.
+ *
  * Usage: node scripts/design-c/render.mjs --out DIR
  * Env: BEFORE (default http://127.0.0.1:3001), AFTER (default
  *      http://127.0.0.1:3000), CHROME, PUPPETEER_DIR, FONT_DIR (the
@@ -301,6 +314,7 @@ import { authErrorScreens, authPrepare, authAct, authErrorCheck, authErrorPlant,
 import { sampleScreens, sampleMode, sampleCheck, samplePlant, sampleWholeMode, sampleWholeCheck, sampleWholePlant, sampleWholeRevert } from './sample.mjs';
 import { ANDROID as ANDROID_UA, A360 as A360_VIEW } from './android360.mjs';
 import { sheetPortalRun, SP_KINDS } from './sheetportal.mjs';
+import { subjectDeleteRun, SD_KINDS, keepSubjectDeleteList } from './subjectdelete.mjs';
 import { android360Screens, statRowCheck, statRowPlant, signupNoteCheck, signupNotePlant, signupTermPlant, chipCutPlant } from './android360.mjs';
 import { cameraScreens, cameraCheck, cameraPlant, sameCheck } from './camera.mjs';
 import { voiceScreens, voiceExpect, voiceStubSrc, voiceMock, voiceAct, voiceCheck, voicePlant, voiceStackCheck, voiceStackPlant, keepVoiceList, voicePhraseCheck, voicePhrasePlant } from './voice.mjs';
@@ -446,6 +460,13 @@ mistakesScreens(add, { APP, SAFARI, DESK, DESKTOP });
 // other screen (the home, the list, Ask and the new-subject form, all with null icons) stays held.
 for (const s of SCREENS) if (s.path === 'preview/subject') s.same = false;
 subjectSettingsScreens(add, { APP, SAFARI, DESK, DESKTOP });
+// Item 6b PR 2: the confirm view's demo states (?sheet=delete|deleting|deleteFailed), new screens (same: false; on
+// preview/subject, which already leaves check 22), for every generic check. Check 39 (subjectdelete.mjs) drives the real flow.
+for (const state of ['delete', 'deleting', 'deleteFailed']) {
+  const q = (pf) => ({ platform: pf, view: 'empty', sheet: state });
+  add(`sd-confirm-${state}-app`, 'preview/subject', q('native'), APP, { same: false });
+  add(`sd-confirm-${state}-web-360`, 'preview/subject', q('web'), SAFARI, { view: A360_VIEW, same: false });
+}
 // Check 37's expectations: the approved strings and the fixed tints, read from the app's own files.
 const SS37 = subjectSettingsData(resolve('.'));
 // Check 31: the one write-review URL, read from src/lib/review/bridge.ts.
@@ -1707,6 +1728,13 @@ const sheetPortal = !ONLY || ONLY.test('sheet-portal')
   ? await sheetPortalRun({ browser, sides: SIDES, out, font: { PIN, FONT_HOST, fontFiles, FAMILY, WEIGHTS }, ua: { APP, SAFARI, ANDROID: ANDROID_UA }, views: { PHONE, A360: A360_VIEW } })
   : null;
 if (sheetPortal) failures += sheetPortal.failures;
+// Check 39 (subjectdelete.mjs): the delete button and its confirm view, driven for real, motion on. AFTER judged, BEFORE the witness.
+const KEEP39 = keepSubjectDeleteList(resolve('.'));
+if (KEEP39.length !== 3) throw new Error('check 39: KEEP_TOGETHER_SUBJECT_DELETE in src/lib/keep-together.ts is not three phrases');
+const subjectDelete = !ONLY || ONLY.test('subject-delete')
+  ? await subjectDeleteRun({ browser, sides: SIDES, out, font: { PIN, FONT_HOST, fontFiles, FAMILY, WEIGHTS }, ua: { APP, SAFARI, ANDROID: ANDROID_UA }, views: { PHONE, A360: A360_VIEW }, strings: SS37.strings, keep: KEEP39 })
+  : null;
+if (subjectDelete) failures += subjectDelete.failures;
 await browser.close();
 if (fontSets.size !== 1) { console.log(`FAIL the pages loaded different static font sets: ${[...fontSets].join(' | ')}`); failures++; }
 // A run-wide forced case never exercised fails the run; in a partial local run (KF_DESIGN_C_ONLY) it is reported only.
@@ -1815,9 +1843,20 @@ if (sheetPortal) {
   const of = (side) => sheetPortal.rows.filter((r) => r.side === side);
   console.log(`check 38: AFTER ${of('after').filter((r) => !r.findings.length).length} of ${of('after').length} case(s) without a finding; BEFORE (the witness, not judged) ${of('before').filter((r) => r.findings.length).length} of ${of('before').length} case(s) with a finding`);
 }
+// Check 39 (subjectdelete.mjs): every forced kind ran and was caught on every AFTER case it ran on.
+for (const k of SD_KINDS) {
+  const c = subjectDelete ? subjectDelete.forced[k] : null;
+  if (!c || !c.ran) never(`check 39 was never forced for "${k}": no AFTER case of the subject delete flow ran it`);
+  else if (c.caught !== c.ran) never(`check 39 is blind for "${k}": caught on ${c.caught} of ${c.ran} AFTER case(s)`);
+  else console.log(`check 39 (the subject delete button and its confirm view), forced case "${k}": caught on ${c.caught} of ${c.ran} AFTER case(s)`);
+}
+if (subjectDelete) {
+  const of = (side) => subjectDelete.rows.filter((r) => r.side === side);
+  console.log(`check 39: AFTER ${of('after').filter((r) => !r.findings.length).length} of ${of('after').length} case(s) without a finding; BEFORE (the witness, not judged) ${of('before').filter((r) => r.findings.length).length} of ${of('before').length} case(s) with a finding`);
+}
 if (!sameSeen.compared) never('check 22 compared no screen');
 else console.log(`check 22 (shell 1, the web, and shell 2 without the plugin unchanged): ${sameSeen.same} of ${sameSeen.compared} screen(s) the same picture before and after`);
-writeFileSync(join(out, 'report.json'), JSON.stringify({ fonts: { family: FAMILY, package: '@fontsource/rubik@5.2.5', weights: WEIGHTS, files: fontHashes }, results, sheetPortal: sheetPortal ? sheetPortal.rows : null }, null, 2) + '\n');
+writeFileSync(join(out, 'report.json'), JSON.stringify({ fonts: { family: FAMILY, package: '@fontsource/rubik@5.2.5', weights: WEIGHTS, files: fontHashes }, results, sheetPortal: sheetPortal ? sheetPortal.rows : null, subjectDelete: subjectDelete ? subjectDelete.rows : null }, null, 2) + '\n');
 console.log(`\nfonts: one static set on every page (${[...fontSets][0]}), ${Object.keys(fontHashes).length} files hashed`);
 console.log(`${failures} failure(s) on AFTER across ${JOBS.length} screens (${JOBS.length * 2} renders)`);
 process.exit(failures ? 1 : 0);

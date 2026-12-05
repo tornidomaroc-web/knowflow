@@ -62,7 +62,8 @@ export default async function SubjectPreview({
   const icon = subjectIconKey(rawIcon)
   // Listed here, not imported: a constant from a client module is a client
   // reference on the server, not the array.
-  const SHEETS: readonly SubjectSettingsDemo[] = ['open', 'selected', 'empty', 'saving', 'failed']
+  // Item 6b PR 2: 'delete', 'deleting' and 'deleteFailed' open the confirm view.
+  const SHEETS: readonly SubjectSettingsDemo[] = ['open', 'selected', 'empty', 'saving', 'failed', 'delete', 'deleting', 'deleteFailed']
   const sheet = SHEETS.find((s) => s === rawSheet)
   const fresh = view === 'new'
   const noFiles = view === 'empty' || fresh
@@ -154,6 +155,7 @@ export default async function SubjectPreview({
                 name={subjectName}
                 icon={icon}
                 labels={t.dashboard.subjectSettings}
+                locale={safeLocale}
                 demo={sheet}
               />
             }

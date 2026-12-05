@@ -165,3 +165,29 @@ export function keepTogetherApple(text: string): string {
     .replace(APPLE_PATTERN, (m) => m.replace(/ +/g, '\u00A0').replace(/-/g, '\u2011'))
     .replace(APPLE_GLUE, (_m, before: string, word: string) => `${before}${word}\u00A0`);
 }
+
+/**
+ * PHRASES KEPT ON ONE LINE IN THE SUBJECT DELETE BUTTONS ONLY (big item 6b,
+ * PR 2): the subject settings sheet's "Delete subject" button and its confirm
+ * view's "Delete permanently" and "Keep subject". In Arabic each is two words
+ * (dashboard.subjectSettings.deleteConfirm, deleteKeep, deleteOpen, approved 2026-12-05 in
+ * docs/copy/ARABIC_STRINGS_app_v18.md); a button label broken over two lines
+ * reads as two labels. The English needs none (each button is full width).
+ * The entries are those three values, read from ar.ts by script and written
+ * as code points (no Arabic was typed); scripts/verify-subject-delete-ui.mjs
+ * holds them equal to ar.ts.
+ *
+ * A list of its own, like KEEP_TOGETHER_PAYWALL: keepTogetherSubjectDelete()
+ * is called by src/components/materials/SubjectSettings.tsx alone, on those
+ * three labels. scripts/design-c/subjectdelete.mjs (check 39) reads this
+ * list: a delete button whose label spans two lines fails, and each phrase is
+ * forced apart on every Arabic AFTER case and must be flagged.
+ */
+export const KEEP_TOGETHER_SUBJECT_DELETE = ['\u0627\u062D\u0630\u0641 \u0646\u0647\u0627\u0626\u064A\u064B\u0627', '\u0623\u0628\u0642\u0650 \u0627\u0644\u0645\u0627\u062F\u0629', '\u062D\u0630\u0641 \u0627\u0644\u0645\u0627\u062F\u0629'] as const;
+
+const SUBJECT_DELETE_PATTERN = new RegExp(KEEP_TOGETHER_SUBJECT_DELETE.map((p) => p.split(' ').join('[ \u00A0]+')).join('|'), 'g');
+
+/** keepTogether(), plus the subject delete buttons' own phrases. */
+export function keepTogetherSubjectDelete(text: string): string {
+  return keepTogether(text).replace(SUBJECT_DELETE_PATTERN, (m) => m.replace(/ +/g, '\u00A0'));
+}

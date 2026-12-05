@@ -285,10 +285,11 @@ if (sheetMod && en && ar) {
 // --- 7. the strings -----------------------------------------------------------------------
 console.log('');
 console.log('7. the strings:');
-const TOP = ['open', 'title', 'nameLabel', 'nameHint', 'nameEmpty', 'iconLabel', 'save', 'saving', 'cancel', 'failed', 'icons'];
+// Item 6b PR 2 added the delete button and its confirm view's eight (app v18), before the icons.
+const TOP = ['open', 'title', 'nameLabel', 'nameHint', 'nameEmpty', 'iconLabel', 'save', 'saving', 'cancel', 'failed', 'deleteOpen', 'deleteTitle', 'deleteWarning', 'deleteKept', 'deleteConfirm', 'deleteKeep', 'deleting', 'deleteFailed', 'icons'];
 for (const [lang, dict] of [['en', en], ['ar', ar]]) {
   const S = dict?.dashboard?.subjectSettings;
-  check(`${lang}: dashboard.subjectSettings has its 10 strings and the icons`, !!S && JSON.stringify(Object.keys(S)) === JSON.stringify(TOP) && TOP.slice(0, -1).every((k) => typeof S[k] === 'string' && S[k].length > 0));
+  check(`${lang}: dashboard.subjectSettings has its 18 strings and the icons`, !!S && JSON.stringify(Object.keys(S)) === JSON.stringify(TOP) && TOP.slice(0, -1).every((k) => typeof S[k] === 'string' && S[k].length > 0));
   check(`${lang}: the twelve icon names are book + the keys`, !!S && JSON.stringify(Object.keys(S.icons)) === JSON.stringify(['book', ...KEYS]) && Object.values(S.icons).every((x) => typeof x === 'string' && x.length > 0));
 }
 
