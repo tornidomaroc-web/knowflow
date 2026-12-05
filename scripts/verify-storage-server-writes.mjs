@@ -70,6 +70,7 @@ const STORAGE_WRITERS = new Set([
   'src/lib/page-reader-server.ts',      // the read camera photos removed
   'src/lib/page-photo-sweep.ts',        // abandoned camera batches removed
   'src/lib/material-deletion.ts',       // a material's file on delete
+  'src/lib/subject-deletion.ts',        // a subject's folders on delete (big item 6b; the sweep is account-deletion/storage.ts's)
   'src/lib/account-deletion/storage.ts', // every file of a deleted account
 ]);
 // The camera screen's session writes (the exception above): file -> methods.
@@ -274,7 +275,31 @@ export function createClient(url, key, opts) {
         return { data: gone, error: null };
       },
     }) },
-    from() { throw new Error('the service client is used for storage only here'); },
+    // Big item 6b: the only rows the service client touches here are /api/sample's
+    // rollback deletes (deleteOwnNewDocument, deleteOwnNewSubject); anything else throws.
+    from(table) {
+      if (table !== 'documents' && table !== 'knowledge_bases') throw new Error('the service client reaches only the rollback rows here, not ' + table);
+      const filters = [];
+      let op = null;
+      const api = {
+        delete() { op = 'delete'; return api; },
+        eq(c, v) { filters.push([c, v]); return api; },
+        select() { return api; },
+        then(res, rej) {
+          if (op !== 'delete') return Promise.reject(new Error('the service client only deletes rows here')).then(res, rej);
+          D().events.push('service-delete:' + table + ':' + filters.map(([c]) => c).join(','));
+          const all = D()[table];
+          const hit = all.filter((r) => filters.every(([c, v]) => r[c] === v));
+          for (const r of hit) {
+            all.splice(all.indexOf(r), 1);
+            if (table === 'documents') D().chunks = D().chunks.filter((c) => c.document_id !== r.id);
+            if (table === 'knowledge_bases') { D().documents = D().documents.filter((d) => d.kb_id !== r.id); D().chunks = D().chunks.filter((c) => c.kb_id !== r.id); }
+          }
+          return Promise.resolve({ data: hit, error: null }).then(res, rej);
+        },
+      };
+      return api;
+    },
   };
 }`;
 
@@ -395,6 +420,18 @@ for (const [label, go] of refusals) {
   check(`${label}: the cause is logged as "Storage upload failed:"`, db.logs.some((l) => l.startsWith('Storage upload failed:')), db.logs.join(' / '));
 }
 
+// ══ 2b. A documents insert that fails after the upload. ══════════════════════════
+console.log('2b. the documents insert fails after the file is stored: the file is removed (register #111, big item 6b R1)');
+{
+  reset(); db.failAt = 'documents';
+  const r = await ingest(KB, 'notes.txt', 'en');
+  const removes = db.events.filter((e) => e.startsWith('service-remove'));
+  check('500 with the unchanged "nothing saved" sentence', r.status === 500 && r.body.error === NOTHING_SAVED.en, JSON.stringify(r.body));
+  check('one service upload, then ONE service removal of that same key; no file kept, no row, nothing forwarded',
+    serviceUploads().length === 1 && removes.length === 1 && removes[0] === 'service-remove:' + serviceUploads()[0].slice('service-upload:'.length) && db.serviceFiles.size === 0 && db.documents.length === 0 && ingests === 0,
+    `${db.events.join(' | ')}; rows ${db.documents.length}; ingests ${ingests}`);
+}
+
 // ══ 3. /api/sample. ═════════════════════════════════════════════════════════════
 console.log('3. /api/sample uploads with the service role and its rollback removes the file');
 const { POST } = await load('src/app/api/sample/route.ts');
@@ -420,6 +457,30 @@ for (const failAt of ['documents', 'chunks']) {
   check(`failure at ${failAt}: 500 sample_failed`, r.status === 500 && r.body.code === 'sample_failed', JSON.stringify(r.body));
   check(`failure at ${failAt}: the rollback REMOVES the stored file with the service role (none left)`, removes.length === 1 && db.serviceFiles.size === 0 && sessionWrites().length === 0, db.events.join(' | '));
   check(`failure at ${failAt}: the row and the subject this request made are gone`, db.documents.length === 0 && db.chunks.length === 0 && db.knowledge_bases.length === 0);
+  // Big item 6b: the rows go with the service role, filtered on id AND owner; the session deletes nothing.
+  const want = [...(failAt === 'chunks' ? ['service-delete:documents:id,kb_id'] : []), 'service-delete:knowledge_bases:id,user_id'];
+  const got = db.events.filter((e) => e.startsWith('service-delete:'));
+  check(`failure at ${failAt}: the rollback deletes ${want.join(' then ')} with the service role, and the session deletes nothing`,
+    JSON.stringify(got) === JSON.stringify(want) && !db.events.some((e) => e.startsWith('session:delete:')), db.events.join(' | '));
+}
+{
+  // A reused (old) subject is never deleted by the rollback.
+  reset(); db.user = sampleUser(); db.failAt = 'chunks';
+  db.knowledge_bases = [{ id: KB, user_id: U, name: (await load('src/lib/i18n/locales/ar.ts')).ar.dashboard.home.sampleSubjectName }];
+  await callSample('ar');
+  check('failure in a reused subject: the rollback deletes the new document only, never the old subject',
+    db.knowledge_bases.length === 1 && !db.events.some((e) => e.startsWith('service-delete:knowledge_bases')) && db.events.includes('service-delete:documents:id,kb_id'), db.events.join(' | '));
+}
+if (mod) {
+  reset();
+  const okDoc = await mod.deleteOwnNewDocument('not-a-uuid', 'also-not');
+  const okKb = await mod.deleteOwnNewSubject(U.toUpperCase(), KB);
+  check('deleteOwnNewDocument / deleteOwnNewSubject refuse ids that are not UUIDs (an upper-case user id included), before any client is made',
+    okDoc === false && okKb === false && db.serviceKeys.length === 0 && db.events.length === 0 && db.logs.filter((l) => l.includes('kf-rows-left')).length === 2, `${db.events.join(' | ')} / ${db.logs.join(' / ')}`);
+  reset();
+  const foreign = await mod.deleteOwnNewSubject(U, FOREIGN_KB);
+  check("deleteOwnNewSubject on another student's subject deletes nothing (filtered on user_id) and is logged",
+    foreign === false && db.knowledge_bases.some((k) => k.id === FOREIGN_KB) && db.logs.some((l) => l.includes('kf-rows-left')), db.logs.join(' / '));
 }
 {
   reset(); db.user = sampleUser(); db.knowledge_bases = []; db.failAt = 'storage';

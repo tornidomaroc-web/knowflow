@@ -84,10 +84,10 @@ const INTENDED = {
   ai_spend:                 { anon: '',     authenticated: 'r',    service_role: 'ra' },   // 20261115, append-only
   apple_subscriptions:      { anon: '',     authenticated: 'r',    service_role: 'raw' },  // 20261118, iOS 1.1 4d
   chunks:                   { anon: 'r',    authenticated: 'rawd', service_role: 'rawd' },
-  conversations:            { anon: 'r',    authenticated: 'rawd', service_role: 'rawd' },
+  conversations:            { anon: 'r',    authenticated: 'raw',  service_role: 'rawd' }, // 20261205 PART B: DELETE revoked (big item 6b, V3)
   documents:                { anon: 'r',    authenticated: 'rawd', service_role: 'rawd' },
-  knowledge_bases:          { anon: 'r',    authenticated: 'rad',  service_role: 'rawd' }, // 20261203: UPDATE only on (name, icon), COLUMN_UPDATE below
-  messages:                 { anon: 'r',    authenticated: 'rawd', service_role: 'rawd' },
+  knowledge_bases:          { anon: 'r',    authenticated: 'ra',   service_role: 'rawd' }, // 20261203: UPDATE only on (name, icon), COLUMN_UPDATE below; 20261205 PART B: DELETE revoked (6b, V1)
+  messages:                 { anon: 'r',    authenticated: 'raw',  service_role: 'rawd' }, // 20261205 PART B: DELETE revoked
   profiles:                 { anon: 'r',    authenticated: 'rawd', service_role: 'rawd' },
   quiz_items:               { anon: 'r',    authenticated: 'rawd', service_role: 'rawd' },
   quiz_mistakes:            { anon: '',     authenticated: 'rawd', service_role: 'rawd' }, // 20261201, G3 (RLS own rows)
@@ -500,7 +500,37 @@ await allowed('A UPSERTs a quiz_mistakes row on their own item (/api/quiz/submit
 await allowed('A UPDATEs it (stage 1, the review submit)', () => asA.from('quiz_mistakes').update({ stage: 1, due_on: '2026-12-05' }).eq('quiz_item_id', qItems[0].id).select('stage'), (d) => d.length === 1 && d[0].stage === 1);
 await allowed('A DELETEs it (the fourth right answer in review)', () => asA.from('quiz_mistakes').delete().eq('quiz_item_id', qItems[0].id).select('stage'), (d) => d.length === 1);
 await allowed('A DELETEs the quizzes row (/api/quiz/generate on a failed regeneration)', () => asA.from('quizzes').delete().eq('id', quiz.id).select('id'), (d) => d.length === 1);
-await allowed('A DELETEs the documents row (material deletion, the session client)', () => asA.from('documents').delete().eq('id', doc.id).select('id'), (d) => d.length === 1);
+await allowed('A DELETEs the documents row (documents keeps its session DELETE: big item 6b leaves it out of PART B; #47 and /api/sample no longer use it)', () => asA.from('documents').delete().eq('id', doc.id).select('id'), (d) => d.length === 1);
+// Big item 6b PART B (20261205): a student no longer deletes a subject, a
+// conversation or a message with the session; the server does, by delete_subject.
+await refused('A DELETEs their own messages row (6b PART B)', () => asA.from('messages').delete().eq('conversation_id', conv.id).select('id'));
+await refused('A DELETEs their own conversations row (6b PART B, V3: a refunded conversation)', () => asA.from('conversations').delete().eq('id', conv.id).select('id'));
+await refused('A DELETEs their own subject (6b PART B, V1: no ledger, no storage sweep)', () => asA.from('knowledge_bases').delete().eq('id', kb.id).select('id'));
+
+// --- 4b. the subject-delete functions (20261205 PART A) ---------------------------------
+console.log('');
+console.log('4b. delete_subject / delete_document: service_role only; a student, anon and PUBLIC hold no EXECUTE:');
+{
+  const asService = clientFor(tokenFor(null, 'service_role'));
+  const tree = () => admin(`select (select count(*) from public.knowledge_bases where id = '${kb.id}') || '/' || (select count(*) from public.conversations where kb_id = '${kb.id}');`).trim();
+  for (const fn of ['delete_subject', 'delete_document']) {
+    const got = admin(`select string_agg(r || '=' || has_function_privilege(r, 'public.${fn}(uuid, uuid)', 'EXECUTE')::text, ' ' order by r) from (values ('public'), ('anon'), ('authenticated'), ('service_role')) as b(r);`).trim();
+    check(`${fn}: EXECUTE anon=false authenticated=false public=false service_role=true`, got === 'anon=false authenticated=false public=false service_role=true', got);
+    const definer = admin(`select prosecdef || ' ' || coalesce(array_to_string(proconfig, ','), '<none>') from pg_proc where oid = 'public.${fn}(uuid, uuid)'::regprocedure;`).trim();
+    check(`${fn}: SECURITY DEFINER with search_path pinned to ''`, definer === 'true search_path=""', definer);
+  }
+  const before = tree();
+  for (const [who, client] of [['A', asA], ['anon', anon]]) {
+    const res = await client.rpc('delete_subject', { p_user: A, p_kb: kb.id });
+    check(`${who} calls delete_subject on A's subject: 42501 permission denied for function, nothing gone`, res.error?.code === '42501' && /permission denied for function/.test(res.error.message) && tree() === before, res.error ? `${res.error.code} ${res.error.message}` : 'no error');
+  }
+  const d2 = admin(`insert into public.documents (kb_id, filename) values ('${kb.id}', 'y.txt') returning id;`).trim().split(/\s+/)[0];
+  const resDoc = await asA.rpc('delete_document', { p_user: A, p_doc: d2 });
+  check("A calls delete_document on their own material: 42501", resDoc.error?.code === '42501', resDoc.error ? `${resDoc.error.code} ${resDoc.error.message}` : 'no error');
+  await allowed('the server (service_role) deletes the material through delete_document (#47)', () => asService.rpc('delete_document', { p_user: A, p_doc: d2 }), (d) => d?.deleted === 1);
+  await allowed('the server (service_role) deletes the subject through delete_subject (/api/subjects/[id])', () => asService.rpc('delete_subject', { p_user: A, p_kb: kb.id }), (d) => d?.deleted === 1);
+  check("the subject and its conversation are gone", tree() === '0/0', tree());
+}
 
 // --- 5. the AI allowance's ledger (20261115) ---------------------------------------------
 console.log('');

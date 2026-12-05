@@ -88,10 +88,32 @@ export async function checkConversationLimit(userId: string): Promise<LimitCheck
   const supabase = await createClient()
   const { start: startOfMonth } = conversationMonthWindow()
 
-  const { count } = await supabase
-    .from('conversations')
-    .select('*', { count: 'exact', head: true })
-    .eq('user_id', userId)
-    .gte('created_at', startOfMonth.toISOString())
-  return { allowed: (count ?? 0) < limits.conversations_per_month, limit: limits.conversations_per_month, tier }
+  // Big item 6b: a deleted subject takes its conversations with it, so the
+  // month's conversations it removed are added back from the ledger,
+  // `usage_counters.removed_conversations`, summed over this month's days
+  // (written by `delete_subject` in the same transaction as the delete; its
+  // month is UTC, which is this window on Vercel, see conversationMonthWindow).
+  // The day key is the window's own start, in the same local-time arithmetic.
+  const monthKey = `${startOfMonth.getFullYear()}-${String(startOfMonth.getMonth() + 1).padStart(2, '0')}-01`
+  const [{ count }, ledger] = await Promise.all([
+    supabase
+      .from('conversations')
+      .select('*', { count: 'exact', head: true })
+      .eq('user_id', userId)
+      .gte('created_at', startOfMonth.toISOString()),
+    supabase
+      .from('usage_counters')
+      .select('removed_conversations')
+      .eq('user_id', userId)
+      .gte('day', monthKey),
+  ])
+  // A ledger that cannot be read is logged and counts 0: the count is then
+  // what it was before 6b. The student cannot cause that failure.
+  if (ledger.error) console.error('The month\'s removed conversations were not read:', ledger.error.message)
+  const removed = (ledger.data ?? []).reduce(
+    (sum: number, r: { removed_conversations?: unknown }) =>
+      sum + (typeof r.removed_conversations === 'number' ? r.removed_conversations : 0),
+    0
+  )
+  return { allowed: (count ?? 0) + removed < limits.conversations_per_month, limit: limits.conversations_per_month, tier }
 }

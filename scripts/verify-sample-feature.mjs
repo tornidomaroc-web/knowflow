@@ -78,7 +78,7 @@ const finish = () => {
 };
 
 // ── The in-memory database, shared with the stub through globalThis. ──────────
-const db = { knowledge_bases: [], documents: [], chunks: [], files: new Map(), rpc: 0, inserts: [], user: null, failAt: null };
+const db = { knowledge_bases: [], documents: [], chunks: [], files: new Map(), rpc: 0, inserts: [], rollback: [], user: null, failAt: null };
 globalThis.__sf = db;
 const SUPABASE_STUB = `
 const D = () => globalThis.__sf;
@@ -95,6 +95,7 @@ function q(table) {
       return { data: list, error: null, count: null };
     }
     if (st.op === 'delete') {
+      D().sessionDeletes = (D().sessionDeletes ?? 0) + 1;
       for (const r of hit) {
         all.splice(all.indexOf(r), 1);
         // on delete cascade, as the schema has it
@@ -145,10 +146,13 @@ registerHooks({
     return next(url, ctx);
   },
 });
+// Big item 6b: the rollback's two row deletes go through the same module with the
+// service role (deleteOwnNewDocument, deleteOwnNewSubject), proved there; here they
+// act on this proof's in-memory rows, filtered as the real ones are, and are recorded.
 // fix/storage-server-writes: the stored file goes through src/lib/document-storage-server.ts
 // (service role, after the key and subject checks), proved in
 // scripts/verify-storage-server-writes.mjs; here it forwards to this proof's storage fake.
-const DOC_STORAGE_STUB = `export async function storeOwnDocumentFile({ session, key, body, contentType }) { const { error } = await session.storage.from(\x27documents\x27).upload(key, body, contentType === undefined ? { upsert: false } : { upsert: false, contentType }); return error ? { ok: false, reason: \x27storage\x27, message: error.message } : { ok: true, message: \x27\x27 }; } export async function removeOwnDocumentFile(_u, _k, key) { globalThis.__sf.files.delete(key); return true; } export function ownDocumentKey() { return true; }`;
+const DOC_STORAGE_STUB = `export async function storeOwnDocumentFile({ session, key, body, contentType }) { const { error } = await session.storage.from(\x27documents\x27).upload(key, body, contentType === undefined ? { upsert: false } : { upsert: false, contentType }); return error ? { ok: false, reason: \x27storage\x27, message: error.message } : { ok: true, message: \x27\x27 }; } export async function removeOwnDocumentFile(_u, _k, key) { globalThis.__sf.files.delete(key); return true; } export function ownDocumentKey() { return true; } export async function deleteOwnNewDocument(kbId, documentId) { const D = globalThis.__sf; D.rollback.push('document:' + kbId + '/' + documentId); const hit = D.documents.filter((d) => d.id === documentId && d.kb_id === kbId); D.documents = D.documents.filter((d) => !hit.includes(d)); D.chunks = D.chunks.filter((c) => !hit.some((d) => d.id === c.document_id)); return hit.length === 1; } export async function deleteOwnNewSubject(userId, kbId) { const D = globalThis.__sf; D.rollback.push('subject:' + userId + '/' + kbId); const hit = D.knowledge_bases.filter((k) => k.id === kbId && k.user_id === userId); D.knowledge_bases = D.knowledge_bases.filter((k) => !hit.includes(k)); D.documents = D.documents.filter((d) => !hit.some((k) => k.id === d.kb_id)); D.chunks = D.chunks.filter((c) => !hit.some((k) => k.id === c.kb_id)); return hit.length === 1; }`;
 installTsxHooks(ROOT, {
   'next/server': `export const NextResponse = { json(body, init) { return new Response(JSON.stringify(body), { status: (init && init.status) || 200, headers: { 'content-type': 'application/json' } }); } };`,
   '@/lib/document-storage-server': DOC_STORAGE_STUB,
@@ -218,7 +222,7 @@ check(S.sampleAskHref('ar', 'abc') === '/ar/dashboard/agent?kb=abc', 'sampleAskH
 // ══ 3. The route. ═════════════════════════════════════════════════════════════
 const { POST: realPOST } = await load('src/app/api/sample/route.ts');
 const consented = { id: 'user-1', user_metadata: { ai_consent: { version: 1, at: '2026-10-09T00:00:00.000Z' } } };
-const reset = () => { db.knowledge_bases = []; db.documents = []; db.chunks = []; db.files = new Map(); db.rpc = 0; db.inserts = []; db.failAt = null; db.user = consented; };
+const reset = () => { db.knowledge_bases = []; db.documents = []; db.chunks = []; db.files = new Map(); db.rpc = 0; db.inserts = []; db.rollback = []; db.sessionDeletes = 0; db.failAt = null; db.user = consented; };
 const snapshot = () => ({ kbs: db.knowledge_bases.length, docs: db.documents.length, chunks: db.chunks.length, files: db.files.size });
 const empty = (s) => s.kbs === 0 && s.docs === 0 && s.chunks === 0 && s.files === 0;
 const quiet = async (fn) => { const e = console.error; console.error = () => {}; try { return await fn(); } finally { console.error = e; } };
@@ -296,11 +300,19 @@ for (const failAt of ['storage', 'documents', 'chunks']) {
   check(r.status === 500 && r.body.code === 'sample_failed', `failure at ${failAt}: HTTP ${r.status} ${r.body.code} (want 500 sample_failed)`);
   check(empty(s), `failure at ${failAt}: left behind ${JSON.stringify(s)} (want nothing)`);
   check(!JSON.stringify(r.body).includes('forced'), `failure at ${failAt}: the internal error text reached the reply`);
+  // Big item 6b: the rollback deletes its own new rows with the service role
+  // (document-storage-server.ts), never with the student's session.
+  const madeKb = db.inserts.some((i) => i.table === 'knowledge_bases');
+  const wantRollback = [...(failAt === 'chunks' ? ['document'] : []), ...(madeKb ? ['subject'] : [])];
+  check(JSON.stringify(db.rollback.map((x) => x.split(':')[0])) === JSON.stringify(wantRollback) && db.rollback.every((x) => x.includes('user-1/') || x.startsWith('document:')),
+    `failure at ${failAt}: the rollback deleted ${JSON.stringify(db.rollback)} (want ${JSON.stringify(wantRollback)}, through deleteOwnNewDocument / deleteOwnNewSubject)`);
+  check(!db.sessionDeletes, `failure at ${failAt}: the student's session deleted ${db.sessionDeletes} time(s) (want 0: DELETE on knowledge_bases is revoked, 20261205_subject_delete_revokes.sql)`);
 }
 // a failure in a REUSED subject keeps the subject (it was not this request's)
 reset(); db.failAt = 'chunks';
 db.knowledge_bases.push({ id: 'kb-old', user_id: 'user-1', name: ar.dashboard.home.sampleSubjectName });
 { const r = await call('ar'); const s = snapshot(); check(r.status === 500 && s.kbs === 1 && s.docs === 0 && s.chunks === 0 && s.files === 0, `failure in a reused subject: ${JSON.stringify(s)} (want the old subject kept, nothing else)`); }
+check(!db.rollback.some((x) => x.startsWith('subject:')), `failure in a reused subject: the rollback asked to delete the subject (${JSON.stringify(db.rollback)})`);
 check(db.rpc === 0 && fetches === 0, `across every case: ${db.rpc} rpc call(s), ${fetches} request(s) left (want 0, 0)`);
 
 // ══ 4. The source. ════════════════════════════════════════════════════════════

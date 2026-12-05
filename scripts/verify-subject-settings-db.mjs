@@ -5,6 +5,11 @@
  * with a JWT secret made for the run (the harness of verify-mistakes-db.mjs).
  * Every write goes through PostgREST as the role a real client would use.
  *
+ * The manifest is applied UP TO AND INCLUDING this migration and stops there:
+ * the proof encodes #365's state, in which a student still deleted their own
+ * subject. Big item 6b's PART B (20261205_subject_delete_revokes.sql) later
+ * revokes that DELETE; its own proof is scripts/verify-subject-delete-db.mjs.
+ *
  *   1. the migration's own VERIFY query answers its eleven expected lines, and
  *      a second run prints the same eleven (idempotent); its PRE-CHECK query,
  *      run before the migration, answers the pre-check rows the file lists;
@@ -152,7 +157,9 @@ const manifest = readFileSync(resolvePath(ROOT, 'supabase/migration-order.txt'),
 let applied = 0;
 let listed = false;
 let preGot = null;
+let reached = false;
 for (const [file, action] of manifest) {
+  if (reached) break; // stop after this migration: the state #365 shipped into
   if (file === MIGRATION && action === 'apply') listed = true;
   if (action !== 'apply') continue;
   if (file === MIGRATION) {
@@ -162,12 +169,13 @@ for (const [file, action] of manifest) {
     } catch (error) {
       preGot = [`ERROR ${String(error.stderr || error.message).split('\n')[0]}`];
     }
+    reached = true;
     if (PLANT === 'skip') continue;
   }
   psqlAs('postgres', readFileSync(resolvePath(ROOT, 'supabase/migrations', file), 'utf8'));
   applied += 1;
 }
-console.log(`applied ${applied} migrations (${since()})`);
+console.log(`applied ${applied} migrations, up to and including ${MIGRATION} (${since()})`);
 if (!admin(`select pg_get_functiondef('auth.uid()'::regprocedure);`).includes('request.jwt.claims')) admin(GOTRUE_AUTH_UID);
 admin(`alter role authenticator password 'testpw';`);
 

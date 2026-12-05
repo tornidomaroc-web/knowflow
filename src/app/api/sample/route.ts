@@ -6,7 +6,7 @@ import { checkKBLimit } from '@/lib/limits-server';
 import { AI_CONSENT_REFUSAL, aiConsentRefusalMessage, hasAiConsent } from '@/lib/ai-consent';
 import { resolveLocale, useTranslation as dictionaryFor, type Locale } from '@/lib/i18n';
 import { documentStorageKey } from '@/lib/storage-key';
-import { removeOwnDocumentFile, storeOwnDocumentFile } from '@/lib/document-storage-server';
+import { deleteOwnNewDocument, deleteOwnNewSubject, removeOwnDocumentFile, storeOwnDocumentFile } from '@/lib/document-storage-server';
 import { sampleData } from '@/lib/sample-file-data';
 import {
   SAMPLE_FAILED,
@@ -37,16 +37,23 @@ export const runtime = 'nodejs';
  *     by calling this route directly;
  *  3. IDEMPOTENT: a sample document the student already has answers with its
  *     subject's id and creates nothing;
- *  4. the subject: an EMPTY subject of the sample's name is reused (there is
- *     no subject delete, so a student who deleted the sample file would
- *     otherwise collect one empty "Sample" subject per press); otherwise the
+ *  4. the subject: an EMPTY subject of the sample's name is reused (a
+ *     student who deleted the sample FILE keeps its subject, and would
+ *     otherwise collect one empty "Sample" subject per press; a student who
+ *     deleted the whole subject, big item 6b, gets a new one); otherwise the
  *     subject limit (`checkKBLimit`, as the new-subject page) and one insert;
  *  5. the PDF to the documents bucket at the normal key, the `documents` row
  *     (ready, `is_sample`), and the chunks in one insert.
  *
  * A failure after the subject exists removes what this request created (the
  * document row, whose delete cascades to its chunks, the stored file, and the
- * subject if this request made it) and answers 500 `sample_failed`.
+ * subject if this request made it) and answers 500 `sample_failed`. The two
+ * row deletes of that rollback go through src/lib/document-storage-server.ts
+ * with the SERVICE ROLE (`deleteOwnNewDocument`, `deleteOwnNewSubject`),
+ * filtered on the ids this request made AND their owner: big item 6b takes
+ * DELETE on knowledge_bases away from `authenticated`
+ * (20261205_subject_delete_revokes.sql), and the document goes the same way so
+ * documents can follow.
  *
  * THE STORED FILE (storage insert lockdown, stage 1): the PDF is uploaded and,
  * on a failure, removed by the server with the service role
@@ -147,10 +154,11 @@ export async function POST(request: Request) {
     let documentInserted = false;
     const undo = async (step: string, message: string | undefined) => {
       console.error(`Sample: ${step} failed:`, message);
-      if (documentInserted) await supabase.from('documents').delete().eq('id', documentId);
-      // With the service role, and checked; a file left behind is logged (see the header).
+      // With the service role, filtered on the ids this request made and their
+      // owner, and checked; a row or a file left behind is logged (see the header).
+      if (documentInserted) await deleteOwnNewDocument(subjectId, documentId);
       if (uploaded) await removeOwnDocumentFile(user.id, subjectId, storagePath);
-      if (subjectCreated) await supabase.from('knowledge_bases').delete().eq('id', subjectId);
+      if (subjectCreated) await deleteOwnNewSubject(user.id, subjectId);
       return NextResponse.json({ success: false, code: SAMPLE_FAILED }, { status: 500 });
     };
 

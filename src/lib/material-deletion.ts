@@ -10,7 +10,10 @@ import { DOCUMENTS_BUCKET, effectiveStorageKey } from './storage-key';
  *                          No row means 404, and nothing else runs.
  *   2. the stored file  -- removed with the service role, then PROVEN gone by
  *                          re-listing. Any failure aborts with the row intact.
- *   3. the row          -- deleted through the user's session. Postgres removes
+ *   3. the row          -- deleted with the service role by `delete_document`
+ *                          (big item 6b), filtered on id AND owner, which also
+ *                          records a kept upload of today in the ledger (below).
+ *                          Postgres removes
  *                          the rest by foreign key: `chunks` (text and
  *                          embeddings), `quizzes`, and through them
  *                          `quiz_items`. The summary and the extracted text are
@@ -39,7 +42,8 @@ import { DOCUMENTS_BUCKET, effectiveStorageKey } from './storage-key';
  * subject maps to its key; otherwise it is kept and the result says so.
  *
  * DELIBERATELY NOT TOUCHED, AS RULED: the day's usage counters (work already
- * done), `study_events` (it names no document), and saved chat answers, which
+ * done; since 6b the delete ADDS to `removed_uploads` so the day's kept
+ * uploads, which count today's rows, do not go down), `study_events` (it names no document), and saved chat answers, which
  * were written from this material's passages and stay until the conversation's
  * account is deleted. The confirmation the student clicks through says so.
  *
@@ -249,15 +253,22 @@ export async function deleteMaterial(
   }
 
   // ---- 3. The row. The foreign keys remove its chunks and quizzes. ----
-  const { error: deleteError, count } = await session
-    .from('documents')
-    .delete({ count: 'exact' })
-    .eq('id', documentId);
+  // Big item 6b: with the service role through `delete_document`
+  // (20261205_subject_delete_ledger.sql), which in ONE transaction records the
+  // material in usage_counters.removed_uploads when it is one of today's kept
+  // uploads (so deleting it does not give a used upload back), deletes the row
+  // filtered on its id AND this owner, and raises unless exactly one row went.
+  // Ownership was already decided under the student's session in step 1.
+  const { data: deleted, error: deleteError } = await admin.rpc('delete_document', {
+    p_user: userId,
+    p_doc: doc.id,
+  });
   if (deleteError) {
     return { ok: false, stage: 'row', reason: deleteError.message };
   }
+  const count = (deleted as { deleted?: unknown } | null)?.deleted;
   if (count !== 1) {
-    return { ok: false, stage: 'row', reason: `expected to delete 1 row, deleted ${count ?? 'unknown'}` };
+    return { ok: false, stage: 'row', reason: `expected to delete 1 row, deleted ${JSON.stringify(count ?? null)}` };
   }
 
   // ---- The "after" half. Non-zero here would mean the cascade did not run; the

@@ -1,0 +1,100 @@
+-- Big item 6b, subject delete, PR 1 of 2, migration PART B (revokes).
+-- Applied to production BY HAND, AFTER the merge and its deploy, with the
+-- owner's yes, after the read-only PRE-CHECK below. Requires PART A
+-- (20261205_subject_delete_ledger.sql): the PRE-CHECK says whether it is there.
+--
+-- `authenticated` held DELETE on knowledge_bases, conversations and messages
+-- (granted table-wide since 001; 20261007 revoked writes from anon only), and
+-- each table's policy is FOR ALL on the student's own rows. So any signed-in
+-- student could call PostgREST directly with their own token and:
+--   V1. delete a subject: every row beneath it went by cascade, but every
+--       stored file under {uid}/{kbId}/ stayed (no foreign key reaches
+--       storage; only account deletion swept it), and the month's
+--       conversations went with it, giving the monthly conversation cap back;
+--   V3. delete their own conversations or messages: the same refund of the
+--       monthly conversation cap, with nothing stored.
+-- After the merge no code deletes from these three tables with the student's
+-- session: DELETE /api/subjects/[id] calls delete_subject with the service
+-- role, and /api/sample's rollback deletes its own new subject with the
+-- service role. Nothing in src/ or services/ ever deleted a conversation or a
+-- message. So the revoke removes a door nothing of ours uses.
+--
+-- NOT HERE: documents. Two callers still delete documents with the student's
+-- session on main: register #47's route (moved to delete_document with the
+-- service role in this PR) and /api/sample's rollback of its own new
+-- document. The owner's rule for this PR leaves documents out; once this PR is
+-- deployed, no caller is left and the same one-line revoke can follow (V2).
+--
+-- RLS is untouched; SELECT, INSERT and UPDATE are untouched (knowledge_bases
+-- keeps UPDATE on (name, icon) only, 20261203); anon and service_role are
+-- untouched. A cascade from a delete by the service role or by account
+-- deletion is not affected: the foreign key's own action runs as the table's
+-- owner, not as the student.
+--
+-- Idempotent: safe to re-run; a second run prints the same VERIFY rows.
+
+begin;
+
+revoke delete on table public.knowledge_bases, public.conversations, public.messages from authenticated;
+
+commit;
+
+-- The PRE-CHECK below is read-only. Run it as postgres in the SQL editor on
+-- production AFTER the deploy of the merge and BEFORE applying the statement above.
+-- PRE-CHECK (read-only, before applying):
+-- select 'part_a_functions' as k, coalesce(string_agg(p.proname, ',' order by p.proname), '-') as v
+--   from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+--  where n.nspname = 'public' and p.proname in ('delete_subject', 'delete_document')
+-- union all select 'table_' || t || '_authenticated', coalesce(string_agg(p, ',' order by p) filter (where has_table_privilege('authenticated', 'public.' || t, p)), '-')
+--   from (values ('conversations'), ('documents'), ('knowledge_bases'), ('messages')) as a(t), unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE']) as p
+--  group by t
+-- union all select 'policies', string_agg(tablename || ':' || policyname || ':' || cmd, ', ' order by tablename, policyname)
+--   from pg_policies where schemaname = 'public' and tablename in ('conversations', 'knowledge_bases', 'messages');
+--
+-- Pre-check rows (6), as the fixture answers before this migration:
+--   part_a_functions | delete_document,delete_subject
+--   table_conversations_authenticated | DELETE,INSERT,SELECT,UPDATE
+--   table_documents_authenticated | DELETE,INSERT,SELECT,UPDATE
+--   table_knowledge_bases_authenticated | DELETE,INSERT,SELECT
+--   table_messages_authenticated | DELETE,INSERT,SELECT,UPDATE
+--   policies | conversations:Users can manage own conversations:ALL, knowledge_bases:Users can manage own KBs:ALL, messages:Users can manage own messages:ALL
+-- (The group rows may print in another order in the editor; compare by key.)
+-- `part_a_functions` other than both names means PART A is not applied: STOP.
+-- Any other line that differs is a reason to stop and read the grants first.
+
+-- VERIFY (read-only; run as postgres in the SQL editor right after applying):
+-- select 'table_conversations_authenticated' as k, coalesce(string_agg(p, ',' order by p) filter (where has_table_privilege('authenticated', 'public.conversations', p)), '-') as v
+--   from unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE']) as p
+-- union all select 'table_documents_authenticated', coalesce(string_agg(p, ',' order by p) filter (where has_table_privilege('authenticated', 'public.documents', p)), '-')
+--   from unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE']) as p
+-- union all select 'table_knowledge_bases_authenticated', coalesce(string_agg(p, ',' order by p) filter (where has_table_privilege('authenticated', 'public.knowledge_bases', p)), '-')
+--   from unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE']) as p
+-- union all select 'update_cols_knowledge_bases_authenticated', string_agg(attname, ',' order by attname)
+--   from pg_attribute where attrelid = 'public.knowledge_bases'::regclass and attnum > 0 and not attisdropped
+--    and has_column_privilege('authenticated', 'public.knowledge_bases', attname, 'UPDATE')
+-- union all select 'table_messages_authenticated', coalesce(string_agg(p, ',' order by p) filter (where has_table_privilege('authenticated', 'public.messages', p)), '-')
+--   from unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE']) as p
+-- union all select 'delete_' || r, coalesce(string_agg(t, ',' order by t) filter (where has_table_privilege(r, 'public.' || t, 'DELETE')), '-')
+--   from (values ('anon'), ('service_role')) as b(r), (values ('conversations'), ('knowledge_bases'), ('messages')) as a(t)
+--  group by r
+-- union all select 'policies', string_agg(tablename || ':' || policyname || ':' || cmd, ', ' order by tablename, policyname)
+--   from pg_policies where schemaname = 'public' and tablename in ('conversations', 'knowledge_bases', 'messages');
+--
+-- Expected rows (8):
+--   table_conversations_authenticated | INSERT,SELECT,UPDATE
+--   table_documents_authenticated | DELETE,INSERT,SELECT,UPDATE
+--   table_knowledge_bases_authenticated | INSERT,SELECT
+--   update_cols_knowledge_bases_authenticated | icon,name
+--   table_messages_authenticated | INSERT,SELECT,UPDATE
+--   delete_anon | -
+--   delete_service_role | conversations,knowledge_bases,messages
+--   policies | conversations:Users can manage own conversations:ALL, knowledge_bases:Users can manage own KBs:ALL, messages:Users can manage own messages:ALL
+-- (`delete_anon` and `delete_service_role` may print in either order in the
+-- editor.) A second apply must print the same 8 rows.
+-- (scripts/verify-subject-delete-db.mjs runs both queries on the fixture and
+-- asserts exactly these lines, by key, the VERIFY twice.)
+--
+-- REVERT (puts the doors V1 and V3 back; only if a caller was missed):
+--   begin;
+--   grant delete on table public.knowledge_bases, public.conversations, public.messages to authenticated;
+--   commit;
