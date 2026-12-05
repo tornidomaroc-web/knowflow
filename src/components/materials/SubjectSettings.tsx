@@ -39,8 +39,12 @@
  *   "Deleting..." with aria-busy, disables Keep, and the sheet cannot close
  *   until the answer; 200 or 404 go home (replace, then refresh:
  *   src/lib/subject-delete-client.ts); anything else shows the failed line
- *   in the confirm view with both buttons working again. The three button
- *   labels go through keepTogetherSubjectDelete (one line each in Arabic).
+ *   in the confirm view with both buttons working again; 401 goes to the login
+ *   page (replace, no retry); after going home or to login, a page that has
+ *   not left 3 s later is sent there with window.location.assign. The three
+ *   button labels go through keepTogetherSubjectDelete (one line each in
+ *   Arabic); the warning's last three words are glued (keepLastWords), so
+ *   its last line never holds one or two words alone.
  *
  * `demo` is for the preview page only (design-c): the sheet opens at once in
  * a fixed state, and Save and Delete never send anything.
@@ -56,8 +60,8 @@ import { SUBJECT_ICON_KEYS, SUBJECT_NAME_MAX, subjectIconKey, type SubjectIconKe
 import { saveSubjectSettings, trimSubjectName } from '@/lib/subject-settings';
 import { createClient } from '@/lib/supabase/client';
 import { useSingleFlight } from '@/lib/use-single-flight';
-import { deleteSubjectAndGoHome } from '@/lib/subject-delete-client';
-import { keepTogetherSubjectDelete } from '@/lib/keep-together';
+import { deleteSubjectAndGoHome, type SubjectDeleteOutcome } from '@/lib/subject-delete-client';
+import { keepLastWords, keepTogetherSubjectDelete } from '@/lib/keep-together';
 
 export interface SubjectSettingsLabels {
   open: string;
@@ -191,7 +195,7 @@ export function SubjectSettingsControl({
             onDelete={async () => {
               deleting.current = true;
               const outcome = await deleteSubjectAndGoHome(subjectId, locale, router);
-              // Gone: the sheet stays shut to closing until the page leaves.
+              // Gone or signed out: the sheet stays shut to closing until the page leaves (3 s fallback in the client).
               if (outcome === 'failed') deleting.current = false;
               return outcome;
             }}
@@ -227,7 +231,7 @@ function SubjectSettingsBody({
   onView: (v: SheetView) => void;
   onDone: () => void;
   onSaved: (row: SubjectSettingsSaved) => void;
-  onDelete: () => Promise<'gone' | 'failed'>;
+  onDelete: () => Promise<SubjectDeleteOutcome>;
 }) {
   const picked = demo === 'selected' || demo === 'saving' || demo === 'failed';
   const [value, setValue] = useState(demo === 'empty' ? '' : name);
@@ -462,7 +466,7 @@ function SubjectDeleteConfirm({
   labels: SubjectSettingsLabels;
   demo?: SubjectSettingsDemo;
   onKeep: () => void;
-  onDelete: () => Promise<'gone' | 'failed'>;
+  onDelete: () => Promise<SubjectDeleteOutcome>;
 }) {
   const [busy, setBusy] = useState(demo === 'deleting');
   const [failed, setFailed] = useState(demo === 'deleteFailed');
@@ -482,7 +486,7 @@ function SubjectDeleteConfirm({
     setFailed(false);
     setBusy(true);
     const outcome = await onDelete();
-    if (outcome === 'gone') {
+    if (outcome === 'gone' || outcome === 'signin') {
       gone.current = true;
       return;
     }
@@ -504,7 +508,7 @@ function SubjectDeleteConfirm({
       >
         {labels.deleteTitle}
       </h2>
-      <p id={warnId} className="mt-3 text-sm text-foreground">{labels.deleteWarning}</p>
+      <p id={warnId} data-kf-subject-delete-warning="" className="mt-3 text-sm text-foreground">{keepLastWords(labels.deleteWarning)}</p>
       <p data-kf-subject-delete-kept="" className="mt-3 text-sm text-muted-foreground">{labels.deleteKept}</p>
 
       {failed ? (

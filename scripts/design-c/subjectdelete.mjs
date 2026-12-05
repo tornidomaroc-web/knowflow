@@ -19,7 +19,8 @@
  *      confirm title, focus is ON the title; the title, warning and kept line
  *      are the approved strings, none clipped; each of the two buttons on one
  *      line, at least 44 px, not clipped; every KEEP_TOGETHER_SUBJECT_DELETE
- *      phrase present on one line. The picture (`-confirm.png`).
+ *      phrase present on one line; the warning's last line holds at least
+ *      three words (keepLastWords). The picture (`-confirm.png`).
  *   C. "Keep subject": the form is back and focus is on the delete button.
  *   D. delete button, then Escape: the sheet closes, 0 DELETE requests; again
  *      with a tap on the backdrop: closes, 0 requests.
@@ -41,6 +42,12 @@
  *   wrap    "Delete permanently" squeezed to 70 px      (B)
  *   glue    ar only: a kept phrase's no-break space made plain and its
  *           button squeezed so it breaks                (B)
+ *   tail    ar, app shell: the warning's glue removed (its no-break spaces
+ *           made plain, the text 90b268a drew), which left its last two
+ *           words alone at 390 and 360, light and dark (the owner's review of
+ *           #370): B must flag the warning's last line. On every other case
+ *           the same plant runs as "tail-witness" (reported, not required:
+ *           there the unglued text may not orphan).
  *   clip    the title cut to 10 px with overflow hidden (B)
  *   back    focus taken off the delete button after Keep (C)
  *   escape  a DELETE sent after Escape                  (D must count it)
@@ -52,7 +59,7 @@
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-export const SD_KINDS = ['short', 'outside', 'form', 'focus', 'wrap', 'glue', 'clip', 'back', 'escape', 'double'];
+export const SD_KINDS = ['short', 'outside', 'form', 'focus', 'wrap', 'glue', 'tail', 'clip', 'back', 'escape', 'double'];
 
 /** KEEP_TOGETHER_SUBJECT_DELETE, read from src/lib/keep-together.ts (its entries are written as \u escapes). */
 export function keepSubjectDeleteList(root) {
@@ -163,6 +170,29 @@ export function subjectDeleteRead(e) {
     const t = r.getBoundingClientRect();
     if (t.left < db.left - 0.5 || t.right > db.right + 0.5 || t.left < -0.5 || t.right > W + 0.5) f.push(`${T}: the ${what}'s text runs outside the sheet (${r1(t.left)} to ${r1(t.right)})`);
   }
+  // The warning's last line holds at least three words (the owner's review of #370 at 90b268a:
+  // the Arabic warning ended with two words alone). Each word's box; the last line is the lowest.
+  const warn = view.querySelector('[data-kf-subject-delete-warning]') || (title && title.nextElementSibling);
+  if (warn) {
+    const boxes = [];
+    const walk = document.createTreeWalker(warn, NodeFilter.SHOW_TEXT);
+    for (let t = walk.nextNode(); t; t = walk.nextNode()) {
+      // \S: \s takes the no-break space too, so a glued tail counts as its words.
+      for (const w of t.data.matchAll(/\S+/g)) {
+        const r = document.createRange();
+        r.setStart(t, w.index);
+        r.setEnd(t, w.index + w[0].length);
+        const q = [...r.getClientRects()].filter((x) => x.width > 0 && x.height > 0).pop();
+        if (q) boxes.push((q.top + q.bottom) / 2);
+      }
+    }
+    const lh = parseFloat(getComputedStyle(warn).lineHeight) || 20;
+    const lastMid = Math.max(...boxes);
+    const onLast = boxes.filter((y) => Math.abs(y - lastMid) < lh / 2).length;
+    const nLines = boxes.reduce((acc, y) => (acc.some((a) => Math.abs(a - y) < lh / 2) ? acc : [...acc, y]), []).length;
+    m.warningLastLine = { words: onLast, lines: nLines, of: boxes.length };
+    if (boxes.length >= 3 && onLast < 3) f.push(`${T}: the warning's last line holds ${onLast} word(s), want at least 3`);
+  } else f.push(`${T}: no warning`);
   if (!e.failed && view.querySelector('[data-kf-subject-delete-failed]')) f.push(`${T}: the failed line shows before any failure`);
   const cs = getComputedStyle(view);
   const content = view.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
@@ -236,6 +266,18 @@ export function subjectDeleteForce(kind, e) {
     b.style.height = 'auto';
     try { return read({ ...e, step: 'confirm' }); } finally { if (t) t.data = was; undo(); }
   }
+  if (kind === 'tail') {
+    // The glue removed: the warning as 90b268a drew it (its no-break spaces made plain).
+    const p = document.querySelector('[data-kf-subject-delete-warning]');
+    const t = p && [...p.childNodes].find((n) => n.nodeType === 3);
+    if (!t) return 'ERR no warning text';
+    const was = t.data;
+    t.data = was.replace(/ /g, ' ');
+    try {
+      const said = read({ ...e, step: 'confirm' });
+      return said && /warning's last line/.test(said) ? said : null;
+    } finally { t.data = was; }
+  }
   if (kind === 'clip') {
     const h = document.querySelector('[data-kf-subject-delete-title]');
     const undo = keepStyle(h);
@@ -285,10 +327,10 @@ async function one(browser, base, c, font, S, keep) {
     if (r.finding) findings.push(`${r.finding} [step ${ee.step}${ee.busy ? ', busy' : ''}${ee.failed ? ', failed' : ''}]`);
     return r;
   };
-  const force = async (kind, ee) => {
+  const force = async (kind, ee, label = kind) => {
     if (!c.force) return;
     const said = await tab.evaluate((k, x) => window.subjectDeleteForce(k, x), kind, { ...E, ...ee }).catch((err) => `ERR ${err}`);
-    forced.push({ kind, caught: !!said && !/^ERR/.test(said), said: (said || '').slice(0, 300) });
+    forced.push({ kind: label, caught: !!said && !/^ERR/.test(said), said: (said || '').slice(0, 300) });
   };
   const openSheet = async () => {
     await tab.evaluate(() => window.scrollTo(0, 0));
@@ -359,6 +401,7 @@ async function one(browser, base, c, font, S, keep) {
     if (c.dir) { const p = join(c.dir, `${c.name}-confirm.png`); await tab.screenshot({ path: p, type: 'png' }); pngs.push(p); }
     for (const k of ['form', 'focus', 'wrap', 'clip']) await force(k, {});
     if (c.locale === 'ar') await force('glue', {});
+    await force('tail', {}, c.locale === 'ar' && c.platform === 'native' ? 'tail' : 'tail-witness');
 
     // C. Keep: the form is back, focus on the delete button.
     await tab.tap('[data-kf-subject-delete-keep]');
@@ -453,7 +496,7 @@ export async function subjectDeleteRun({ browser, sides, out, font, ua, views, s
     }
   }
   const rows = [];
-  const forced = Object.fromEntries(SD_KINDS.map((k) => [k, { ran: 0, caught: 0 }]));
+  const forced = Object.fromEntries([...SD_KINDS, 'tail-witness'].map((k) => [k, { ran: 0, caught: 0 }]));
   let failures = 0;
   for (const side of ['before', 'after']) {
     mkdirSync(join(dir, side), { recursive: true });
@@ -462,9 +505,9 @@ export async function subjectDeleteRun({ browser, sides, out, font, ua, views, s
       const r = await one(browser, sides[side], { ...c, force: side === 'after', dir: join(dir, side) }, font, strings[c.locale], keep);
       rows.push({ side, ...r, pngs: r.pngs.map((p) => `subject-delete/${side}/${p.split(/[\\/]/).pop()}`) });
       const ms = r.measured;
-      const facts = `button ${ms.form?.['delete button'] ? `${ms.form['delete button'].h} px` : '-'}; confirm focus ${ms.confirm?.focus ?? '-'}; back focus ${ms.back?.focus ?? '-'}; DELETE on close ${ms.deleteAfterClose ?? '-'}, one press ${ms.deleteOnePress ?? '-'}, on 200 ${ms.deleteOn200 ?? '-'}; home ${ms.wentHome ?? '-'}`;
+      const facts = `warning last line ${ms.confirm?.warningLastLine ? `${ms.confirm.warningLastLine.words} of ${ms.confirm.warningLastLine.of} words, ${ms.confirm.warningLastLine.lines} lines` : '-'}; button ${ms.form?.['delete button'] ? `${ms.form['delete button'].h} px` : '-'}; confirm focus ${ms.confirm?.focus ?? '-'}; back focus ${ms.back?.focus ?? '-'}; DELETE on close ${ms.deleteAfterClose ?? '-'}, one press ${ms.deleteOnePress ?? '-'}, on 200 ${ms.deleteOn200 ?? '-'}; home ${ms.wentHome ?? '-'}`;
       if (side === 'after') {
-        for (const x of r.forced) { forced[x.kind].ran++; if (x.caught) forced[x.kind].caught++; else console.log(`  forced "${x.kind}" NOT caught on ${c.name}: ${x.said}`); }
+        for (const x of r.forced) { forced[x.kind].ran++; if (x.caught) forced[x.kind].caught++; else console.log(`  forced "${x.kind}" ${x.kind === 'tail-witness' ? 'not flagged (witness, not required)' : 'NOT caught'} on ${c.name}: ${x.said}`); }
         if (r.findings.length) { failures += r.findings.length; console.log(`FAIL check 39 after  ${c.name}: ${r.findings.join('; ')} [${facts}]`); }
         else console.log(`ok   check 39 after  ${c.name}: ${facts}`);
       } else {

@@ -191,3 +191,33 @@ const SUBJECT_DELETE_PATTERN = new RegExp(KEEP_TOGETHER_SUBJECT_DELETE.map((p) =
 export function keepTogetherSubjectDelete(text: string): string {
   return keepTogether(text).replace(SUBJECT_DELETE_PATTERN, (m) => m.replace(/ +/g, '\u00A0'));
 }
+
+/**
+ * THE LAST WORDS OF A PARAGRAPH KEPT ON ITS LAST LINE (the owner's review of
+ * PR #370 at 90b268a, 2026-12-05): the Arabic subject delete warning
+ * (dashboard.subjectSettings.deleteWarning) ended with its last two words
+ * alone on the last line at 360 and 390 pt, light and dark. The spaces
+ * between the last `n` words become no-break spaces at render time, so the
+ * last line always holds at least `n` words; the approved string is not
+ * changed. Arabic and English alike (the space is the same space).
+ *
+ * Called by src/components/materials/SubjectSettings.tsx on the delete
+ * warning alone. scripts/design-c/subjectdelete.mjs (check 39) reads the
+ * warning's last line on every case (at least three words) and, with the glue
+ * removed, must flag the Arabic app-shell cases the owner saw;
+ * scripts/verify-subject-delete-ui.mjs proves the helper in node.
+ */
+export const LAST_LINE_WORDS = 3;
+
+export function keepLastWords(text: string, n: number = LAST_LINE_WORDS): string {
+  const parts = text.split(/( +)/);
+  // parts alternates word, space, word...; glue the last n-1 space runs.
+  let glued = 0;
+  for (let i = parts.length - 2; i > 0 && glued < n - 1; i -= 2) {
+    if (/^ +$/.test(parts[i])) {
+      parts[i] = ' ';
+      glued++;
+    }
+  }
+  return parts.join('');
+}

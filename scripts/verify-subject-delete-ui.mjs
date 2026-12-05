@@ -7,12 +7,18 @@
  *   1. THE REQUEST (src/lib/subject-delete-client.ts), against a recording
  *      fake fetch and a recording fake router: ONE call, DELETE, to
  *      /api/subjects/{id}, no body; 200 and 404 are `gone` and go home with
- *      router.replace('/{locale}/dashboard') THEN router.refresh(); 400, 401,
- *      500 and a thrown network error are `failed` and touch the router not
- *      at all.
- *   2. PLANTED. The same judge run on four wrong clients (two requests; 500
- *      taken as gone; the wrong URL; refresh without replace). Each must be
- *      caught, or the proof fails: the judge is not blind.
+ *      router.replace('/{locale}/dashboard') THEN router.refresh(); 401 is
+ *      `signin` and goes to router.replace('/{locale}/login') (no refresh,
+ *      no retry); 400, 500 and a thrown network error are `failed` and touch
+ *      the router not at all. THE FALLBACK (the owner's decision on #370,
+ *      2026-12-05): after `gone` or `signin` one 3 s timer; with a router
+ *      that navigates it does nothing, with a planted router that never
+ *      navigates it calls window.location.assign exactly once, to the same
+ *      href.
+ *   2. PLANTED. The same judge run on wrong clients (two requests; 500
+ *      taken as gone; the wrong URL; refresh without replace; 401 treated as
+ *      failed; no fallback; a fallback that fires though the page left).
+ *      Each must be caught, or the proof fails: the judge is not blind.
  *   3. THE SHEET, rendered for real (SubjectSettingsControl, demo states), en
  *      and ar: the form ends with a hairline and the full-width danger button
  *      at the default size (h-11, 44 px; never sm's h-9), after Cancel/Save;
@@ -29,6 +35,9 @@
  *      deleteConfirm, deleteKeep and deleteOpen; the Arabic buttons carry the
  *      no-break space; the English ones are untouched.
  *   6. THE STRINGS: the eight English values as decided.
+ *   7. THE WARNING'S LAST LINE: keepLastWords glues the last three words of
+ *      the warning (two no-break spaces, ar and en), the strings unchanged;
+ *      a planted helper that glues two words is caught.
  *
  * Usage:
  *   node --experimental-strip-types scripts/verify-subject-delete-ui.mjs
@@ -75,13 +84,13 @@ const SID = '3f1c2a9e-7b4d-4c1e-9a2f-0d6b8e5c4a11';
  * The judge: runs a client (`run(subjectId, locale, router, send)`) through every answer and
  * returns what is wrong. An empty list is a pass.
  */
-async function judge(run) {
+async function judge(run, { navigates = true } = {}) {
   const wrong = [];
   const cases = [
     { answer: 200, want: 'gone' },
     { answer: 404, want: 'gone' },
     { answer: 400, want: 'failed' },
-    { answer: 401, want: 'failed' },
+    { answer: 401, want: 'signin' },
     { answer: 500, want: 'failed' },
     { answer: 'throw', want: 'failed' },
   ];
@@ -93,24 +102,41 @@ async function judge(run) {
       if (c.answer === 'throw') throw new TypeError('Failed to fetch');
       return { status: c.answer };
     };
-    const router = { replace: (href) => nav.push(`replace ${href}`), refresh: () => nav.push('refresh') };
+    // The page: where it is; a working router moves it, a dead one (navigates: false) never does.
+    let at = `/ar/dashboard/knowledge/${SID}`;
+    const timers = [];
+    const assigns = [];
+    const page = { here: () => at, assign: (href) => assigns.push(href), later: (fn, ms) => timers.push({ fn, ms }) };
+    const router = { replace: (href) => { nav.push(`replace ${href}`); if (navigates) at = href.split('?')[0]; }, refresh: () => nav.push('refresh') };
     let out;
-    try { out = await run(SID, 'ar', router, send); } catch (e) { wrong.push(`${c.answer}: threw ${e}`); continue; }
+    try { out = await run(SID, 'ar', router, send, page); } catch (e) { wrong.push(`${c.answer}: threw ${e}`); continue; }
+    const delays = timers.map((t) => t.ms);
+    // 3 s later.
+    for (const t of timers.splice(0)) t.fn();
     if (calls.length !== 1) wrong.push(`${c.answer}: ${calls.length} request(s), want 1`);
     if (calls[0] && calls[0].url !== `/api/subjects/${SID}`) wrong.push(`${c.answer}: the request went to ${calls[0].url}`);
     if (calls[0] && calls[0].method !== 'DELETE') wrong.push(`${c.answer}: method ${calls[0].method}`);
     if (calls[0] && calls[0].body !== undefined) wrong.push(`${c.answer}: a body was sent`);
     if (out !== c.want) wrong.push(`${c.answer}: outcome ${out}, want ${c.want}`);
-    const wantNav = c.want === 'gone' ? ['replace /ar/dashboard', 'refresh'] : [];
+    const href = c.want === 'gone' ? '/ar/dashboard' : c.want === 'signin' ? '/ar/login' : null;
+    const wantNav = c.want === 'gone' ? ['replace /ar/dashboard', 'refresh'] : c.want === 'signin' ? ['replace /ar/login'] : [];
     if (JSON.stringify(nav) !== JSON.stringify(wantNav)) wrong.push(`${c.answer}: router ${JSON.stringify(nav)}, want ${JSON.stringify(wantNav)}`);
+    const wantAssign = href && !navigates ? [href] : [];
+    if (JSON.stringify(assigns) !== JSON.stringify(wantAssign)) wrong.push(`${c.answer}: window.location.assign ${JSON.stringify(assigns)}, want ${JSON.stringify(wantAssign)} (router ${navigates ? 'navigates' : 'never navigates'})`);
+    const wantDelays = href ? [3000] : [];
+    if (JSON.stringify(delays) !== JSON.stringify(wantDelays)) wrong.push(`${c.answer}: timers ${JSON.stringify(delays)}, want ${JSON.stringify(wantDelays)}`);
   }
   return wrong;
 }
 
 console.log('1. the request (src/lib/subject-delete-client.ts):');
 if (client) {
-  const real = await judge((id, locale, router, send) => client.deleteSubjectAndGoHome(id, locale, router, send));
-  check('one DELETE to /api/subjects/{id}; 200/404 go home (replace then refresh); 400/401/500/network fail and stay', real.length === 0, real.join('; '));
+  const runReal = (id, locale, router, send, page) => client.deleteSubjectAndGoHome(id, locale, router, send, page);
+  const real = await judge(runReal);
+  check('one DELETE to /api/subjects/{id}; 200/404 go home (replace then refresh); 401 to login (replace); 400/500/network fail and stay; a working router: one 3 s timer, no assign', real.length === 0, real.join('; '));
+  const dead = await judge(runReal, { navigates: false });
+  check('a planted router that never navigates: exactly one window.location.assign, to /ar/dashboard (200, 404) or /ar/login (401); none on failure', dead.length === 0, dead.join('; '));
+  check('the login is /{locale}/login; the fallback waits 3000 ms', client.subjectDeleteLogin('en') === '/en/login' && client.SUBJECT_DELETE_FALLBACK_MS === 3000);
   check('the home is /{locale}/dashboard', client.subjectDeleteHome('en') === '/en/dashboard' && client.subjectDeleteHome('ar') === '/ar/dashboard');
   // The default send is the browser's fetch, called once, same origin, as DELETE.
   const was = globalThis.fetch;
@@ -124,17 +150,21 @@ if (client) {
   console.log('');
   console.log('2. planted (each must be caught):');
   const plants = {
-    'two requests': async (id, locale, router, send) => { await send(`/api/subjects/${id}`, { method: 'DELETE' }); return client.deleteSubjectAndGoHome(id, locale, router, send); },
+    'two requests': async (id, locale, router, send, page) => { await send(`/api/subjects/${id}`, { method: 'DELETE' }); return client.deleteSubjectAndGoHome(id, locale, router, send, page); },
     '500 taken as gone': async (id, locale, router, send) => {
       const r = await send(`/api/subjects/${id}`, { method: 'DELETE' });
       if (r.status === 200 || r.status === 404 || r.status === 500) { router.replace(`/${locale}/dashboard`); router.refresh(); return 'gone'; }
       return 'failed';
     },
-    'wrong URL': async (id, locale, router, send) => client.deleteSubjectAndGoHome(id, locale, router, (url, init) => send(url.replace('/api/subjects/', '/api/knowledge/'), init)),
-    'refresh without replace': async (id, locale, router, send) => client.deleteSubjectAndGoHome(id, locale, { replace: () => {}, refresh: router.refresh }, send),
+    'wrong URL': async (id, locale, router, send, page) => client.deleteSubjectAndGoHome(id, locale, router, (url, init) => send(url.replace('/api/subjects/', '/api/knowledge/'), init), page),
+    'refresh without replace': async (id, locale, router, send, page) => client.deleteSubjectAndGoHome(id, locale, { replace: () => {}, refresh: router.refresh }, send, page),
+    '401 treated as failed': async (id, locale, router, send, page) => client.deleteSubjectAndGoHome(id, locale, router, async (url, init) => { const r = await send(url, init); return r.status === 401 ? { status: 400 } : r; }, page),
+    'no fallback (never navigates)': [async (id, locale, router, send, page) => client.deleteSubjectAndGoHome(id, locale, router, send, { ...page, later: () => {} }), { navigates: false }],
+    'a fallback that fires though the page left': async (id, locale, router, send, page) => client.deleteSubjectAndGoHome(id, locale, router, send, { ...page, here: () => `/ar/dashboard/knowledge/${id}` }),
   };
-  for (const [name, run] of Object.entries(plants)) {
-    const w = await judge(run);
+  for (const [name, plant] of Object.entries(plants)) {
+    const [run, opts] = Array.isArray(plant) ? plant : [plant, {}];
+    const w = await judge(run, opts);
     check(`planted "${name}" is caught`, w.length > 0, 'the judge passed a wrong client');
     console.log(`        (${w.length} finding(s); first: ${w[0] || 'none'})`);
   }
@@ -168,7 +198,7 @@ if (sheetMod && en && ar && keepMod) {
     const dialogName = (html) => html.match(/role="dialog" aria-modal="true" aria-label="([^"]*)"/)?.[1];
     check(`${lang}: the sheet is named by the confirm title`, dialogName(conf) === esc(L.deleteTitle) && dialogName(open) === esc(L.title), `${dialogName(conf)} / ${dialogName(open)}`);
     check(`${lang}: the title, focusable by script only (tabindex -1)`, new RegExp(`<h2 [^>]*tabindex="-1"[^>]*data-kf-subject-delete-title=""[^>]*>${reEsc(esc(L.deleteTitle))}</h2>`, 'i').test(conf));
-    check(`${lang}: the warning and the kept line`, conf.includes(`>${esc(L.deleteWarning)}</p>`) && conf.includes(`>${esc(L.deleteKept)}</p>`));
+    check(`${lang}: the warning (its last three words glued) and the kept line`, conf.includes(`>${esc(keepMod.keepLastWords(L.deleteWarning))}</p>`) && conf.includes(`>${esc(L.deleteKept)}</p>`));
     const iC = conf.indexOf('data-kf-subject-delete-confirm');
     const iK = conf.indexOf('data-kf-subject-delete-keep');
     check(`${lang}: "${L.deleteConfirm}" then "${L.deleteKeep}", both full width`, iC > 0 && iK > iC && conf.includes(`>${kt(L.deleteConfirm)}</button>`) && conf.includes(`>${kt(L.deleteKeep)}</button>`) && (conf.match(/data-kf-subject-delete-(confirm|keep)=""[^>]*\bw-full\b/g) || []).length === 2);
@@ -190,7 +220,8 @@ console.log('4. the wiring (src/components/materials/SubjectSettings.tsx):');
 const src = read('src/components/materials/SubjectSettings.tsx');
 check('the sheet does not close while the request runs (Escape and the backdrop both call onClose)', /onClose=\{\(\) => \{\s*if \(!deleting\.current\) setOpen\(false\);\s*\}\}/.test(src));
 check('the flag is set before the request and cleared only on failure', /deleting\.current = true;\s*const outcome = await deleteSubjectAndGoHome\(subjectId, locale, router\);\s*\/\/[^\n]*\n\s*if \(outcome === 'failed'\) deleting\.current = false;/.test(src));
-check('the press goes through useSingleFlight and stops once the subject is gone', /const confirm = once\(async \(\) => \{\s*if \(demo \|\| gone\.current\) return;/.test(src) && /gone\.current = true;/.test(src));
+check('the press goes through useSingleFlight and stops once the subject is gone (or the session ended)', /const confirm = once\(async \(\) => \{\s*if \(demo \|\| gone\.current\) return;/.test(src) && /if \(outcome === 'gone' \|\| outcome === 'signin'\) \{\s*gone\.current = true;/.test(src));
+check('the warning goes through keepLastWords', /data-kf-subject-delete-warning=""[^>]*>\{keepLastWords\(labels\.deleteWarning\)\}<\/p>/.test(src));
 check('the title takes focus when the confirm view arrives', /useEffect\(\(\) => \{\s*titleRef\.current\?\.focus\(\);\s*\}, \[\]\);/.test(src));
 check('Keep returns focus to the delete button', /if \(focusDelete\) deleteRef\.current\?\.focus\(\);/.test(src) && /setReturning\(true\);\s*onView\('form'\);/.test(src));
 check('the sheet label follows the view', /label=\{view === 'confirm' \? labels\.deleteTitle : labels\.title\}/.test(src));
@@ -231,6 +262,29 @@ const WANT = {
 };
 for (const [k, v] of Object.entries(WANT)) check(`en ${k}`, en?.dashboard?.subjectSettings?.[k] === v);
 for (const k of Object.keys(WANT)) check(`ar ${k} is set (docs/copy/ARABIC_STRINGS_app_v18.md; verify-arabic-copy asserts the value)`, typeof ar?.dashboard?.subjectSettings?.[k] === 'string' && ar.dashboard.subjectSettings[k].length > 0);
+
+// --- 7. the warning's last line ----------------------------------------------------------------
+console.log('');
+console.log("7. the warning's last line (keepLastWords):");
+if (keepMod && en && ar) {
+  const NB = '\u00A0';
+  // Glued as the owner asked: the last three words joined by no-break spaces, every other space plain.
+  const judgeTail = (fn, text) => {
+    const out = fn(text);
+    const words = text.split(/ +/);
+    const tail = words.slice(-3).join(NB);
+    const head = words.slice(0, -3).join(' ');
+    return out === `${head} ${tail}` && out.replace(/\u00A0/g, ' ') === text;
+  };
+  for (const [lang, dict] of [['en', en], ['ar', ar]]) {
+    const W = dict.dashboard.subjectSettings.deleteWarning;
+    check(`${lang}: the warning ends with its last three words glued (two no-break spaces), the rest unchanged`, judgeTail(keepMod.keepLastWords, W) && (keepMod.keepLastWords(W).match(/\u00A0/g) || []).length === 2);
+    check(`${lang}: the approved string has no no-break space (the glue is render-time only)`, !W.includes(NB));
+    const planted = (t) => t.replace(/ (\S+)$/, `${NB}$1`); // the last two words only
+    check(`${lang}: planted (two words glued) is caught`, !judgeTail(planted, W));
+  }
+  check('the helper keeps a short text whole and leaves single words alone', keepMod.keepLastWords('a b') === `a${NB}b` && keepMod.keepLastWords('one') === 'one');
+}
 
 console.log('');
 console.log(`${pass} passed, ${failures.length} failed, ${pass + failures.length} total`);

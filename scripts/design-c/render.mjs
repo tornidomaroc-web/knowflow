@@ -1851,6 +1851,10 @@ for (const k of SD_KINDS) {
   else console.log(`check 39 (the subject delete button and its confirm view), forced case "${k}": caught on ${c.caught} of ${c.ran} AFTER case(s)`);
 }
 if (subjectDelete) {
+  const w = subjectDelete.forced['tail-witness'];
+  console.log(`check 39, forced case "tail-witness" (the warning's glue removed on the en and web cases, reported, not required): flagged on ${w.caught} of ${w.ran} AFTER case(s)`);
+}
+if (subjectDelete) {
   const of = (side) => subjectDelete.rows.filter((r) => r.side === side);
   console.log(`check 39: AFTER ${of('after').filter((r) => !r.findings.length).length} of ${of('after').length} case(s) without a finding; BEFORE (the witness, not judged) ${of('before').filter((r) => r.findings.length).length} of ${of('before').length} case(s) with a finding`);
 }
