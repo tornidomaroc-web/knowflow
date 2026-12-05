@@ -148,3 +148,48 @@ export async function removeOwnDocumentFile(userId: string, kbId: string, key: s
     return left(e instanceof Error ? e.message : String(e));
   }
 }
+
+/**
+ * /api/sample's ROLLBACK of the rows that request itself made, with the service
+ * role (big item 6b). 20261205_subject_delete_revokes.sql takes DELETE on
+ * knowledge_bases away from `authenticated`, so the student's session can no
+ * longer remove the subject it just created; the documents row goes the same
+ * way so documents can follow (V2). Each delete is filtered on the id the
+ * request minted AND on its owner: the subject on `user_id`, the document on
+ * the subject (which the route read under the student's session before
+ * writing anything). Never throws; a row left behind is logged `kf-rows-left`
+ * and the answer is false. No allowance ledger: the sample is not one of the
+ * day's uploads and a subject made a moment ago has no conversation.
+ */
+export async function deleteOwnNewDocument(kbId: string, documentId: string): Promise<boolean> {
+  return deleteOwnNewRow('documents', kbId, () => UUID_ANY_CASE.test(kbId) && UUID_ANY_CASE.test(documentId),
+    (admin) => admin.from('documents').delete().eq('id', documentId).eq('kb_id', kbId).select('id'));
+}
+
+/** As `deleteOwnNewDocument`, for the subject the same request created. */
+export async function deleteOwnNewSubject(userId: string, kbId: string): Promise<boolean> {
+  return deleteOwnNewRow('knowledge_bases', kbId, () => UUID_LOWER.test(userId) && UUID_ANY_CASE.test(kbId),
+    (admin) => admin.from('knowledge_bases').delete().eq('id', kbId).eq('user_id', userId).select('id'));
+}
+
+async function deleteOwnNewRow(
+  table: 'documents' | 'knowledge_bases',
+  kbId: string,
+  idsValid: () => boolean,
+  remove: (admin: SupabaseClient) => PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>
+): Promise<boolean> {
+  const left = (reason: string) => {
+    console.error(JSON.stringify({ tag: 'kf-rows-left', table, reason, subject: kbId }));
+    return false;
+  };
+  if (!idsValid()) return left('an id is not a UUID');
+  try {
+    const admin = serviceClient();
+    if (!admin) return left('service role not configured');
+    const { data, error } = await remove(admin);
+    if (error) return left(error.message);
+    return (data?.length ?? 0) === 1 ? true : left(`deleted ${data?.length ?? 0} rows`);
+  } catch (e) {
+    return left(e instanceof Error ? e.message : String(e));
+  }
+}

@@ -124,10 +124,32 @@ export async function sweepUserStorage(
     };
   }
 
+  return sweepPrefix(admin, userId);
+}
+
+/**
+ * The sweep itself, for any prefix made ONLY of UUID segments: `{userId}` (the
+ * account, above) or `{userId}/{kbId}` (one subject, `src/lib/subject-deletion.ts`).
+ * Every segment is checked BEFORE any list: an empty prefix, an empty segment
+ * (`a//b`, a trailing `/`) or a segment that is not a UUID (`..`, `*`, a name)
+ * widens or moves the sweep, so each is refused with nothing listed.
+ * Exported for the subject delete; the account's sweep goes through it
+ * unchanged (same list, same removal, same verification, same results).
+ */
+export async function sweepPrefix(admin: SupabaseClient, prefix: string): Promise<SweepResult> {
+  const parts = typeof prefix === 'string' ? prefix.split('/') : [];
+  if (parts.length === 0 || parts.some((p) => !UUID_RE.test(p))) {
+    return {
+      ok: false,
+      reason: 'refusing to sweep: a prefix segment is empty or not a UUID, which would widen the prefix',
+      remaining: null,
+    };
+  }
+
   const bucket = admin.storage.from(BUCKET);
 
   const paths: string[] = [];
-  const listError = await listAll(bucket, userId, paths);
+  const listError = await listAll(bucket, prefix, paths);
   if (listError) {
     return { ok: false, reason: `enumeration failed: ${listError}`, remaining: null };
   }
@@ -144,7 +166,7 @@ export async function sweepUserStorage(
   }
 
   const survivors: string[] = [];
-  const verifyError = await listAll(bucket, userId, survivors);
+  const verifyError = await listAll(bucket, prefix, survivors);
   if (verifyError) {
     // Removal reported success but the result cannot be confirmed. Unverified is
     // treated as failed, deliberately -- the caller must not proceed on a claim

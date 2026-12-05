@@ -29,7 +29,7 @@ import { recordStudyEvent } from '@/lib/study-events';
 import { reportedTokens, uploadEmbedSpend, voyageUsd } from '@/lib/ai-allowance';
 import { recordAiSpend } from '@/lib/ai-allowance-server';
 import { documentStorageKey } from '@/lib/storage-key';
-import { storeOwnDocumentFile } from '@/lib/document-storage-server';
+import { removeOwnDocumentFile, storeOwnDocumentFile } from '@/lib/document-storage-server';
 import type { FileType } from '@/types';
 
 /** The student's session client, as both routes create it (`@/lib/supabase/server`). */
@@ -81,20 +81,43 @@ export interface IngestTrace {
  * FAILED_UPLOAD_ALLOWANCE (src/lib/upload-allowance.ts). The read is
  * RLS-scoped: `documents` rows are the caller's own through their subjects.
  * Null when it cannot read: the attempt counter then decides alone.
+ *
+ * Big item 6b: a deleted material or subject takes its rows with it, so the
+ * day's kept uploads it removed are added back from the ledger,
+ * `usage_counters.removed_uploads` on today's row (UTC, as `utcDayStart`),
+ * written by `delete_document` / `delete_subject` in the same transaction as
+ * the delete. RLS: the caller's own row only. If the ledger cannot be read,
+ * null again: the attempt counter (which a delete never lowers) decides alone.
  */
 export async function todaysKeptUploads(supabase: SessionClient): Promise<number | null> {
-  const { data, error } = await supabase
-    .from('documents')
-    .select('id, status, created_at')
-    .gte('created_at', utcDayStart().toISOString());
+  const dayStart = utcDayStart();
+  const [rows, ledger] = await Promise.all([
+    supabase
+      .from('documents')
+      .select('id, status, created_at')
+      .gte('created_at', dayStart.toISOString()),
+    supabase
+      .from('usage_counters')
+      .select('removed_uploads')
+      .eq('day', dayStart.toISOString().slice(0, 10)),
+  ]);
+  const { data, error } = rows;
   if (error || !data) {
     console.error('Today\'s uploads not read; the attempt counter decides alone:', error?.message);
     return null;
   }
+  if (ledger.error) {
+    console.error('Today\'s removed uploads not read; the attempt counter decides alone:', ledger.error.message);
+    return null;
+  }
+  const removed = (ledger.data ?? []).reduce(
+    (sum: number, r: { removed_uploads?: unknown }) => sum + (typeof r.removed_uploads === 'number' ? r.removed_uploads : 0),
+    0
+  );
   // The sample file (/api/sample) is not one of the day's uploads. Its
   // ids come from a separate, tolerant read (sample-file-server.ts).
   const sampleIds = new Set((await sampleDocuments(supabase)).map((d) => d.id));
-  return keptUploadsToday(markSampleRows(data, sampleIds));
+  return keptUploadsToday(markSampleRows(data, sampleIds)) + removed;
 }
 
 /**
@@ -173,9 +196,14 @@ export async function ingestMaterial(input: {
     .single();
 
   if (docError || !docRecord) {
-    // #111: same as above. (The stored file has no row at this point and this
-    // route does not remove it; register #111 records that as a known gap.)
+    // #111: same as above. The stored file has no row, so nothing would ever
+    // name it again: it is removed here, with the service role, and checked
+    // (a file left behind is logged `kf-storage-left`). Big item 6b: this is
+    // also what closes an upload racing a subject delete (the subject was
+    // read before the delete, the file landed after both of the delete's
+    // sweeps, and the insert then failed on the vanished subject, 23503).
     console.error('Document insert failed:', docError?.message);
+    await removeOwnDocumentFile(user.id, kbId, filePath);
     return NextResponse.json(
       { success: false, error: uploadRefusalMessage(safeLocale, 'nothing-saved') },
       { status: 500 }

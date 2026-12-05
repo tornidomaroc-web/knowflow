@@ -176,3 +176,16 @@
 # cascades). Applied to production by hand BEFORE the merge, with the owner's
 # yes, after the PRE-CHECK.
 20261203_subject_settings.sql  apply
+# 20261205_subject_delete_ledger is big item 6b (delete a subject), PR 1 of 2,
+# PART A, additive: usage_counters.removed_uploads / removed_conversations (the
+# allowance ledger of deletions) and delete_subject / delete_document, SECURITY
+# DEFINER, search_path '', EXECUTE for service_role only: lock, count by the
+# readers' rules, add to today's row, delete with id AND owner, one
+# transaction. Proved by scripts/verify-subject-delete-db.mjs. Applied to
+# production by hand BEFORE the merge, with the owner's yes.
+20261205_subject_delete_ledger.sql  apply
+# 20261205_subject_delete_revokes is PART B: authenticated loses DELETE on
+# knowledge_bases, conversations and messages (V1, V3: direct deletes that
+# left storage behind and gave the monthly conversation cap back). Applied to
+# production by hand AFTER the merge and its deploy.
+20261205_subject_delete_revokes.sql  apply

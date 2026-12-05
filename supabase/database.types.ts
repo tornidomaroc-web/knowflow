@@ -548,6 +548,8 @@ export type Database = {
           day: string
           query_count: number
           quiz_count: number
+          removed_conversations: number
+          removed_uploads: number
           summary_count: number
           upload_count: number
           user_id: string
@@ -556,6 +558,8 @@ export type Database = {
           day?: string
           query_count?: number
           quiz_count?: number
+          removed_conversations?: number
+          removed_uploads?: number
           summary_count?: number
           upload_count?: number
           user_id: string
@@ -564,6 +568,8 @@ export type Database = {
           day?: string
           query_count?: number
           quiz_count?: number
+          removed_conversations?: number
+          removed_uploads?: number
           summary_count?: number
           upload_count?: number
           user_id?: string
@@ -601,6 +607,11 @@ export type Database = {
         Returns: number
       }
       current_streak: { Args: { p_time_zone: string }; Returns: number }
+      delete_document: {
+        Args: { p_doc: string; p_user: string }
+        Returns: Json
+      }
+      delete_subject: { Args: { p_kb: string; p_user: string }; Returns: Json }
       has_unresolved_deletion_orphan: { Args: never; Returns: boolean }
       increment_usage: { Args: { p_kind: string }; Returns: number }
       match_chunks: {
