@@ -154,7 +154,8 @@ export async function removeOwnDocumentFile(userId: string, kbId: string, key: s
  * role (big item 6b). 20261205_subject_delete_revokes.sql takes DELETE on
  * knowledge_bases away from `authenticated`, so the student's session can no
  * longer remove the subject it just created; the documents row goes the same
- * way so documents can follow (V2). Each delete is filtered on the id the
+ * way, as 20261206_documents_delete_revoke.sql (V2) takes DELETE on documents
+ * away too. Each delete is filtered on the id the
  * request minted AND on its owner: the subject on `user_id`, the document on
  * the subject (which the route read under the student's session before
  * writing anything). Never throws; a row left behind is logged `kf-rows-left`

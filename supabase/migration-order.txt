@@ -189,3 +189,8 @@
 # left storage behind and gave the monthly conversation cap back). Applied to
 # production by hand AFTER the merge and its deploy.
 20261205_subject_delete_revokes.sql  apply
+# 20261206_documents_delete_revoke is the 6b follow-up (V2): authenticated
+# loses DELETE on documents, the last direct-delete door (a material deleted
+# through PostgREST left its stored file and wrote no ledger). No caller is
+# left on main since #368. Applied to production by hand BEFORE the merge.
+20261206_documents_delete_revoke.sql  apply

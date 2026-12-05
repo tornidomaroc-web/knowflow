@@ -38,13 +38,15 @@ import { DOCUMENTS_BUCKET } from './storage-key';
  * delete leaves a subject whose files are gone: no code reads a stored file
  * back after the upload, and a retry finishes the job.
  *
- * R9, THE KEY'S LETTER CASE. /api/ingest takes `kb_id` from the form as the
- * client sent it and `ownDocumentKey` accepts a subject id in any case, so a
- * file can sit under `{uid}/{KB-ID-IN-CAPITALS}/...` while the row holds the
- * lower-case id (Postgres compares uuids without regard to case). Storage keys
- * are case-sensitive. So the student's own top folder is listed, one level,
- * and every folder whose name lower-cases to this subject's id is swept: both
- * casings and any mixture, files without a row included.
+ * R9, THE KEY'S LETTER CASE. Until the 6b follow-up, /api/ingest and
+ * /api/page-read took `kb_id` as the client sent it, and `ownDocumentKey`
+ * accepts a subject id in any case, so a file can sit under
+ * `{uid}/{KB-ID-IN-CAPITALS}/...` while the row holds the lower-case id
+ * (Postgres compares uuids without regard to case). Storage keys are
+ * case-sensitive. Both routes now lower-case the id first, but the folders
+ * made before stay where they are. So the student's own top folder is listed,
+ * one level, and every folder whose name lower-cases to this subject's id is
+ * swept: both casings and any mixture, files without a row included.
  *
  * NOT TOUCHED: the camera's `{uid}/page-photos/` (not bound to a subject; the
  * page reader and its stale sweep remove them), `study_events` (the streak),

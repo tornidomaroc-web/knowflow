@@ -969,10 +969,11 @@ jobs:
   # delete_document: service_role only) and PART B (no student DELETE on
   # knowledge_bases, conversations, messages): each part's PRE-CHECK and
   # VERIFY rows, twice; the refusals (42501 for the tables and the functions);
+  # since the 6b follow-up, PART C (20261206: no student DELETE on documents, V2);
   # the whole tree gone, no orphan; today's kept uploads and this month's
   # conversations in the ledger, atomically; delete_document's count. Then
-  # the same proof must FAIL with both migrations left out, and with EXECUTE
-  # given back to PUBLIC. Its own job, NOT required (a new check proves itself
+  # the same proof must FAIL with the migrations left out, with EXECUTE
+  # given back to PUBLIC, and with PART C left out. Its own job, NOT required (a new check proves itself
   # on main first).
   subject-delete-db:
     needs: detect
@@ -995,9 +996,9 @@ jobs:
       - name: Verify delete_subject, delete_document, the ledger and the DELETE revokes on real Postgres
         run: node --experimental-strip-types scripts/verify-subject-delete-db.mjs
 
-      - name: The same proof must FAIL without the migrations, and with EXECUTE given to PUBLIC
+      - name: The same proof must FAIL without the migrations, with EXECUTE given to PUBLIC, and without the documents revoke
         run: |
-          for p in skip public-execute; do
+          for p in skip public-execute documents-delete; do
             if KF_SUBJECT_DELETE_PLANT=$p node --experimental-strip-types scripts/verify-subject-delete-db.mjs > plant-$p.log 2>&1; then
               echo "KF_SUBJECT_DELETE_PLANT=$p PASSED: the proof is blind to it"; cat plant-$p.log; exit 1
             fi

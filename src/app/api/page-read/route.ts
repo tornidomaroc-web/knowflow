@@ -94,7 +94,10 @@ async function handlePOST(request: Request) {
     const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
     const b: Record<string, unknown> = body && typeof body === 'object' ? body : {};
     safeLocale = resolveLocale(b.locale);
-    const kbId = typeof b.kb_id === 'string' && UUID_RE.test(b.kb_id) ? b.kb_id : null;
+    // R9 (big item 6b): lower-cased once, here; the subject read, the cap, the
+    // stored file's key and the documents row all use only this value (as
+    // /api/ingest does: an upper-case id made a second, case-different folder).
+    const kbId = typeof b.kb_id === 'string' && UUID_RE.test(b.kb_id) ? b.kb_id.toLowerCase() : null;
     const named = renamedFilename('pages.md', typeof b.name === 'string' ? b.name : '');
     if (!kbId || !Array.isArray(b.keys) || renameRefused(named)) {
       return NextResponse.json(

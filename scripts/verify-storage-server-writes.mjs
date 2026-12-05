@@ -32,6 +32,12 @@
  *      subject it made.
  *   4. The module's key rule: the first segment must be the caller, the second
  *      the subject, then a document id and one flat name; nothing else.
+ *   4b. R9 (big item 6b follow-up): /api/ingest driven for real with the
+ *      subject id in capitals and in mixed case: the key, the row's kb_id and
+ *      storage_path, the material cap's read and the id sent to the ingestion
+ *      service are all the lower-case id; another student's subject in
+ *      capitals is still refused with nothing written. RED ON bdb68fa: the
+ *      key's folder and the forwarded id kept the capitals.
  *   5. THE GUARD: no file under src/ writes to storage (upload, remove, move,
  *      copy, update, signed upload URL) except through a client named `admin`
  *      in the five files allowed to hold one. --self-test plants six writes
@@ -177,13 +183,18 @@ const db = {
   subjectReadFails: false,
   serviceRemoveFails: false,
   logs: [],
+  docLimitArgs: [],
+  forwardedKbIds: [],
 };
 globalThis.__ss = db;
 
 const SESSION_STUB = `
 const D = () => globalThis.__ss;
 // RLS as the schema has it: a student sees and writes rows of their own subjects only.
-const ownKb = (kbId) => D().knowledge_bases.some((k) => k.id === kbId && k.user_id === D().user?.id);
+// A uuid column compares and comes back in lower case, whatever case was sent (Postgres).
+const UUID_COL = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const asUuid = (v) => (typeof v === 'string' && UUID_COL.test(v) ? v.toLowerCase() : v);
+const ownKb = (kbId) => D().knowledge_bases.some((k) => k.id === asUuid(kbId) && k.user_id === D().user?.id);
 const visible = (table, r) => table === 'knowledge_bases' ? r.user_id === D().user?.id : ownKb(r.kb_id);
 function q(table) {
   const st = { op: 'select', filters: [], payload: null, count: false, head: false, limit: null };
@@ -195,7 +206,8 @@ function q(table) {
     const hit = all.filter((r) => visible(table, r) && st.filters.every((f) => f(r)));
     if (st.op === 'insert') {
       if (D().failAt === table) return { data: null, error: { message: 'forced ' + table + ' failure' }, count: null };
-      const list = (Array.isArray(st.payload) ? st.payload : [st.payload]).map((p) => ({ id: p.id ?? crypto.randomUUID(), created_at: new Date().toISOString(), ...p }));
+      const list = (Array.isArray(st.payload) ? st.payload : [st.payload]).map((p) => ({ id: p.id ?? crypto.randomUUID(), created_at: new Date().toISOString(), ...p }))
+        .map((r) => ({ ...r, id: asUuid(r.id), ...('kb_id' in r ? { kb_id: asUuid(r.kb_id) } : {}), ...('user_id' in r ? { user_id: asUuid(r.user_id) } : {}) }));
       if (table !== 'knowledge_bases' && !list.every((r) => ownKb(r.kb_id))) return { data: null, error: { message: 'new row violates row-level security policy' }, count: null };
       all.push(...list);
       return { data: list, error: null, count: null };
@@ -319,15 +331,18 @@ export function after() {}`,
   '@/lib/ai-allowance-server': 'export async function checkAiAllowance() { return { allowed: true }; } export async function recordAiSpend() {}',
   '@/lib/ingestion': `export function getServiceUrl() { return 'http://ingestion.invalid'; } export async function embedQuery() { return [0]; }`,
   '@/lib/study-events': 'export async function recordStudyEvent() {}',
-  '@/lib/limits-server': `export async function checkKBLimit() { return { allowed: true, limit: 99, tier: 'free' }; } export async function checkDocumentLimit() { return { allowed: true, limit: 99, tier: 'free' }; }`,
+  '@/lib/limits-server': `export async function checkKBLimit() { return { allowed: true, limit: 99, tier: 'free' }; } export async function checkDocumentLimit(kbId) { globalThis.__ss.docLimitArgs.push(kbId); return { allowed: true, limit: 99, tier: 'free' }; }`,
+  // Section 4b drives /api/ingest itself; its day's counter is not what is proved there.
+  '@/lib/rate-limit': `export async function enforceUploadLimit() { return { allowed: true }; }`,
   '@/lib/entitlement': `export async function getEntitlement() { return { tier: 'free' }; }`,
 });
 
 // The ingestion service answers ready; nothing else may leave.
 let ingests = 0;
-globalThis.fetch = async (url) => {
+globalThis.fetch = async (url, init) => {
   if (String(url).startsWith('http://ingestion.invalid/ingest')) {
     ingests++;
+    db.forwardedKbIds.push(init?.body?.get?.('kb_id') ?? null);
     return new Response(JSON.stringify({ document_id: 'x', chunk_count: 3, status: 'ready', pages_total: null, pages_no_text: null, voyage_tokens: 10 }), { status: 200 });
   }
   throw new Error(`a request left the proof: ${url}`);
@@ -365,6 +380,7 @@ function reset() {
   db.sessionFiles = new Map(); db.serviceFiles = new Map();
   db.events = []; db.serviceKeys = []; db.logs = [];
   db.failAt = null; db.subjectReadFails = false; db.serviceRemoveFails = false;
+  db.docLimitArgs = []; db.forwardedKbIds = [];
   ingests = 0;
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'service-proof-key';
 }
@@ -515,6 +531,46 @@ if (mod) {
   reset();
   const ok = await mod.removeOwnDocumentFile(U, KB, `${OTHER}/${KB}/${D}/n.pdf`);
   check('removeOwnDocumentFile refuses a key outside the caller\'s subject, before any client is made', ok === false && db.serviceKeys.length === 0 && db.events.length === 0);
+}
+
+// ══ 4b. R9: /api/ingest lower-cases the subject id before anything uses it. ══════
+// Postgres compares uuids without regard to case, so an upper-case kb_id
+// passes the ownership read and the documents insert; storage keys are
+// case-sensitive, so on main the file went to {uid}/{KB IN CAPITALS}/..., a
+// second folder beside the subject's own, and the ingestion service (which
+// compares the kb_id it is sent with the row's lower-case one) refused it.
+// The session stub matches a uuid filter the same way Postgres does.
+console.log('4b. R9: /api/ingest with the subject id in capitals: one lower-case key, the right row');
+{
+  const { POST: ingestPOST } = await load('src/app/api/ingest/route.ts');
+  const callIngest = async (kbId, name = 'notes.txt') => {
+    const form = new FormData();
+    form.append('file', new File(['plain text proof'], name, { type: 'text/plain' }));
+    form.append('kb_id', kbId);
+    form.append('locale', 'en');
+    const res = await ingestPOST(new Request('https://tryknowflow.com/api/ingest', { method: 'POST', body: form }));
+    return { status: res.status, body: await res.json() };
+  };
+  const UPPER = KB.toUpperCase();
+  const MIXED = KB.split('').map((c, i) => (i % 2 ? c.toUpperCase() : c)).join('');
+  check('the fixture: the subject id has letters, so its capitals differ', UPPER !== KB && MIXED !== KB && MIXED !== UPPER);
+  for (const [label, sent] of [['all capitals', UPPER], ['mixed case', MIXED], ['lower case (as the app sends it)', KB]]) {
+    reset(); db.user = { id: U, user_metadata: consent.aiConsentGrant(new Date()) };
+    const r = await callIngest(sent);
+    const doc = db.documents[0];
+    const key = [...db.serviceFiles.keys()][0] ?? '<none>';
+    check(`${label}: 200, one material, ready`, r.status === 200 && r.body.success === true && db.documents.length === 1, JSON.stringify(r.body));
+    check(`${label}: the stored file's key is {uid}/{subject id in lower case}/{documentId}/{name}`, doc && key === `${U}/${KB}/${doc.id}/notes.txt`, key);
+    check(`${label}: the documents row holds the lower-case subject id and that same key`, doc?.kb_id === KB && doc?.storage_path === key, JSON.stringify(doc && { kb_id: doc.kb_id, storage_path: doc.storage_path }));
+    check(`${label}: the subject's material cap is read with the lower-case id`, JSON.stringify(db.docLimitArgs) === JSON.stringify([KB]), JSON.stringify(db.docLimitArgs));
+    check(`${label}: the ingestion service is sent the lower-case id (it must equal the row's kb_id, or it refuses the material)`, JSON.stringify(db.forwardedKbIds) === JSON.stringify([KB]), JSON.stringify(db.forwardedKbIds));
+    check(`${label}: no key anywhere holds a capital letter in the subject folder`, [...db.serviceFiles.keys()].every((k) => k.split('/')[1] === KB), [...db.serviceFiles.keys()].join(' '));
+  }
+  // The other student's subject in capitals is still refused, with nothing written.
+  reset(); db.user = { id: U, user_metadata: consent.aiConsentGrant(new Date()) };
+  const foreign = await callIngest(FOREIGN_KB.toUpperCase());
+  check("another student's subject id in capitals: refused, nothing stored, no row, nothing forwarded",
+    foreign.status === 500 && db.serviceFiles.size === 0 && db.documents.length === 0 && ingests === 0, `${foreign.status} ${JSON.stringify(foreign.body)} ${db.events.join(' | ')}`);
 }
 
 // ══ 5. The guard over src/. ═══════════════════════════════════════════════════════

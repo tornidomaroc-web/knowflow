@@ -1,17 +1,21 @@
 /**
  * Executable proof for big item 6b, subject delete, PR 1 of 2, DATABASE part:
- * supabase/migrations/20261205_subject_delete_ledger.sql (PART A) and
- * 20261205_subject_delete_revokes.sql (PART B) on Supabase's own postgres image
+ * supabase/migrations/20261205_subject_delete_ledger.sql (PART A),
+ * 20261205_subject_delete_revokes.sql (PART B) and, since the follow-up before
+ * PR 2, 20261206_documents_delete_revoke.sql (PART C, V2) on Supabase's own postgres image
  * with every migration of the manifest applied in order, and PostgREST with a
  * JWT secret made for the run (the harness of verify-subject-settings-db.mjs).
  * Every write goes through PostgREST as the role a real client would use.
  *
- *   1. each part's own PRE-CHECK (run right before it) and VERIFY (after it,
- *      and again after a second run: idempotent) answer the rows the file lists;
- *   2. the grants: a student's DELETE on knowledge_bases, conversations and
- *      messages is refused (42501) with every row standing; their SELECT,
- *      INSERT, UPDATE (name, icon) and the documents DELETE (#47, out of PART
- *      B) still work; anon still refused;
+ *   1. each part's own PRE-CHECK (run right before it) and VERIFY (right
+ *      after it, and again after a second run: idempotent) answer the rows
+ *      the file lists;
+ *   2. the grants: a student's DELETE on knowledge_bases, conversations,
+ *      messages and (PART C) documents is refused (42501) with every row
+ *      standing; their SELECT, INSERT, UPDATE (name, icon), the documents
+ *      INSERT and UPDATE (/api/ingest, the ingestion service) and the chunks
+ *      DELETE the ingestion service makes with the student's token still
+ *      work; anon still refused;
  *   3. the functions: authenticated and anon calling delete_subject or
  *      delete_document get 42501 (permission denied for function) and nothing
  *      moves; PUBLIC holds no EXECUTE; service_role does;
@@ -38,15 +42,18 @@
  *   9. account deletion still takes everything, the ledger row included.
  *
  * Forced cases, each of which the CI job asserts FAILS:
- *   KF_SUBJECT_DELETE_PLANT=skip            both migrations left out (main's schema);
- *   KF_SUBJECT_DELETE_PLANT=public-execute  EXECUTE granted back to PUBLIC.
+ *   KF_SUBJECT_DELETE_PLANT=skip              all three migrations left out;
+ *   KF_SUBJECT_DELETE_PLANT=public-execute    EXECUTE granted back to PUBLIC;
+ *   KF_SUBJECT_DELETE_PLANT=documents-delete  PART C left out (the grants of
+ *                                             main before this follow-up: V2).
+ * PART C's file missing (main before this follow-up) fails the same way.
  *
  * Requires Docker. Usage:
  *   node --experimental-strip-types scripts/verify-subject-delete-db.mjs
  */
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve as resolvePath } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createClient } from '@supabase/supabase-js';
@@ -59,6 +66,7 @@ const NET = 'kf-subjdel-verify-net';
 const PORT = 3992; // 3999 entitlement-read, 3998 entitlement-rls, 3997 public-grants, 3996 apple-iap-db, 3994 mistakes-db, 3993 subject-settings-db.
 const MIG_A = '20261205_subject_delete_ledger.sql';
 const MIG_B = '20261205_subject_delete_revokes.sql';
+const MIG_C = '20261206_documents_delete_revoke.sql';
 const PLANT = process.env.KF_SUBJECT_DELETE_PLANT ?? '';
 
 // The SAME digests as scripts/gen-db-types.sh and verify-subscriptions-rls.mjs.
@@ -120,7 +128,10 @@ const err = (r) => (r.error ? `${r.error.code} ${r.error.message}` : `no error, 
 
 // --- each migration's own queries ----------------------------------------------------------
 function queriesOf(file) {
-  const sql = readFileSync(resolvePath(ROOT, 'supabase/migrations', file), 'utf8');
+  // A file that does not exist (main before PART C) answers nothing, so every
+  // check that reads it fails instead of the run stopping.
+  const path = resolvePath(ROOT, 'supabase/migrations', file);
+  const sql = existsSync(path) ? readFileSync(path, 'utf8') : '';
   const lines = sql.split(/\r?\n/);
   const commented = (title) => {
     const s = lines.findIndex((l) => l.startsWith(`-- ${title}`));
@@ -141,6 +152,7 @@ function queriesOf(file) {
 }
 const A_Q = queriesOf(MIG_A);
 const B_Q = queriesOf(MIG_B);
+const C_Q = queriesOf(MIG_C);
 const readRows = (sql) => {
   try {
     return psqlAs('postgres', sql).trim().split('\n');
@@ -170,22 +182,38 @@ console.log(`postgres ready (${since()})`);
 
 const manifest = readFileSync(resolvePath(ROOT, 'supabase/migration-order.txt'), 'utf8')
   .split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#')).map((l) => l.split(/\s+/));
-const listed = { [MIG_A]: false, [MIG_B]: false };
+const listed = { [MIG_A]: false, [MIG_B]: false, [MIG_C]: false };
+const PARTS = { [MIG_A]: ['A', A_Q], [MIG_B]: ['B', B_Q], [MIG_C]: ['C', C_Q] };
 const preGot = {};
+// Each part's VERIFY is read right after that part (and again after a second
+// run of it), before the next part moves the same grants: PART B's rows pin
+// documents' DELETE as B left it, which PART C then takes away.
+const verGot = {};
+const rerunGot = {};
+const plantPublicExecute = () =>
+  admin('grant execute on function public.delete_subject(uuid, uuid), public.delete_document(uuid, uuid) to public;');
 let applied = 0;
 for (const [file, action] of manifest) {
   if (file in listed && action === 'apply') listed[file] = true;
   if (action !== 'apply') continue;
-  if (file === MIG_A) preGot.A = readRows(A_Q.pre);
-  if (file === MIG_B) preGot.B = readRows(B_Q.pre);
-  if ((file === MIG_A || file === MIG_B) && PLANT === 'skip') continue;
+  const part = PARTS[file];
+  if (part) preGot[part[0]] = readRows(part[1].pre);
+  if (part && PLANT === 'skip') continue;
+  if (file === MIG_C && PLANT === 'documents-delete') continue;
   psqlAs('postgres', readFileSync(resolvePath(ROOT, 'supabase/migrations', file), 'utf8'));
   applied += 1;
+  if (file === MIG_A && PLANT === 'public-execute') plantPublicExecute();
+  if (!part) continue;
+  verGot[part[0]] = readRows(part[1].verify);
+  try {
+    psqlAs('postgres', part[1].sql);
+    rerunGot[part[0]] = { error: null, rows: readRows(part[1].verify) };
+  } catch (error) {
+    rerunGot[part[0]] = { error: String(error.stderr || error.message).split('\n')[0], rows: [] };
+  }
+  if (file === MIG_A && PLANT === 'public-execute') plantPublicExecute();
 }
 console.log(`applied ${applied} migrations (${since()})`);
-if (PLANT === 'public-execute') {
-  admin('grant execute on function public.delete_subject(uuid, uuid), public.delete_document(uuid, uuid) to public;');
-}
 if (!admin(`select pg_get_functiondef('auth.uid()'::regprocedure);`).includes('request.jwt.claims')) admin(GOTRUE_AUTH_UID);
 admin(`alter role authenticator password 'testpw';`);
 
@@ -225,35 +253,26 @@ const clientFor = (jwt) =>
 
 check(`supabase/migration-order.txt lists ${MIG_A} then ${MIG_B}, both apply`, listed[MIG_A] && listed[MIG_B] &&
   manifest.findIndex(([f]) => f === MIG_A) < manifest.findIndex(([f]) => f === MIG_B));
+check(`supabase/migration-order.txt lists ${MIG_C} after ${MIG_B}, apply`, listed[MIG_C] &&
+  manifest.findIndex(([f]) => f === MIG_B) < manifest.findIndex(([f]) => f === MIG_C));
 
-// --- 1. PRE-CHECK and VERIFY of both parts --------------------------------------------------
+// --- 1. PRE-CHECK and VERIFY of the three parts ---------------------------------------------
 console.log('');
-console.log('1. each part\'s PRE-CHECK (before it), VERIFY (after it) and a second run:');
-for (const [part, q, pre] of [['A', A_Q, preGot.A], ['B', B_Q, preGot.B]]) {
+console.log('1. each part\'s PRE-CHECK (before it), VERIFY (right after it) and a second run:');
+for (const [part, q] of [['A', A_Q], ['B', B_Q], ['C', C_Q]]) {
+  const pre = preGot[part];
   console.log(`    PART ${part} PRE-CHECK on the fixture:`);
   for (const l of pre ?? ['<not run>']) console.log('      ' + l);
   check(`PART ${part}: the pre-check header counts its ${q.preRows.rows.length} rows`, q.preRows.line === `-- Pre-check rows (${q.preRows.rows.length}), as the fixture answers before this migration:`, q.preRows.line);
   check(`PART ${part}: the PRE-CHECK answers exactly the listed rows`, sameRows(pre ?? [], q.preRows.rows), diff(pre ?? [], q.preRows.rows));
-}
-// PART B's VERIFY reads the state after both parts; PART A's VERIFY reads A's own objects only.
-for (const [part, q] of [['A', A_Q], ['B', B_Q]]) {
-  const got1 = readRows(q.verify);
+  const got1 = verGot[part] ?? ['<not applied>'];
   console.log(`    PART ${part} VERIFY on the fixture:`);
   for (const l of got1) console.log('      ' + l);
   check(`PART ${part}: the "Expected rows (N)" header counts its ${q.verRows.rows.length} rows`, q.verRows.line === `-- Expected rows (${q.verRows.rows.length}):`, q.verRows.line);
   check(`PART ${part}: the VERIFY answers exactly the expected rows`, sameRows(got1, q.verRows.rows), diff(got1, q.verRows.rows));
-  let rerun = null;
-  if (PLANT !== 'skip') {
-    try {
-      psqlAs('postgres', q.sql);
-    } catch (error) {
-      rerun = String(error.stderr || error.message).split('\n')[0];
-    }
-  }
-  const got2 = readRows(q.verify);
-  check(`PART ${part}: a second run succeeds and prints the same rows (idempotent)`, PLANT !== 'skip' && rerun === null && sameRows(got2, q.verRows.rows), rerun ?? got2.join(' ; '));
+  const again = rerunGot[part];
+  check(`PART ${part}: a second run succeeds and prints the same rows (idempotent)`, !!again && again.error === null && sameRows(again.rows, q.verRows.rows), again ? (again.error ?? again.rows.join(' ; ')) : '<not applied>');
 }
-if (PLANT === 'public-execute') admin('grant execute on function public.delete_subject(uuid, uuid), public.delete_document(uuid, uuid) to public;');
 
 // --- fixtures -------------------------------------------------------------------------------
 const A = '0000000a-0000-4000-8000-0000000b6601';
@@ -343,7 +362,7 @@ check('the fixture: each subject holds 5 materials, 5 chunks, 2 quizzes, 4 items
 
 // --- 2. the grants --------------------------------------------------------------------------
 console.log('');
-console.log('2. the grants after PART B: no student DELETE on knowledge_bases, conversations, messages:');
+console.log('2. the grants after PARTS B and C: no student DELETE on knowledge_bases, conversations, messages, documents:');
 const denied = (res, table) => res.error?.code === '42501' && new RegExp(`permission denied for table ${table}`).test(res.error.message);
 {
   const before = [snap(S1), snap(SB)];
@@ -367,10 +386,29 @@ const denied = (res, table) => res.error?.code === '42501' && new RegExp(`permis
   check('A still starts a conversation (/api/agent INSERT untouched)', r.error === null && !!r.data?.id, err(r));
   r = await asA.from('messages').insert({ conversation_id: r.data?.id, role: 'user', content: 'q' }).select('id');
   check('A still writes a message (/api/agent INSERT untouched)', r.error === null && r.data?.length === 1, err(r));
-  const docX = randomUUID();
-  admin(`insert into public.documents (id, kb_id, filename) values ('${docX}', '${kbNew}', 'x.txt');`);
+  // PART C (V2): documents. The student still makes and updates a material's
+  // row (/api/ingest, the ingestion service), and the ingestion service still
+  // clears a document's chunks with the student's token; only the DELETE of
+  // the row itself is gone.
+  r = await asA.from('documents').insert({ kb_id: kbNew, filename: 'x.txt' }).select('id').single();
+  check('A still creates a documents row (/api/ingest INSERT untouched)', r.error === null && !!r.data?.id, err(r));
+  const docX = r.data?.id;
+  admin(`insert into public.chunks (document_id, kb_id, chunk_index, content) values ('${docX}', '${kbNew}', 0, 'x');`);
+  r = await asA.from('documents').update({ status: 'ready', embedding_status: 'ready' }).eq('id', docX).select('id');
+  check('A still updates it (/api/ingest, the ingestion service: UPDATE untouched)', r.error === null && r.data?.length === 1, err(r));
+  r = await asA.from('chunks').delete().eq('document_id', docX).select('id');
+  check('A still clears its chunks (services/ingestion/main.py _persist, with the student\'s token: chunks DELETE untouched)', r.error === null && r.data?.length === 1, err(r));
+  const docSnap = () => one(`select coalesce(md5(row_to_json(d)::text), 'gone') from public.documents d where id = '${docX}';`);
+  const docBefore = docSnap();
   r = await asA.from('documents').delete().eq('id', docX).select('id');
-  check('A still DELETEs a documents row with the session (documents is NOT in PART B: /api/sample\'s rollback on main still did)', r.error === null && r.data?.length === 1, err(r));
+  check('A DELETEs their own material through PostgREST: 42501 permission denied for table documents, the row byte-identical (V2 closed)', denied(r, 'documents') && docSnap() === docBefore && docBefore !== 'gone', err(r));
+  r = await asA.from('documents').delete().eq('kb_id', kbNew).select('id');
+  check('A DELETEs every material of a subject by kb_id: 42501, the row still there', denied(r, 'documents') && docSnap() === docBefore, err(r));
+  const docAnon = docSnap();
+  r = await anon.from('documents').delete().eq('id', docX).select('id');
+  check('anon DELETE on documents: 42501 still, nothing moved', r.error?.code === '42501' && docSnap() === docAnon, err(r));
+  const grant = one(`select string_agg(r || '=' || has_table_privilege(r, 'public.documents', 'DELETE')::text, ' ' order by r) from (values ('anon'), ('authenticated'), ('service_role')) as b(r);`);
+  check('documents DELETE: anon=false authenticated=false service_role=true', grant === 'anon=false authenticated=false service_role=true', grant);
   admin(`delete from public.knowledge_bases where id = '${kbNew}';`);
 }
 
@@ -407,7 +445,7 @@ console.log('4. delete_subject: the ledger, the whole tree, one transaction:');
     JSON.stringify(d.before) === JSON.stringify({ chunks: 5, quizzes: 2, messages: 6, documents: 5, quiz_items: 4, conversations: 3, quiz_mistakes: 3 }) ||
     (d.before && d.before.documents === 5 && d.before.chunks === 5 && d.before.quizzes === 2 && d.before.quiz_items === 4 && d.before.quiz_mistakes === 3 && d.before.conversations === 3 && d.before.messages === 6), JSON.stringify(d.before));
   check('its after counts are all 0', d.after && Object.values(d.after).every((v) => v === 0) && Object.keys(d.after).length === 7, JSON.stringify(d.after));
-  check('S1\'s whole tree is gone, counted by the ids taken at seeding (the service role sees what RLS would hide)', left(S1) === NONE, left(S1));
+  check('S1\'s whole tree is gone, counted by the ids taken at seeding (the service role sees what RLS would hide); PART C is applied, so the cascades from documents are unchanged by it', left(S1) === NONE, left(S1));
   const u = JSON.parse(usageOf(A));
   check(`today's row (${DAY}): query_count 3 kept, removed_uploads 2, removed_conversations 2`, u.length === 1 && u[0].day === DAY && u[0].q === 3 && u[0].ru === 2 && u[0].rc === 2, JSON.stringify(u));
   check('S2, S3 (A\'s others) and B\'s subject byte-identical; B\'s usage untouched', snap(S2) === before[0] && snap(S3) === before[1] && snap(SB) === before[2] && usageOf(B) === before[3]);
@@ -442,7 +480,7 @@ for (const [label, args, code] of [
 
 // --- 6. delete_document ---------------------------------------------------------------------
 console.log('');
-console.log('6. delete_document: a kept upload of today counts 1, nothing else does:');
+console.log('6. delete_document (with the service role, the one way a material goes once PART C is applied): a kept upload of today counts 1, nothing else does:');
 {
   const base = JSON.parse(usageOf(A))[0];
   const cases = [['today', 1], ['proc', 1], ['err', 0], ['sample', 0], ['old', 0]];
