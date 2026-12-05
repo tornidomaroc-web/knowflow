@@ -85,7 +85,7 @@ const INTENDED = {
   apple_subscriptions:      { anon: '',     authenticated: 'r',    service_role: 'raw' },  // 20261118, iOS 1.1 4d
   chunks:                   { anon: 'r',    authenticated: 'rawd', service_role: 'rawd' },
   conversations:            { anon: 'r',    authenticated: 'raw',  service_role: 'rawd' }, // 20261205 PART B: DELETE revoked (big item 6b, V3)
-  documents:                { anon: 'r',    authenticated: 'rawd', service_role: 'rawd' },
+  documents:                { anon: 'r',    authenticated: 'raw',  service_role: 'rawd' }, // 20261206: DELETE revoked (6b follow-up, V2)
   knowledge_bases:          { anon: 'r',    authenticated: 'ra',   service_role: 'rawd' }, // 20261203: UPDATE only on (name, icon), COLUMN_UPDATE below; 20261205 PART B: DELETE revoked (6b, V1)
   messages:                 { anon: 'r',    authenticated: 'raw',  service_role: 'rawd' }, // 20261205 PART B: DELETE revoked
   profiles:                 { anon: 'r',    authenticated: 'rawd', service_role: 'rawd' },
@@ -500,7 +500,11 @@ await allowed('A UPSERTs a quiz_mistakes row on their own item (/api/quiz/submit
 await allowed('A UPDATEs it (stage 1, the review submit)', () => asA.from('quiz_mistakes').update({ stage: 1, due_on: '2026-12-05' }).eq('quiz_item_id', qItems[0].id).select('stage'), (d) => d.length === 1 && d[0].stage === 1);
 await allowed('A DELETEs it (the fourth right answer in review)', () => asA.from('quiz_mistakes').delete().eq('quiz_item_id', qItems[0].id).select('stage'), (d) => d.length === 1);
 await allowed('A DELETEs the quizzes row (/api/quiz/generate on a failed regeneration)', () => asA.from('quizzes').delete().eq('id', quiz.id).select('id'), (d) => d.length === 1);
-await allowed('A DELETEs the documents row (documents keeps its session DELETE: big item 6b leaves it out of PART B; #47 and /api/sample no longer use it)', () => asA.from('documents').delete().eq('id', doc.id).select('id'), (d) => d.length === 1);
+// 20261206 (6b follow-up, V2): a student no longer deletes a material with the
+// session; #47 calls delete_document and /api/sample's rollback deletes its own
+// new row, both with the service role. The row is removed by the server below.
+await refused('A DELETEs their own documents row (6b follow-up, V2: no ledger, no storage removal)', () => asA.from('documents').delete().eq('id', doc.id).select('id'));
+await allowed('the server (service_role) deletes that material through delete_document (#47)', () => clientFor(tokenFor(null, 'service_role')).rpc('delete_document', { p_user: A, p_doc: doc.id }), (d) => d?.deleted === 1);
 // Big item 6b PART B (20261205): a student no longer deletes a subject, a
 // conversation or a message with the session; the server does, by delete_subject.
 await refused('A DELETEs their own messages row (6b PART B)', () => asA.from('messages').delete().eq('conversation_id', conv.id).select('id'));

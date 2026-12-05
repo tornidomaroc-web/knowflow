@@ -26,7 +26,9 @@
  *      at its real price, nothing recorded for a call that never returned);
  *      one batch is one upload; the photos deleted on every outcome once
  *      they are known to be the caller's; one failed page never loses the
- *      others; the deadline.
+ *      others; the deadline; R9 (big item 6b follow-up): a subject id sent
+ *      in capitals or mixed case gives a lower-case key, row, cap read and
+ *      forwarded id (red on bdb68fa).
  *   5. @anthropic-ai/sdk 0.39 itself, with an offline fetch: the request the
  *      route builds goes on the wire unchanged (version 2023-06-01, the same
  *      API version G2's Python SDK 0.109.1 sent).
@@ -73,6 +75,8 @@ const USER = '11111111-1111-4111-8111-111111111111';
 const OTHER = '22222222-2222-4222-8222-222222222222';
 const BATCH = '33333333-3333-4333-8333-333333333333';
 const KB = '44444444-4444-4444-8444-444444444444';
+// R9: a subject id with letters, so its capitals differ from it (KB is all digits).
+const KB_AF = 'a4b4c4d4-e4f4-4a4b-8c4d-e4f4a4b4c4d4';
 const FOLDER = `${USER}/page-photos/${BATCH}`;
 
 const state = {};
@@ -89,7 +93,7 @@ export const NextResponse = {
 export function after() {}`;
 const ENTITLEMENT_STUB = `export async function getEntitlement() { return { tier: globalThis.__pr.tier }; }`;
 const LIMITS_STUB = `
-export async function checkDocumentLimit() { globalThis.__pr.calls.docLimit++; return { allowed: !globalThis.__pr.docLimitReached, limit: 10, tier: globalThis.__pr.tier }; }`;
+export async function checkDocumentLimit(kbId) { globalThis.__pr.calls.docLimit++; globalThis.__pr.calls.docLimitIds.push(kbId); return { allowed: !globalThis.__pr.docLimitReached, limit: 10, tier: globalThis.__pr.tier }; }`;
 const STUDY_EVENTS_STUB = `export async function recordStudyEvent() { globalThis.__pr.calls.studyEvent++; }`;
 
 // The student's session client: auth, rows, the day's counter and storage.
@@ -396,7 +400,8 @@ function reset({ tier = 'free', consent = true, consentVersion = 2, user = true,
     usage: new Map(),
     objects: new Map(),
     ledger: spent > 0 ? [{ user_id: USER, kind: 'answer', usd: spent, estimated: false, at: new Date(Date.now() - 86400000).toISOString() }] : [],
-    calls: { docLimit: 0, studyEvent: 0, list: [], adminList: [], download: [], upload: [], remove: [], ingest: [], insert: [], claim: [], claimList: [], release: [] },
+    subjectId: KB,
+    calls: { docLimit: 0, docLimitIds: [], studyEvent: 0, list: [], adminList: [], download: [], upload: [], remove: [], ingest: [], insert: [], claim: [], claimList: [], release: [] },
     claims: new Set(),
     claimDown: false,
     claimListNext: null,
@@ -442,7 +447,8 @@ state.db = (q, mode) => {
   if (q.table === 'knowledge_bases') {
     if (state.subjectDown) return { data: null, error: { message: 'database unreachable' } };
     const byId = q.filters.find((f) => f[0] === 'eq' && f[1] === 'id');
-    return { data: state.subject && byId && byId[2] === KB ? { id: KB } : null, error: null };
+    // A uuid compares without regard to case and comes back in lower case, as in Postgres.
+    return { data: state.subject && byId && String(byId[2]).toLowerCase() === state.subjectId ? { id: state.subjectId } : null, error: null };
   }
   if (q.table === 'documents' && q.op === 'insert') {
     state.calls.insert.push(q.row);
@@ -456,7 +462,7 @@ state.db = (q, mode) => {
 globalThis.fetch = async (url, init) => {
   if (String(url).endsWith('/ingest')) {
     const file = init.body.get('file');
-    state.calls.ingest.push({ url: String(url), name: file.name, type: file.type, text: Buffer.from(await file.arrayBuffer()).toString('utf8'), document_id: init.body.get('document_id'), signal: init.signal });
+    state.calls.ingest.push({ url: String(url), name: file.name, type: file.type, text: Buffer.from(await file.arrayBuffer()).toString('utf8'), document_id: init.body.get('document_id'), kb_id: init.body.get('kb_id'), signal: init.signal });
     return new Response(JSON.stringify({ document_id: init.body.get('document_id'), chunk_count: 2, status: 'ready', voyage_tokens: 120, pages_total: null, pages_no_text: null }), { status: 200 });
   }
   throw new Error('no network in this proof: ' + url);
@@ -938,7 +944,25 @@ await attempt('the route, its order and its refusals', async () => {
   check('no photo readable: 422 pages-unread with the nothing-saved sentence and each photo\'s code', out.status === 422 && out.body.code === 'pages-unread' && out.body.error === uploadRefusalMessage('en', 'nothing-saved') && (out.body.photos ?? []).map((x) => x.code).join(',') === 'photo-heic,photo-too-many-pixels', JSON.stringify(out.body));
   check('...nothing sent, nothing recorded, nothing stored or ingested, the photos deleted', state.modelCalls.length === 0 && ownRows().length === 0 && state.calls.upload.length === 0 && state.calls.ingest.length === 0 && state.objects.size === 0);
   check('...and the attempt counted (as a failed upload is; it keeps no place among the day\'s kept uploads)', state.usage.get('upload') === 1);
+
+  // R9 (big item 6b follow-up): the subject id in capitals or mixed case. Postgres
+  // finds the subject either way; storage keys are case-sensitive, so on bdb68fa
+  // the .md went to a second folder named in capitals, and the ingestion service
+  // (which compares the id it is sent with the row's lower-case kb_id) refused it.
+  for (const [label, sent] of [['in capitals', KB_AF.toUpperCase()], ['in mixed case', KB_AF.replace(/[a-f]/g, (c, i) => (i % 2 ? c.toUpperCase() : c))]]) {
+    reset();
+    state.subjectId = KB_AF;
+    put('1.jpg', await solidJpeg(1210, 1600));
+    out = await callRoute(POST, { kb_id: sent, keys: [key('1.jpg')], name: 'n', locale: 'en' });
+    const up = state.calls.upload[0]?.path ?? '<none>';
+    check(`R9, the subject id ${label}: 200, one material`, sent !== KB_AF && out.status === 200 && out.body.success === true && state.calls.ingest.length === 1, JSON.stringify(out.body).slice(0, 200));
+    check(`R9, ${label}: the stored .md is under {uid}/{subject id in lower case}/{documentId}/`, up.split('/')[0] === USER && up.split('/')[1] === KB_AF && up.split('/').length === 4, up);
+    check(`R9, ${label}: the documents row is written with the lower-case id and that same key`, state.calls.insert.length === 1 && state.calls.insert[0].kb_id === KB_AF && state.calls.insert[0].storage_path === up, JSON.stringify(state.calls.insert[0] && { kb_id: state.calls.insert[0].kb_id, storage_path: state.calls.insert[0].storage_path }));
+    check(`R9, ${label}: the subject's material cap is read with the lower-case id`, JSON.stringify(state.calls.docLimitIds) === JSON.stringify([KB_AF]), JSON.stringify(state.calls.docLimitIds));
+    check(`R9, ${label}: the ingestion service is sent the lower-case id`, state.calls.ingest[0]?.kb_id === KB_AF, String(state.calls.ingest[0]?.kb_id));
+  }
 });
+
 
 await attempt('the deadline', async () => {
   const R = await load('src/lib/page-reader-server.ts');

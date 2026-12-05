@@ -1,0 +1,100 @@
+-- Big item 6b follow-up before PR 2 (the button): V2, the last direct-delete
+-- door. Applied to production BY HAND, BEFORE the merge of the PR that adds
+-- this file, with the owner's yes, after the read-only PRE-CHECK below.
+-- Requires 20261205_subject_delete_ledger.sql (PART A: delete_document) and
+-- 20261205_subject_delete_revokes.sql (PART B); the PRE-CHECK says whether
+-- both are there.
+--
+-- `authenticated` held DELETE on documents (granted table-wide since 001;
+-- 20261007 revoked writes from anon only, and kept all three verbs for
+-- authenticated on purpose), and the table's policy is FOR ALL on the
+-- student's own rows. So any signed-in student could call PostgREST with
+-- their own token and delete one of their materials directly:
+--   V2. the row and everything beneath it went by cascade (chunks, quizzes,
+--       quiz_items, quiz_mistakes), but its stored file stayed (no foreign
+--       key reaches storage; only account deletion and subject delete sweep
+--       it), and no ledger was written: a material kept today and deleted
+--       this way gave the day's upload back with no record of it
+--       (todaysKeptUploads counts today's rows, plus usage_counters.
+--       removed_uploads, which only delete_document / delete_subject write).
+-- No code deletes from documents with the student's session on main since
+-- #368 (bdb68fa): register #47's route calls delete_document with the
+-- service role, /api/sample's rollback deletes its own new document with the
+-- service role, and the ingestion service (which runs with the student's
+-- token) deletes only from chunks. So the revoke removes a door nothing of
+-- ours uses, and the code works the same with or without it.
+--
+-- Not touched: SELECT, INSERT, UPDATE on documents (/api/ingest inserts the
+-- row; /api/ingest, /api/summarize, the rename and the ingestion service
+-- update it); RLS and the documents policy; anon and service_role; DELETE on
+-- chunks, quizzes and quiz_items for authenticated (the ingestion service
+-- clears a document's chunks before it writes them again; /api/quiz/generate
+-- removes its own empty quiz). The cascades from documents (chunks, quizzes,
+-- and from those quiz_items and quiz_mistakes) are not affected: a foreign
+-- key's own action runs as the table's owner, not as the role that issued
+-- the delete, so delete_document and delete_subject (SECURITY DEFINER) and
+-- account deletion take the same rows as before.
+--
+-- Idempotent: safe to re-run; a second run prints the same VERIFY rows.
+
+begin;
+
+revoke delete on table public.documents from authenticated;
+
+commit;
+
+-- The PRE-CHECK below is read-only. Run it as postgres in the SQL editor on
+-- production BEFORE applying the statement above.
+-- PRE-CHECK (read-only, before applying):
+-- select 'part_a_functions' as k, coalesce(string_agg(p.proname, ',' order by p.proname), '-') as v
+--   from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+--  where n.nspname = 'public' and p.proname in ('delete_subject', 'delete_document')
+-- union all select 'table_' || t || '_authenticated', coalesce(string_agg(p, ',' order by p) filter (where has_table_privilege('authenticated', 'public.' || t, p)), '-')
+--   from (values ('documents'), ('knowledge_bases')) as a(t), unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE']) as p
+--  group by t
+-- union all select 'policies', string_agg(tablename || ':' || policyname || ':' || cmd, ', ' order by tablename, policyname)
+--   from pg_policies where schemaname = 'public' and tablename = 'documents';
+--
+-- Pre-check rows (4), as the fixture answers before this migration:
+--   part_a_functions | delete_document,delete_subject
+--   table_documents_authenticated | DELETE,INSERT,SELECT,UPDATE
+--   table_knowledge_bases_authenticated | INSERT,SELECT
+--   policies | documents:Users can manage own documents:ALL
+-- (The group rows may print in another order in the editor; compare by key.)
+-- `part_a_functions` other than both names means PART A is not applied: STOP.
+-- `table_knowledge_bases_authenticated` still holding DELETE means PART B is
+-- not applied: STOP. `table_documents_authenticated` already without DELETE
+-- means this file was applied before: the VERIFY below must still match.
+-- Any other line that differs is a reason to stop and read the grants first.
+
+-- VERIFY (read-only; run as postgres in the SQL editor right after applying):
+-- select 'table_documents_authenticated' as k, coalesce(string_agg(p, ',' order by p) filter (where has_table_privilege('authenticated', 'public.documents', p)), '-') as v
+--   from unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE']) as p
+-- union all select 'delete_' || r, coalesce(string_agg(t, ',' order by t) filter (where has_table_privilege(r, 'public.' || t, 'DELETE')), '-')
+--   from (values ('anon'), ('authenticated'), ('service_role')) as b(r), (values ('chunks'), ('documents'), ('quiz_items'), ('quizzes')) as a(t)
+--  group by r
+-- union all select 'delete_document_execute', string_agg(r, ',' order by r) filter (where has_function_privilege(r, 'public.delete_document(uuid, uuid)', 'EXECUTE'))
+--   from (values ('public'), ('anon'), ('authenticated'), ('service_role')) as b(r)
+-- union all select 'fks_to_documents', string_agg(conrelid::regclass::text || ':' || confdeltype::text, ', ' order by conrelid::regclass::text)
+--   from pg_constraint where contype = 'f' and confrelid = 'public.documents'::regclass
+-- union all select 'policies', string_agg(tablename || ':' || policyname || ':' || cmd, ', ' order by tablename, policyname)
+--   from pg_policies where schemaname = 'public' and tablename = 'documents';
+--
+-- Expected rows (7):
+--   table_documents_authenticated | INSERT,SELECT,UPDATE
+--   delete_anon | -
+--   delete_authenticated | chunks,quiz_items,quizzes
+--   delete_service_role | chunks,documents,quiz_items,quizzes
+--   delete_document_execute | service_role
+--   fks_to_documents | chunks:c, quizzes:c
+--   policies | documents:Users can manage own documents:ALL
+-- (The three `delete_` rows may print in any order in the editor; compare by
+-- key. In `fks_to_documents`, `c` is ON DELETE CASCADE.) A second apply must
+-- print the same 7 rows.
+-- (scripts/verify-subject-delete-db.mjs runs both queries on the fixture and
+-- asserts exactly these lines, by key, the VERIFY twice.)
+--
+-- REVERT (puts the door V2 back; only if a caller was missed):
+--   begin;
+--   grant delete on table public.documents to authenticated;
+--   commit;

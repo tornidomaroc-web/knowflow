@@ -19,9 +19,10 @@
  *      a name, before any list; the sweep reaches the subject's folder only
  *      (another subject's files, the camera's page-photos stay); pre-#110 flat
  *      keys and #110 nested keys both go.
- *   4. R9, the key's letter case: /api/ingest's key accepts the subject id in
+ *   4. R9, the key's letter case: the key rule accepts the subject id in
  *      capitals (shown with the real ownDocumentKey and documentStorageKey), so
- *      a file under {uid}/{KB-IN-CAPITALS}/ is real; the delete sweeps it.
+ *      a file under {uid}/{KB-IN-CAPITALS}/ is real (made before /api/ingest
+ *      and /api/page-read lower-cased the id); the delete sweeps it.
  *   5. the late sweep: a file stored while the function runs is removed after
  *      it; a late file that cannot be removed is logged kf-storage-left and the
  *      answer is still 200.
@@ -367,7 +368,12 @@ console.log('4. R9: a capital-letter subject folder is real, and is swept');
   const key = sk.documentStorageKey(U, KB.toUpperCase(), D3, 'caps.pdf');
   check('/api/ingest\'s key rule takes the subject id as sent: documentStorageKey(U, KB in capitals) has the capitals, and ownDocumentKey accepts it',
     key === `${U}/${KB.toUpperCase()}/${D3}/caps.pdf` && dss.ownDocumentKey(U, KB.toUpperCase(), key) === true, key);
-  check('/api/ingest reads kb_id from the form unchanged (no lower-casing before the key)', /const kbId = formData\.get\('kb_id'\) as string;/.test(read('src/app/api/ingest/route.ts')));
+  // The 6b follow-up lower-cases the id in both routes (driven for real in
+  // verify-storage-server-writes.mjs 4b and verify-page-reader.mjs); folders
+  // made in capitals before it stay in storage, so the sweep below still matters.
+  check('/api/ingest and /api/page-read lower-case kb_id once, before anything uses it (R9 closed for new files)',
+    /const kbId = typeof kbIdField === 'string' \? kbIdField\.toLowerCase\(\) : '';/.test(read('src/app/api/ingest/route.ts')) &&
+    /const kbId = typeof b\.kb_id === 'string' && UUID_RE\.test\(b\.kb_id\) \? b\.kb_id\.toLowerCase\(\) : null;/.test(read('src/app/api/page-read/route.ts')));
   reset();
   const r = await del(KB.toUpperCase());
   check('a URL id in capitals still finds the row and deletes it (the row id, lower case, is what the function gets)', r.status === 200 && db.rpcArgs?.p_kb === KB, JSON.stringify(r));

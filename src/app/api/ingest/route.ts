@@ -47,7 +47,17 @@ export async function POST(request: Request) {
   try {
     const formData = await request.formData();
     const file = formData.get('file') as File;
-    const kbId = formData.get('kb_id') as string;
+    // R9 (big item 6b): the subject id is lower-cased once, here, and only
+    // this value is used after: for the ownership read, the stored file's key
+    // ({userId}/{kbId}/...) and the documents row. Postgres compares uuids
+    // without regard to case, so an upper-case id passed every check, but
+    // storage keys are case-sensitive: the file landed in a second folder
+    // beside the subject's own, and the ingestion service, which compares the
+    // id it is sent with the row's (lower-case) kb_id, refused the material.
+    // Folders made that way before this line stay; subject delete sweeps
+    // every casing (src/lib/subject-deletion.ts).
+    const kbIdField = formData.get('kb_id');
+    const kbId = typeof kbIdField === 'string' ? kbIdField.toLowerCase() : '';
     // Whitelisted server-side, as /api/summarize does (register #27). A multipart
     // field rather than a JSON key because this route takes formData.
     safeLocale = resolveLocale(formData.get('locale'));

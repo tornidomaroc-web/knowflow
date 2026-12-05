@@ -332,9 +332,12 @@ check('B has one row of their own', bRows.split(' ').filter(Boolean).length === 
 const [docA2, c0] = fixture(A, 'A2');
 await rec.recordQuizMistakes(asA, A, [c0], new Date('2026-07-01T12:00:00Z'), 'Africa/Casablanca');
 check('A now has three rows on two materials', rowsOf(A).split(' ').filter(Boolean).length === 3, rowsOf(A));
-r = await asA.from('documents').delete().eq('id', docA).select('id');
-check("A deletes their first material (the session client): its two mistakes go, the other stays, B's untouched",
-  r.error === null && r.data.length === 1 && rowsOf(A) === `${c0}:0:2026-07-02` && rowsOf(B) === bRows, `${err(r)} A: ${rowsOf(A)} B: ${rowsOf(B)}`);
+// The server deletes a material (src/lib/material-deletion.ts calls delete_document with
+// the service role; 20261206 took the student's session DELETE on documents away, 6b V2).
+const deleted = admin(`select public.delete_document('${A}', '${docA}') ->> 'deleted';`).trim();
+check("A's first material is deleted by the server (delete_document): its two mistakes go, the other stays, B's untouched",
+  deleted === '1' && rowsOf(A) === `${c0}:0:2026-07-02` && rowsOf(B) === bRows, `deleted ${deleted} A: ${rowsOf(A)} B: ${rowsOf(B)}`);
+
 // As account deletion does in this schema: the profile first (profiles_id_fkey has no cascade in
 // the repository's migrations; verify-public-grants.mjs does the same), then the auth user.
 admin(`delete from public.profiles where id = '${A}'; delete from auth.users where id = '${A}';`);
