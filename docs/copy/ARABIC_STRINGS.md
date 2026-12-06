@@ -1,7 +1,7 @@
 # Every Arabic UI string, by screen
 
-Generated 2026-12-03 by `scripts/export-arabic-strings.mjs` from
-`src/lib/i18n/locales/ar.ts` and `en.ts`. **565 Arabic strings.**
+Generated 2026-12-05 by `scripts/export-arabic-strings.mjs` from
+`src/lib/i18n/locales/ar.ts` and `en.ts`. **573 Arabic strings.**
 
 How to use it: rewrite the Arabic column in a friendly voice for young
 students; keep every `{placeholder}` exactly as it is (it is filled by the
@@ -484,6 +484,14 @@ file is not read by the app.
 | `dashboard.subjectSettings.saving` | جارٍ الحفظ... | Saving... |
 | `dashboard.subjectSettings.cancel` | إلغاء | Cancel |
 | `dashboard.subjectSettings.failed` | لم تُحفظ التغييرات. حاول مجددًا. | Your changes were not saved. Try again. |
+| `dashboard.subjectSettings.deleteOpen` | حذف المادة | Delete subject |
+| `dashboard.subjectSettings.deleteTitle` | هل تحذف هذه المادة؟ | Delete this subject? |
+| `dashboard.subjectSettings.deleteWarning` | ستُحذف المادة وكل ما فيها نهائيًا: ملفاتها وملخّصاتها واختباراتها، ومحادثاتها في صفحة اسأل. لا يمكن استرجاع أي شيء. | The subject and everything in it are deleted permanently: its materials and their files, summaries and quizzes, and its Ask conversations. Nothing can be restored. |
+| `dashboard.subjectSettings.deleteKept` | تبقى سلسلتك كما هي، ولا يُعاد إليك ما استعملته من حدود اليوم أو هذا الشهر. | Your streak stays as it is. Deleting does not give back what you used of today's or this month's limits. |
+| `dashboard.subjectSettings.deleteConfirm` | احذف نهائيًا | Delete permanently |
+| `dashboard.subjectSettings.deleteKeep` | أبقِ المادة | Keep subject |
+| `dashboard.subjectSettings.deleting` | نحذفها الآن… | Deleting... |
+| `dashboard.subjectSettings.deleteFailed` | لم تُحذف المادة. جرّب مرة أخرى. | The subject was not deleted. You can try again. |
 | `dashboard.subjectSettings.icons.book` | كتاب | Book |
 | `dashboard.subjectSettings.icons.science` | علوم الحياة والأرض | Life and earth sciences |
 | `dashboard.subjectSettings.icons.maths` | الرياضيات | Mathematics |

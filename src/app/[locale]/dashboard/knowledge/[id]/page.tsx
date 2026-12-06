@@ -120,6 +120,7 @@ export default function KBDetailPage({ params }: { params: Promise<{ id: string;
                 name={kb.name}
                 icon={kb.icon}
                 labels={t.dashboard.subjectSettings}
+                locale={safeLocale}
                 onSaved={(row) => setKb((prev) => (prev ? { ...prev, name: row.name, icon: row.icon } : prev))}
               />
             }
