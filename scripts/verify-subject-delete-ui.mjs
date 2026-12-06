@@ -369,6 +369,63 @@ if (keepMod && en && ar) {
   check('planted: a twin that ignores punctuation would glue "is." and is caught', keepMod.glueShortWords('stays as it is. Deleting') === `stays as${NB}it${NB}is. Deleting`);
 }
 
+// --- 9. no lookbehind in keep-together.ts (PR #371, fix 3) -------------------------------------
+// WKWebView and Safari parse a regex lookbehind only from iOS 16.4; the app runs from iOS 15.0
+// (IPHONEOS_DEPLOYMENT_TARGET 15.0). A lookbehind literal is a SyntaxError for the whole chunk, and
+// keep-together.ts sits in the dashboard layout's chunk (AiConsentProvider). The guard reads the file.
+console.log('');
+console.log('9. keep-together.ts holds no regex lookbehind, and glueShortWords is the same function without one:');
+{
+  const LB = ['(?', '<='].join('');
+  const NLB = ['(?', '<!'].join('');
+  const hasLookbehind = (s) => s.includes(LB) || s.includes(NLB);
+  const kt = read('src/lib/keep-together.ts');
+  check('src/lib/keep-together.ts contains no "(?<=" and no "(?<!"', kt.length > 0 && !hasLookbehind(kt), 'a lookbehind is a SyntaxError on iOS 15.0 to 16.3');
+  // Planted: 5be06fd's line, and a negative twin, must each be caught.
+  const LINE_5BE06FD = `  return text.replace(/${LB}^|\\s)(\\S+) +(?=\\S)/gu, (m, word: string) => (isLoneParticle(word) ? \`\${word}\\u00A0\` : m));`;
+  check('planted: 5be06fd\'s glueShortWords line is caught', hasLookbehind(kt + '\n' + LINE_5BE06FD));
+  check('planted: a negative lookbehind is caught', hasLookbehind(kt + `\nconst X = /${NLB}a)b/;`));
+  if (keepMod && en && ar) {
+    const NB = '\u00A0';
+    // 5be06fd's glueShortWords, rebuilt here (node parses a lookbehind) as the reference.
+    const OLD = new RegExp(`${LB}^|\\s)(\\S+) +(?=\\S)`, 'gu');
+    const oldGlue = (t) => t.replace(OLD, (m, word) => (keepMod.isLoneParticle(word) ? `${word}${NB}` : m));
+    const oldWarning = (t) => oldGlue(keepMod.keepLastSentence(keepMod.keepTogetherSubjectDelete(t)));
+    const fixed = [
+      'everything in it are deleted', 'the end is', 'stays as it is. Deleting', '', ' ', 'a', 'a b', ' a b ', 'a  b',
+      `a${NB}b c`, 'a\tb c', 'a\nb c', 'in it', 'x y z', 'ab cd ef', '\u0641\u064A \u0647\u0630\u0627', '\u0623\u064A\u0651\u064B \u0645\u0646',
+      'ab\u060C cd', 'is. it', '1 2 3', '\u{1D400}\u{1D401} x',
+    ];
+    const real = [];
+    for (const dict of [en, ar]) {
+      const L = dict.dashboard.subjectSettings;
+      real.push(L.deleteWarning, L.deleteKept, keepMod.keepLastSentence(keepMod.keepTogetherSubjectDelete(L.deleteWarning)));
+    }
+    const diffFixed = [...fixed, ...real].filter((t) => keepMod.glueShortWords(t) !== oldGlue(t));
+    check(`glueShortWords equals 5be06fd's on ${fixed.length} fixed texts and the ${real.length} real ar and en ones`, diffFixed.length === 0, diffFixed.map((t) => JSON.stringify(t)).join('; '));
+    const diffPipe = [en, ar].flatMap((d) => [d.dashboard.subjectSettings.deleteWarning]).filter((t) => keepMod.keepSubjectDeleteWarning(t) !== oldWarning(t));
+    check('keepSubjectDeleteWarning (ar, en) equals 5be06fd\'s byte for byte', diffPipe.length === 0);
+    // Generated texts: a fixed seed, short words, marks, punctuation, plain and no-break spaces, tabs, newlines.
+    const PIECES = ['a', 'ab', 'abc', 'is.', 'in', '\u0641\u064A', '\u0623\u064A\u0651\u064B', '\u0645\u0646', '\u0627\u0644\u0645\u0627\u062F\u0629', 'ab\u060C', '7', '\u{1D400}', ' ', ' ', ' ', '  ', NB, '\t', '\n', '.', '?'];
+    let seed = 371;
+    const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+    let diffGen = 0, firstGen = '';
+    for (let n = 0; n < 20000; n++) {
+      let t = '';
+      const len = 1 + Math.floor(rnd() * 14);
+      for (let k = 0; k < len; k++) t += PIECES[Math.floor(rnd() * PIECES.length)];
+      if (keepMod.glueShortWords(t) !== oldGlue(t)) { diffGen++; if (!firstGen) firstGen = JSON.stringify(t); }
+    }
+    check('glueShortWords equals 5be06fd\'s on 20000 generated texts (seed 371)', diffGen === 0, `${diffGen} differ, first ${firstGen}`);
+    // Planted: the capture-group rewrite ((^|\s) consumed) loses the chain, since the previous match
+    // already took the space before the next word; the same comparison must catch it.
+    const naive = (t) => t.replace(/(^|\s)(\S+) +(?=\S)/gu, (m, b, word) => (keepMod.isLoneParticle(word) ? `${b}${word}${NB}` : m));
+    check('planted: a capture-group twin that consumes the leading space is caught on the real texts', [...fixed, ...real].some((t) => naive(t) !== oldGlue(t)));
+  } else {
+    check('keep-together and the dictionaries load (section 9)', false);
+  }
+}
+
 console.log('');
 console.log(`${pass} passed, ${failures.length} failed, ${pass + failures.length} total`);
 if (failures.length) {

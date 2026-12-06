@@ -299,8 +299,25 @@ export function isLoneParticle(word: string): boolean {
   return letters >= 1 && letters <= SHORT_WORD_LETTERS;
 }
 
+/*
+ * No lookbehind in this file (PR #371, fix 3): WKWebView and Safari parse a
+ * lookbehind only from iOS 16.4, the app runs from iOS 15.0, and a regex
+ * literal the engine cannot parse is a SyntaxError for the whole chunk, which
+ * holds the dashboard layout (AiConsentProvider imports this file).
+ * scripts/verify-subject-delete-ui.mjs section 9 fails on one.
+ *
+ * The match needs no "start of word" guard: \S+ is greedy and every run of
+ * non-space characters starts at the text's start or after a space, so the
+ * first place the scan can match is always a whole word; a run not followed
+ * by plain spaces and a word fails from every start inside it alike; and a
+ * match ends on the spaces before the next word, so the scan resumes on a
+ * word's first character. Section 9 holds this output equal to the earlier
+ * lookbehind form on fixed and generated texts.
+ */
+const SHORT_WORD_GAP = /(\S+) +(?=\S)/gu;
+
 export function glueShortWords(text: string): string {
-  return text.replace(/(?<=^|\s)(\S+) +(?=\S)/gu, (m, word: string) => (isLoneParticle(word) ? `${word}\u00A0` : m));
+  return text.replace(SHORT_WORD_GAP, (m, word: string) => (isLoneParticle(word) ? `${word}\u00A0` : m));
 }
 
 /** The subject delete warning: its kept phrases, its whole last sentence, no line ending on a particle. */
