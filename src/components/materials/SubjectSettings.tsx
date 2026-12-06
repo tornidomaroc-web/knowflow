@@ -43,8 +43,11 @@
  *   page (replace, no retry); after going home or to login, a page that has
  *   not left 3 s later is sent there with window.location.assign. The three
  *   button labels go through keepTogetherSubjectDelete (one line each in
- *   Arabic); the warning's whole last sentence is glued (keepLastSentence),
- *   so it sits on one line and no line ends inside it.
+ *   Arabic); the warning goes through keepSubjectDeleteWarning: its kept
+ *   phrases ("Ask page", "Ask conversations"), its whole last sentence
+ *   (keepLastSentence: no line ends inside it) and no line ending on a one-
+ *   or two-letter word; the kept line through keepSubjectDeleteKept (the
+ *   last rule alone).
  *
  * `demo` is for the preview page only (design-c): the sheet opens at once in
  * a fixed state, and Save and Delete never send anything.
@@ -61,7 +64,7 @@ import { saveSubjectSettings, trimSubjectName } from '@/lib/subject-settings';
 import { createClient } from '@/lib/supabase/client';
 import { useSingleFlight } from '@/lib/use-single-flight';
 import { deleteSubjectAndGoHome, type SubjectDeleteOutcome } from '@/lib/subject-delete-client';
-import { keepLastSentence, keepTogetherSubjectDelete } from '@/lib/keep-together';
+import { keepSubjectDeleteKept, keepSubjectDeleteWarning, keepTogetherSubjectDelete } from '@/lib/keep-together';
 
 export interface SubjectSettingsLabels {
   open: string;
@@ -508,8 +511,8 @@ function SubjectDeleteConfirm({
       >
         {labels.deleteTitle}
       </h2>
-      <p id={warnId} data-kf-subject-delete-warning="" className="mt-3 text-sm text-foreground">{keepLastSentence(labels.deleteWarning)}</p>
-      <p data-kf-subject-delete-kept="" className="mt-3 text-sm text-muted-foreground">{labels.deleteKept}</p>
+      <p id={warnId} data-kf-subject-delete-warning="" className="mt-3 text-sm text-foreground">{keepSubjectDeleteWarning(labels.deleteWarning)}</p>
+      <p data-kf-subject-delete-kept="" className="mt-3 text-sm text-muted-foreground">{keepSubjectDeleteKept(labels.deleteKept)}</p>
 
       {failed ? (
         <p role="alert" data-kf-subject-delete-failed="" className="mt-4 rounded-xl border border-danger-border bg-danger-subtle px-4 py-3 text-sm text-danger">

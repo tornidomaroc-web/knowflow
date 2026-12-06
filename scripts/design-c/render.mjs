@@ -314,7 +314,7 @@ import { authErrorScreens, authPrepare, authAct, authErrorCheck, authErrorPlant,
 import { sampleScreens, sampleMode, sampleCheck, samplePlant, sampleWholeMode, sampleWholeCheck, sampleWholePlant, sampleWholeRevert } from './sample.mjs';
 import { ANDROID as ANDROID_UA, A360 as A360_VIEW } from './android360.mjs';
 import { sheetPortalRun, SP_KINDS } from './sheetportal.mjs';
-import { subjectDeleteRun, SD_KINDS, keepSubjectDeleteList } from './subjectdelete.mjs';
+import { subjectDeleteRun, SD_KINDS, SD_WITNESSES, keepSubjectDeleteList } from './subjectdelete.mjs';
 import { android360Screens, statRowCheck, statRowPlant, signupNoteCheck, signupNotePlant, signupTermPlant, chipCutPlant } from './android360.mjs';
 import { cameraScreens, cameraCheck, cameraPlant, sameCheck } from './camera.mjs';
 import { voiceScreens, voiceExpect, voiceStubSrc, voiceMock, voiceAct, voiceCheck, voicePlant, voiceStackCheck, voiceStackPlant, keepVoiceList, voicePhraseCheck, voicePhrasePlant } from './voice.mjs';
@@ -1730,9 +1730,11 @@ const sheetPortal = !ONLY || ONLY.test('sheet-portal')
 if (sheetPortal) failures += sheetPortal.failures;
 // Check 39 (subjectdelete.mjs): the delete button and its confirm view, driven for real, motion on. AFTER judged, BEFORE the witness.
 const KEEP39 = keepSubjectDeleteList(resolve('.'));
-if (KEEP39.length !== 3) throw new Error('check 39: KEEP_TOGETHER_SUBJECT_DELETE in src/lib/keep-together.ts is not three phrases');
+if (KEEP39.length !== 5) throw new Error('check 39: KEEP_TOGETHER_SUBJECT_DELETE in src/lib/keep-together.ts is not five phrases (three button labels, then the warning page name in ar and en)');
+// The owner's iPhone width (iPhone 14/15/16, 393 x 852 pt), where 9298eb8's Arabic warning split "Ask page".
+const P393 = { ...PHONE, width: 393, height: 852 };
 const subjectDelete = !ONLY || ONLY.test('subject-delete')
-  ? await subjectDeleteRun({ browser, sides: SIDES, out, font: { PIN, FONT_HOST, fontFiles, FAMILY, WEIGHTS }, ua: { APP, SAFARI, ANDROID: ANDROID_UA }, views: { PHONE, A360: A360_VIEW }, strings: SS37.strings, keep: KEEP39 })
+  ? await subjectDeleteRun({ browser, sides: SIDES, out, font: { PIN, FONT_HOST, fontFiles, FAMILY, WEIGHTS }, ua: { APP, SAFARI, ANDROID: ANDROID_UA }, views: { PHONE, P393, A360: A360_VIEW }, strings: SS37.strings, keep: KEEP39 })
   : null;
 if (subjectDelete) failures += subjectDelete.failures;
 await browser.close();
@@ -1851,7 +1853,7 @@ for (const k of SD_KINDS) {
   else console.log(`check 39 (the subject delete button and its confirm view), forced case "${k}": caught on ${c.caught} of ${c.ran} AFTER case(s)`);
 }
 if (subjectDelete) {
-  for (const k of ['tail-witness', 'three-witness']) {
+  for (const k of SD_WITNESSES) {
     const w = subjectDelete.forced[k];
     console.log(`check 39, forced case "${k}" (run where not required, reported only): flagged on ${w.caught} of ${w.ran} AFTER case(s)`);
   }

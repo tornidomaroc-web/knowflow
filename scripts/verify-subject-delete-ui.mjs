@@ -38,7 +38,16 @@
  *   7. THE WARNING'S LAST SENTENCE: keepLastSentence glues the warning's
  *      whole last sentence (en 4 words, ar 5), found by script after the last
  *      sentence stop, the strings unchanged; with no stop, the last three
- *      words; a539370's three-word glue and no glue are both caught.
+ *      words; a539370's three-word glue and no glue are both caught. A last
+ *      sentence of more than six words falls back to the last three words;
+ *      a stop followed by closing quotes or brackets then a space is a stop;
+ *      9298eb8's helper is planted on both and caught.
+ *   8. "ASK PAGE" AND THE LONE PARTICLES (the owner's iPhone, 393 pt, on
+ *      9298eb8): the list's fourth entry is cut from ar.ts by script; the
+ *      warning's page name is one unbreakable run in ar and en, its last
+ *      sentence still glued; no breakable space follows a one- or two-letter
+ *      word in the warning or the kept line; 9298eb8's warning and kept line
+ *      are planted and caught.
  *
  * Usage:
  *   node --experimental-strip-types scripts/verify-subject-delete-ui.mjs
@@ -199,7 +208,7 @@ if (sheetMod && en && ar && keepMod) {
     const dialogName = (html) => html.match(/role="dialog" aria-modal="true" aria-label="([^"]*)"/)?.[1];
     check(`${lang}: the sheet is named by the confirm title`, dialogName(conf) === esc(L.deleteTitle) && dialogName(open) === esc(L.title), `${dialogName(conf)} / ${dialogName(open)}`);
     check(`${lang}: the title, focusable by script only (tabindex -1)`, new RegExp(`<h2 [^>]*tabindex="-1"[^>]*data-kf-subject-delete-title=""[^>]*>${reEsc(esc(L.deleteTitle))}</h2>`, 'i').test(conf));
-    check(`${lang}: the warning (its last sentence glued) and the kept line`, conf.includes(`>${esc(keepMod.keepLastSentence(L.deleteWarning))}</p>`) && conf.includes(`>${esc(L.deleteKept)}</p>`));
+    check(`${lang}: the warning (keepSubjectDeleteWarning) and the kept line (keepSubjectDeleteKept)`, conf.includes(`>${esc(keepMod.keepSubjectDeleteWarning(L.deleteWarning))}</p>`) && conf.includes(`>${esc(keepMod.keepSubjectDeleteKept(L.deleteKept))}</p>`));
     const iC = conf.indexOf('data-kf-subject-delete-confirm');
     const iK = conf.indexOf('data-kf-subject-delete-keep');
     check(`${lang}: "${L.deleteConfirm}" then "${L.deleteKeep}", both full width`, iC > 0 && iK > iC && conf.includes(`>${kt(L.deleteConfirm)}</button>`) && conf.includes(`>${kt(L.deleteKeep)}</button>`) && (conf.match(/data-kf-subject-delete-(confirm|keep)=""[^>]*\bw-full\b/g) || []).length === 2);
@@ -222,7 +231,8 @@ const src = read('src/components/materials/SubjectSettings.tsx');
 check('the sheet does not close while the request runs (Escape and the backdrop both call onClose)', /onClose=\{\(\) => \{\s*if \(!deleting\.current\) setOpen\(false\);\s*\}\}/.test(src));
 check('the flag is set before the request and cleared only on failure', /deleting\.current = true;\s*const outcome = await deleteSubjectAndGoHome\(subjectId, locale, router\);\s*\/\/[^\n]*\n\s*if \(outcome === 'failed'\) deleting\.current = false;/.test(src));
 check('the press goes through useSingleFlight and stops once the subject is gone (or the session ended)', /const confirm = once\(async \(\) => \{\s*if \(demo \|\| gone\.current\) return;/.test(src) && /if \(outcome === 'gone' \|\| outcome === 'signin'\) \{\s*gone\.current = true;/.test(src));
-check('the warning goes through keepLastSentence', /data-kf-subject-delete-warning=""[^>]*>\{keepLastSentence\(labels\.deleteWarning\)\}<\/p>/.test(src));
+check('the warning goes through keepSubjectDeleteWarning', /data-kf-subject-delete-warning=""[^>]*>\{keepSubjectDeleteWarning\(labels\.deleteWarning\)\}<\/p>/.test(src));
+check('the kept line goes through keepSubjectDeleteKept', /data-kf-subject-delete-kept=""[^>]*>\{keepSubjectDeleteKept\(labels\.deleteKept\)\}<\/p>/.test(src));
 check('the title takes focus when the confirm view arrives', /useEffect\(\(\) => \{\s*titleRef\.current\?\.focus\(\);\s*\}, \[\]\);/.test(src));
 check('Keep returns focus to the delete button', /if \(focusDelete\) deleteRef\.current\?\.focus\(\);/.test(src) && /setReturning\(true\);\s*onView\('form'\);/.test(src));
 check('the sheet label follows the view', /label=\{view === 'confirm' \? labels\.deleteTitle : labels\.title\}/.test(src));
@@ -236,7 +246,12 @@ console.log('5. keep-together:');
 if (keepMod && ar && en) {
   const S = ar.dashboard.subjectSettings;
   const list = [...(keepMod.KEEP_TOGETHER_SUBJECT_DELETE || [])];
-  check('KEEP_TOGETHER_SUBJECT_DELETE is ar.ts deleteConfirm, deleteKeep, deleteOpen', JSON.stringify(list) === JSON.stringify([S.deleteConfirm, S.deleteKeep, S.deleteOpen]));
+  // The page name: the last two words before the Arabic warning's first sentence stop, cut here by
+  // script (never typed), and the English "Ask conversations", which the English warning holds.
+  const firstStop = S.deleteWarning.search(/[.!?\u061F]/);
+  const askAr = S.deleteWarning.slice(0, firstStop).split(/ +/).slice(-2).join(' ');
+  check('KEEP_TOGETHER_SUBJECT_DELETE is ar.ts deleteConfirm, deleteKeep, deleteOpen, then the warning page name (ar, en)', JSON.stringify(list) === JSON.stringify([S.deleteConfirm, S.deleteKeep, S.deleteOpen, askAr, 'Ask conversations']));
+  check('the English warning holds "Ask conversations"', en.dashboard.subjectSettings.deleteWarning.includes('Ask conversations'));
   for (const k of ['deleteConfirm', 'deleteKeep', 'deleteOpen']) {
     const out = keepMod.keepTogetherSubjectDelete(S[k]);
     check(`ar ${k}: one no-break space, no plain space`, (out.match(/ /g) || []).length === 1 && !out.includes(' '));
@@ -272,13 +287,17 @@ if (keepMod && en && ar) {
   // The judge's own reading of the rule (not the helper's code): the last sentence is what follows the
   // last ". " (or "! ", "? ", the Arabic question mark and a space); every space in it is a no-break
   // space, every other space plain. With no such stop, the last three words.
+  // Closing quotes or brackets may sit between the stop and the space; a last sentence of more than
+  // six words is not glued whole (the last three words instead).
+  const three = (text) => {
+    const w = text.split(/ +/);
+    return w.length <= 3 ? w.join(NB) : `${w.slice(0, -3).join(' ')} ${w.slice(-3).join(NB)}`;
+  };
   const expect = (text) => {
-    const parts = text.split(/(?<=[.!?\u061F])\s+/);
-    if (parts.length < 2) {
-      const w = text.split(/ +/);
-      return w.length <= 3 ? w.join(NB) : `${w.slice(0, -3).join(' ')} ${w.slice(-3).join(NB)}`;
-    }
+    const parts = text.split(/(?<=[.!?\u061F]["'\u2019\u201D\u00BB\u00AB)\]}]*)\s+/);
+    if (parts.length < 2) return three(text);
     const last = parts.pop();
+    if (last.split(/ +/).length > 6) return three(text);
     return `${text.slice(0, text.length - last.length)}${last.split(/ +/).join(NB)}`;
   };
   const words = { en: 4, ar: 5 };
@@ -293,12 +312,61 @@ if (keepMod && en && ar) {
     check(`${lang}: planted (a539370's last-three-words glue) is caught`, keepMod.keepLastWords(W) !== expect(W));
     check(`${lang}: planted (no glue) is caught`, W !== expect(W));
   }
+  // Objection 9: a last sentence of more than six words falls back to the last three words.
+  const long = 'First part. one two three four five six seven';
+  const six = 'First part. one two three four five six';
+  check('a last sentence of 7 words: the last three words only', keepMod.keepLastSentence(long) === `First part. one two three four five${NB}six${NB}seven` && keepMod.keepLastSentence(long) === expect(long));
+  check('a last sentence of 6 words: glued whole', keepMod.keepLastSentence(six) === `First part. one${NB}two${NB}three${NB}four${NB}five${NB}six` && keepMod.keepLastSentence(six) === expect(six));
+  // Objection 10: a stop followed by closing quotes or brackets, then a space, is a sentence stop.
+  // Five-word last sentences: the three-word fallback and the whole-sentence glue differ there.
+  const quoted = [`He said "done." Then it ended at last.`, `He said 'done.' Then it ended at last.`, `It ended (twice.) Then it ended at last.`, `He said \u201Cdone.\u201D Then it ended at last.`, `He said \u00ABdone.\u00BB Then it ended at last.`, `A b\u061F\u00BB Then it ended at last.`];
+  for (const q of quoted) check(`closing mark after the stop: ${JSON.stringify(q.slice(0, 18))}... starts the last sentence at "Then"`, keepMod.lastSentenceStart(q) === q.indexOf('Then') && keepMod.keepLastSentence(q) === expect(q));
+  // Planted: 9298eb8's helper (no cap, no closing marks) must be caught by the same judge.
+  const old = (text) => {
+    for (let i = text.length - 2; i >= 0; i--) if (/[.!?\u061F]/.test(text[i]) && /\s/.test(text[i + 1])) { let j = i + 1; while (j < text.length && /\s/.test(text[j])) j++; return text.slice(0, j) + text.slice(j).replace(/ +/g, NB); }
+    return keepMod.keepLastWords(text);
+  };
+  check('planted: 9298eb8 keepLastSentence on a 7-word last sentence is caught', old(long) !== expect(long));
+  check('planted: 9298eb8 keepLastSentence after a closing quote is caught', old(quoted[0]) !== expect(quoted[0]));
+  check('planted: a judge-blind twin (closing marks ignored) differs on every quoted case', quoted.every((q) => old(q) !== expect(q)));
   // No sentence stop: the last three words.
   const one = 'one two three four five';
   check('no sentence stop: falls back to the last three words', keepMod.keepLastSentence(one) === `one two three${NB}four${NB}five` && keepMod.keepLastSentence(one) === expect(one));
   check('a stop without a space after it (a decimal, "e.g.x") is not a sentence end', keepMod.lastSentenceStart('Pi is 3.14 today') === -1);
   check('the Arabic question mark ends a sentence', keepMod.lastSentenceStart('a b\u061F c d.') === 5);
   check('keepLastWords still keeps a short text whole and leaves single words alone', keepMod.keepLastWords('a b') === `a${NB}b` && keepMod.keepLastWords('one') === 'one');
+}
+
+// --- 8. the page name and the lone particles (the owner's iPhone, 393 pt, on 9298eb8) ---------
+console.log('');
+console.log('8. "Ask page" kept whole and no line ending on a lone particle (keepSubjectDeleteWarning, keepSubjectDeleteKept):');
+if (keepMod && en && ar) {
+  const NB = '\u00A0';
+  const list = [...keepMod.KEEP_TOGETHER_SUBJECT_DELETE];
+  // The judge's reading: a lone particle is a word of one or two letters (marks not counted) with no
+  // punctuation after it; the space after it must be a no-break space, every phrase's inner space too,
+  // and the last sentence's spaces too (section 7).
+  const lone = (w) => !/\p{P}$/u.test(w) && (w.match(/\p{L}/gu) || []).length >= 1 && (w.match(/\p{L}/gu) || []).length <= 2;
+  const breaksAfterParticle = (out) => out.split(' ').slice(0, -1).some((seg) => lone(seg.split(NB).pop()));
+  const phraseBreakable = (out) => list.some((p) => out.includes(p));
+  for (const [lang, dict] of [['en', en], ['ar', ar]]) {
+    const L = dict.dashboard.subjectSettings;
+    const W = keepMod.keepSubjectDeleteWarning(L.deleteWarning);
+    const K = keepMod.keepSubjectDeleteKept(L.deleteKept);
+    check(`${lang}: the warning page name is one unbreakable run`, !phraseBreakable(W) && list.slice(3).some((p) => W.includes(p.replace(/ /g, NB))));
+    check(`${lang}: the warning's last sentence is still glued whole (both rules hold at once)`, (() => { const at = keepMod.lastSentenceStart(L.deleteWarning); return at > 0 && !W.slice(W.length - (L.deleteWarning.length - at)).includes(' '); })());
+    check(`${lang}: no breakable space after a lone particle in the warning or the kept line`, !breaksAfterParticle(W) && !breaksAfterParticle(K));
+    check(`${lang}: only spaces change (the strings are the approved ones)`, W.replace(/\u00A0/g, ' ') === L.deleteWarning && K.replace(/\u00A0/g, ' ') === L.deleteKept);
+    // Planted: 9298eb8's warning (keepLastSentence alone) and its plain kept line must both be caught.
+    check(`${lang}: planted (9298eb8's warning) is caught: the page name breakable`, phraseBreakable(keepMod.keepLastSentence(L.deleteWarning)));
+    check(`${lang}: planted (9298eb8's warning) is caught: a breakable space after a particle`, breaksAfterParticle(keepMod.keepLastSentence(L.deleteWarning)));
+    check(`${lang}: planted (9298eb8's kept line, plain) is caught`, breaksAfterParticle(L.deleteKept));
+  }
+  check('a word ending in punctuation is not a lone particle ("is." and a two-letter word before the Arabic comma)', !keepMod.isLoneParticle('is.') && !keepMod.isLoneParticle('ab\u060C') && keepMod.isLoneParticle('in') && keepMod.isLoneParticle('\u0641\u064A'));
+  check('marks are not letters (a two-letter word with a shadda and a tanween is still two letters)', keepMod.isLoneParticle('\u0623\u064A\u0651\u064B'));
+  check('glueShortWords chains: "in it are" becomes one run', keepMod.glueShortWords('everything in it are deleted') === `everything in${NB}it${NB}are deleted`);
+  check('glueShortWords leaves a short last word alone (nothing follows it)', keepMod.glueShortWords('the end is') === 'the end is');
+  check('planted: a twin that ignores punctuation would glue "is." and is caught', keepMod.glueShortWords('stays as it is. Deleting') === `stays as${NB}it${NB}is. Deleting`);
 }
 
 console.log('');

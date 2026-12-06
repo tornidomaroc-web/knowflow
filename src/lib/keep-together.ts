@@ -182,8 +182,20 @@ export function keepTogetherApple(text: string): string {
  * three labels. scripts/design-c/subjectdelete.mjs (check 39) reads this
  * list: a delete button whose label spans two lines fails, and each phrase is
  * forced apart on every Arabic AFTER case and must be flagged.
+ *
+ * The warning's page name (the owner's iPhone, 393 pt, after #370 merged at
+ * 9298eb8, 2026-12-06): the Arabic warning (deleteWarning) ended its second
+ * line on the word for "page" and began the next with the Ask page's name, so
+ * "Ask page" read as two things. The fourth entry is the last two words
+ * before the warning's first sentence stop, read from ar.ts by script and
+ * written as code points; the fifth is its English twin. The warning goes
+ * through keepSubjectDeleteWarning() (below), which applies this list AND
+ * keepLastSentence(), so both rules hold at once. The whole list is applied
+ * to the warning, so the warning's opening words, which hold the
+ * "Delete subject" phrase inside a longer word, are glued as well (harmless:
+ * two short words at a line start).
  */
-export const KEEP_TOGETHER_SUBJECT_DELETE = ['\u0627\u062D\u0630\u0641 \u0646\u0647\u0627\u0626\u064A\u064B\u0627', '\u0623\u0628\u0642\u0650 \u0627\u0644\u0645\u0627\u062F\u0629', '\u062D\u0630\u0641 \u0627\u0644\u0645\u0627\u062F\u0629'] as const;
+export const KEEP_TOGETHER_SUBJECT_DELETE = ['\u0627\u062D\u0630\u0641 \u0646\u0647\u0627\u0626\u064A\u064B\u0627', '\u0623\u0628\u0642\u0650 \u0627\u0644\u0645\u0627\u062F\u0629', '\u062D\u0630\u0641 \u0627\u0644\u0645\u0627\u062F\u0629', '\u0635\u0641\u062D\u0629 \u0627\u0633\u0623\u0644', 'Ask conversations'] as const;
 
 const SUBJECT_DELETE_PATTERN = new RegExp(KEEP_TOGETHER_SUBJECT_DELETE.map((p) => p.split(' ').join('[ \u00A0]+')).join('|'), 'g');
 
@@ -235,17 +247,28 @@ export function keepLastWords(text: string, n: number = LAST_LINE_WORDS): string
  * followed by a space, i.e. the last stop before the final one. With no such
  * stop, keepLastWords() (the last three words). scripts/design-c/subjectdelete.mjs
  * (check 39) holds the same rule: no line may end inside that sentence.
+ *
+ * Two limits (objections 9 and 10 on #370, taken 2026-12-06):
+ *  - a last sentence of more than LAST_SENTENCE_MAX_WORDS words is not glued
+ *    whole (one unbreakable run that long could not fit a 360 pt line and
+ *    would overflow); it falls back to keepLastWords() (the last three words);
+ *  - a stop followed by closing quotes or brackets (SENTENCE_CLOSERS: " ' and
+ *    the curly and Arabic quotes, ) ] }) and then a space is a sentence stop
+ *    too, so `... "done." Next` starts its last sentence at "Next".
  */
 export const SENTENCE_STOP = /[.!?\u061F]/;
+export const SENTENCE_CLOSERS = /["'\u2019\u201D\u00BB\u00AB)\]}]/;
+export const LAST_SENTENCE_MAX_WORDS = 6;
 
 /** Where the last sentence starts (after its leading space), or -1 if the text has one sentence. */
 export function lastSentenceStart(text: string): number {
   for (let i = text.length - 2; i >= 0; i--) {
-    if (SENTENCE_STOP.test(text[i]) && /\s/.test(text[i + 1])) {
-      let j = i + 1;
-      while (j < text.length && /\s/.test(text[j])) j++;
-      return j < text.length ? j : -1;
-    }
+    if (!SENTENCE_STOP.test(text[i])) continue;
+    let j = i + 1;
+    while (j < text.length && SENTENCE_CLOSERS.test(text[j])) j++;
+    if (j >= text.length || !/\s/.test(text[j])) continue;
+    while (j < text.length && /\s/.test(text[j])) j++;
+    return j < text.length ? j : -1;
   }
   return -1;
 }
@@ -253,5 +276,39 @@ export function lastSentenceStart(text: string): number {
 export function keepLastSentence(text: string): string {
   const at = lastSentenceStart(text);
   if (at < 0) return keepLastWords(text);
-  return text.slice(0, at) + text.slice(at).replace(/ +/g, '\u00A0');
+  const tail = text.slice(at);
+  if (tail.split(/[ \u00A0]+/).filter(Boolean).length > LAST_SENTENCE_MAX_WORDS) return keepLastWords(text);
+  return text.slice(0, at) + tail.replace(/ +/g, '\u00A0');
+}
+
+/**
+ * NO LINE ENDS ON A LONE PARTICLE (the owner's iPhone report on 9298eb8,
+ * 2026-12-06, check 39's second new rule): a word of one or two letters is
+ * glued to the word after it with a no-break space, so it can never end a
+ * line. Letters are counted without marks (harakat, shadda). A word that
+ * ends in punctuation (a comma, a stop) is not a lone particle: it closes a
+ * clause, and a line may end there (the Arabic kept line's pronoun before
+ * its Arabic comma, the English "is."). Used on the subject delete warning
+ * and kept line only; the approved strings are not changed.
+ */
+export const SHORT_WORD_LETTERS = 2;
+
+export function isLoneParticle(word: string): boolean {
+  if (/\p{P}$/u.test(word)) return false;
+  const letters = (word.match(/\p{L}/gu) || []).length;
+  return letters >= 1 && letters <= SHORT_WORD_LETTERS;
+}
+
+export function glueShortWords(text: string): string {
+  return text.replace(/(?<=^|\s)(\S+) +(?=\S)/gu, (m, word: string) => (isLoneParticle(word) ? `${word}\u00A0` : m));
+}
+
+/** The subject delete warning: its kept phrases, its whole last sentence, no line ending on a particle. */
+export function keepSubjectDeleteWarning(text: string): string {
+  return glueShortWords(keepLastSentence(keepTogetherSubjectDelete(text)));
+}
+
+/** The subject delete kept line: no line ending on a particle. */
+export function keepSubjectDeleteKept(text: string): string {
+  return glueShortWords(text);
 }
