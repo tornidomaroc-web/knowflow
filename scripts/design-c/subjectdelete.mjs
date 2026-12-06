@@ -20,7 +20,8 @@
  *      are the approved strings, none clipped; each of the two buttons on one
  *      line, at least 44 px, not clipped; every KEEP_TOGETHER_SUBJECT_DELETE
  *      phrase present on one line; the warning's last line holds at least
- *      three words (keepLastWords). The picture (`-confirm.png`).
+ *      three words, and its whole last sentence sits on one line (no line
+ *      ends inside it; keepLastSentence). The picture (`-confirm.png`).
  *   C. "Keep subject": the form is back and focus is on the delete button.
  *   D. delete button, then Escape: the sheet closes, 0 DELETE requests; again
  *      with a tap on the backdrop: closes, 0 requests.
@@ -42,12 +43,13 @@
  *   wrap    "Delete permanently" squeezed to 70 px      (B)
  *   glue    ar only: a kept phrase's no-break space made plain and its
  *           button squeezed so it breaks                (B)
- *   tail    ar, app shell: the warning's glue removed (its no-break spaces
- *           made plain, the text 90b268a drew), which left its last two
- *           words alone at 390 and 360, light and dark (the owner's review of
- *           #370): B must flag the warning's last line. On every other case
- *           the same plant runs as "tail-witness" (reported, not required:
- *           there the unglued text may not orphan).
+ *   tail    the warning's glue removed (the text 90b268a drew): required on
+ *           every Arabic case and English 390, where it orphaned in a539370's
+ *           run (sdRequired); "tail-witness" on English 360.
+ *   three   a539370's glue (the last three words only), which ended the
+ *           Arabic middle line on the last sentence's first word (the
+ *           owner's review of #370 at e518694): required on every Arabic
+ *           case; "three-witness" on English.
  *   clip    the title cut to 10 px with overflow hidden (B)
  *   back    focus taken off the delete button after Keep (C)
  *   escape  a DELETE sent after Escape                  (D must count it)
@@ -59,7 +61,14 @@
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-export const SD_KINDS = ['short', 'outside', 'form', 'focus', 'wrap', 'glue', 'tail', 'clip', 'back', 'escape', 'double'];
+export const SD_KINDS = ['short', 'outside', 'form', 'focus', 'wrap', 'glue', 'tail', 'three', 'clip', 'back', 'escape', 'double'];
+
+/**
+ * Where a warning plant MUST be flagged (a539370's run, design-c 47584540806, is the evidence):
+ * no glue orphaned the warning on every Arabic case and on English at 390; a539370's three-word glue
+ * split the Arabic last sentence. Elsewhere the plant runs as "<kind>-witness": reported, not required.
+ */
+export const sdRequired = (kind, c) => (kind === 'tail' ? c.locale === 'ar' || c.view.width === 390 : c.locale === 'ar');
 
 /** KEEP_TOGETHER_SUBJECT_DELETE, read from src/lib/keep-together.ts (its entries are written as \u escapes). */
 export function keepSubjectDeleteList(root) {
@@ -175,6 +184,9 @@ export function subjectDeleteRead(e) {
   const warn = view.querySelector('[data-kf-subject-delete-warning]') || (title && title.nextElementSibling);
   if (warn) {
     const boxes = [];
+    // Where each word starts in the warning's whole text, for the sentence rule below.
+    const starts = [];
+    let base = 0;
     const walk = document.createTreeWalker(warn, NodeFilter.SHOW_TEXT);
     for (let t = walk.nextNode(); t; t = walk.nextNode()) {
       // \S: \s takes the no-break space too, so a glued tail counts as its words.
@@ -183,8 +195,9 @@ export function subjectDeleteRead(e) {
         r.setStart(t, w.index);
         r.setEnd(t, w.index + w[0].length);
         const q = [...r.getClientRects()].filter((x) => x.width > 0 && x.height > 0).pop();
-        if (q) boxes.push((q.top + q.bottom) / 2);
+        if (q) { boxes.push((q.top + q.bottom) / 2); starts.push(base + w.index); }
       }
+      base += t.data.length;
     }
     const lh = parseFloat(getComputedStyle(warn).lineHeight) || 20;
     const lastMid = Math.max(...boxes);
@@ -192,6 +205,21 @@ export function subjectDeleteRead(e) {
     const nLines = boxes.reduce((acc, y) => (acc.some((a) => Math.abs(a - y) < lh / 2) ? acc : [...acc, y]), []).length;
     m.warningLastLine = { words: onLast, lines: nLines, of: boxes.length };
     if (boxes.length >= 3 && onLast < 3) f.push(`${T}: the warning's last line holds ${onLast} word(s), want at least 3`);
+    // The owner's review of #370 at e518694: the whole last sentence sits on one line (no line ends
+    // inside it). The sentence: what follows the last stop (. ! ? or U+061F) that a space follows,
+    // the rule keepLastSentence() uses; written as char codes so no Arabic is typed here.
+    const text = warn.textContent;
+    const stops = ['.', '!', '?', String.fromCharCode(0x61f)];
+    let from = -1;
+    for (let i = text.length - 2; i >= 0; i--) {
+      if (stops.includes(text[i]) && /\s/.test(text[i + 1])) { from = i + 1; break; }
+    }
+    if (from > 0) {
+      const ys = boxes.filter((_, k) => starts[k] >= from);
+      const sLines = ys.reduce((acc, y) => (acc.some((a) => Math.abs(a - y) < lh / 2) ? acc : [...acc, y]), []).length;
+      m.warningLastSentence = { words: ys.length, lines: sLines };
+      if (sLines > 1) f.push(`${T}: the warning's last sentence (${ys.length} words) spans ${sLines} lines: a line ends inside it`);
+    } else m.warningLastSentence = { words: 0, lines: 0 };
   } else f.push(`${T}: no warning`);
   if (!e.failed && view.querySelector('[data-kf-subject-delete-failed]')) f.push(`${T}: the failed line shows before any failure`);
   const cs = getComputedStyle(view);
@@ -266,16 +294,25 @@ export function subjectDeleteForce(kind, e) {
     b.style.height = 'auto';
     try { return read({ ...e, step: 'confirm' }); } finally { if (t) t.data = was; undo(); }
   }
-  if (kind === 'tail') {
-    // The glue removed: the warning as 90b268a drew it (its no-break spaces made plain).
+  if (kind === 'tail' || kind === 'three') {
+    // tail: the glue removed (the warning as 90b268a drew it, its no-break spaces made plain).
+    // three: a539370's glue (only the last three words joined), which split the Arabic last sentence.
     const p = document.querySelector('[data-kf-subject-delete-warning]');
     const t = p && [...p.childNodes].find((n) => n.nodeType === 3);
     if (!t) return 'ERR no warning text';
     const was = t.data;
-    t.data = was.replace(/ /g, ' ');
+    const nb = String.fromCharCode(160);
+    const plain = was.split(nb).join(' ');
+    let next = plain;
+    if (kind === 'three') {
+      const parts = plain.split(/( +)/);
+      for (let i = parts.length - 2, g = 0; i > 0 && g < 2; i -= 2) if (/^ +$/.test(parts[i])) { parts[i] = nb; g++; }
+      next = parts.join('');
+    }
+    t.data = next;
     try {
       const said = read({ ...e, step: 'confirm' });
-      return said && /warning's last line/.test(said) ? said : null;
+      return said && /warning's last (line|sentence)/.test(said) ? said : null;
     } finally { t.data = was; }
   }
   if (kind === 'clip') {
@@ -401,7 +438,7 @@ async function one(browser, base, c, font, S, keep) {
     if (c.dir) { const p = join(c.dir, `${c.name}-confirm.png`); await tab.screenshot({ path: p, type: 'png' }); pngs.push(p); }
     for (const k of ['form', 'focus', 'wrap', 'clip']) await force(k, {});
     if (c.locale === 'ar') await force('glue', {});
-    await force('tail', {}, c.locale === 'ar' && c.platform === 'native' ? 'tail' : 'tail-witness');
+    for (const k of ['tail', 'three']) await force(k, {}, sdRequired(k, c) ? k : `${k}-witness`);
 
     // C. Keep: the form is back, focus on the delete button.
     await tab.tap('[data-kf-subject-delete-keep]');
@@ -496,7 +533,7 @@ export async function subjectDeleteRun({ browser, sides, out, font, ua, views, s
     }
   }
   const rows = [];
-  const forced = Object.fromEntries([...SD_KINDS, 'tail-witness'].map((k) => [k, { ran: 0, caught: 0 }]));
+  const forced = Object.fromEntries([...SD_KINDS, 'tail-witness', 'three-witness'].map((k) => [k, { ran: 0, caught: 0 }]));
   let failures = 0;
   for (const side of ['before', 'after']) {
     mkdirSync(join(dir, side), { recursive: true });
@@ -505,9 +542,9 @@ export async function subjectDeleteRun({ browser, sides, out, font, ua, views, s
       const r = await one(browser, sides[side], { ...c, force: side === 'after', dir: join(dir, side) }, font, strings[c.locale], keep);
       rows.push({ side, ...r, pngs: r.pngs.map((p) => `subject-delete/${side}/${p.split(/[\\/]/).pop()}`) });
       const ms = r.measured;
-      const facts = `warning last line ${ms.confirm?.warningLastLine ? `${ms.confirm.warningLastLine.words} of ${ms.confirm.warningLastLine.of} words, ${ms.confirm.warningLastLine.lines} lines` : '-'}; button ${ms.form?.['delete button'] ? `${ms.form['delete button'].h} px` : '-'}; confirm focus ${ms.confirm?.focus ?? '-'}; back focus ${ms.back?.focus ?? '-'}; DELETE on close ${ms.deleteAfterClose ?? '-'}, one press ${ms.deleteOnePress ?? '-'}, on 200 ${ms.deleteOn200 ?? '-'}; home ${ms.wentHome ?? '-'}`;
+      const facts = `warning last line ${ms.confirm?.warningLastLine ? `${ms.confirm.warningLastLine.words} of ${ms.confirm.warningLastLine.of} words, ${ms.confirm.warningLastLine.lines} lines` : '-'}; last sentence ${ms.confirm?.warningLastSentence ? `${ms.confirm.warningLastSentence.words} words on ${ms.confirm.warningLastSentence.lines} line(s)` : '-'}; forced ${r.forced.filter((x) => /^(tail|three)/.test(x.kind)).map((x) => `${x.kind} ${x.caught ? 'flagged' : 'not flagged'}`).join(', ') || '-'}; button ${ms.form?.['delete button'] ? `${ms.form['delete button'].h} px` : '-'}; confirm focus ${ms.confirm?.focus ?? '-'}; back focus ${ms.back?.focus ?? '-'}; DELETE on close ${ms.deleteAfterClose ?? '-'}, one press ${ms.deleteOnePress ?? '-'}, on 200 ${ms.deleteOn200 ?? '-'}; home ${ms.wentHome ?? '-'}`;
       if (side === 'after') {
-        for (const x of r.forced) { forced[x.kind].ran++; if (x.caught) forced[x.kind].caught++; else console.log(`  forced "${x.kind}" ${x.kind === 'tail-witness' ? 'not flagged (witness, not required)' : 'NOT caught'} on ${c.name}: ${x.said}`); }
+        for (const x of r.forced) { forced[x.kind].ran++; if (x.caught) forced[x.kind].caught++; else console.log(`  forced "${x.kind}" ${/-witness$/.test(x.kind) ? 'not flagged (witness, not required)' : 'NOT caught'} on ${c.name}: ${x.said}`); }
         if (r.findings.length) { failures += r.findings.length; console.log(`FAIL check 39 after  ${c.name}: ${r.findings.join('; ')} [${facts}]`); }
         else console.log(`ok   check 39 after  ${c.name}: ${facts}`);
       } else {

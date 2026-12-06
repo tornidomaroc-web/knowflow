@@ -43,8 +43,8 @@
  *   page (replace, no retry); after going home or to login, a page that has
  *   not left 3 s later is sent there with window.location.assign. The three
  *   button labels go through keepTogetherSubjectDelete (one line each in
- *   Arabic); the warning's last three words are glued (keepLastWords), so
- *   its last line never holds one or two words alone.
+ *   Arabic); the warning's whole last sentence is glued (keepLastSentence),
+ *   so it sits on one line and no line ends inside it.
  *
  * `demo` is for the preview page only (design-c): the sheet opens at once in
  * a fixed state, and Save and Delete never send anything.
@@ -61,7 +61,7 @@ import { saveSubjectSettings, trimSubjectName } from '@/lib/subject-settings';
 import { createClient } from '@/lib/supabase/client';
 import { useSingleFlight } from '@/lib/use-single-flight';
 import { deleteSubjectAndGoHome, type SubjectDeleteOutcome } from '@/lib/subject-delete-client';
-import { keepLastWords, keepTogetherSubjectDelete } from '@/lib/keep-together';
+import { keepLastSentence, keepTogetherSubjectDelete } from '@/lib/keep-together';
 
 export interface SubjectSettingsLabels {
   open: string;
@@ -508,7 +508,7 @@ function SubjectDeleteConfirm({
       >
         {labels.deleteTitle}
       </h2>
-      <p id={warnId} data-kf-subject-delete-warning="" className="mt-3 text-sm text-foreground">{keepLastWords(labels.deleteWarning)}</p>
+      <p id={warnId} data-kf-subject-delete-warning="" className="mt-3 text-sm text-foreground">{keepLastSentence(labels.deleteWarning)}</p>
       <p data-kf-subject-delete-kept="" className="mt-3 text-sm text-muted-foreground">{labels.deleteKept}</p>
 
       {failed ? (

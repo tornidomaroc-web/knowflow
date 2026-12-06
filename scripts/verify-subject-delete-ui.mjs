@@ -35,9 +35,10 @@
  *      deleteConfirm, deleteKeep and deleteOpen; the Arabic buttons carry the
  *      no-break space; the English ones are untouched.
  *   6. THE STRINGS: the eight English values as decided.
- *   7. THE WARNING'S LAST LINE: keepLastWords glues the last three words of
- *      the warning (two no-break spaces, ar and en), the strings unchanged;
- *      a planted helper that glues two words is caught.
+ *   7. THE WARNING'S LAST SENTENCE: keepLastSentence glues the warning's
+ *      whole last sentence (en 4 words, ar 5), found by script after the last
+ *      sentence stop, the strings unchanged; with no stop, the last three
+ *      words; a539370's three-word glue and no glue are both caught.
  *
  * Usage:
  *   node --experimental-strip-types scripts/verify-subject-delete-ui.mjs
@@ -198,7 +199,7 @@ if (sheetMod && en && ar && keepMod) {
     const dialogName = (html) => html.match(/role="dialog" aria-modal="true" aria-label="([^"]*)"/)?.[1];
     check(`${lang}: the sheet is named by the confirm title`, dialogName(conf) === esc(L.deleteTitle) && dialogName(open) === esc(L.title), `${dialogName(conf)} / ${dialogName(open)}`);
     check(`${lang}: the title, focusable by script only (tabindex -1)`, new RegExp(`<h2 [^>]*tabindex="-1"[^>]*data-kf-subject-delete-title=""[^>]*>${reEsc(esc(L.deleteTitle))}</h2>`, 'i').test(conf));
-    check(`${lang}: the warning (its last three words glued) and the kept line`, conf.includes(`>${esc(keepMod.keepLastWords(L.deleteWarning))}</p>`) && conf.includes(`>${esc(L.deleteKept)}</p>`));
+    check(`${lang}: the warning (its last sentence glued) and the kept line`, conf.includes(`>${esc(keepMod.keepLastSentence(L.deleteWarning))}</p>`) && conf.includes(`>${esc(L.deleteKept)}</p>`));
     const iC = conf.indexOf('data-kf-subject-delete-confirm');
     const iK = conf.indexOf('data-kf-subject-delete-keep');
     check(`${lang}: "${L.deleteConfirm}" then "${L.deleteKeep}", both full width`, iC > 0 && iK > iC && conf.includes(`>${kt(L.deleteConfirm)}</button>`) && conf.includes(`>${kt(L.deleteKeep)}</button>`) && (conf.match(/data-kf-subject-delete-(confirm|keep)=""[^>]*\bw-full\b/g) || []).length === 2);
@@ -221,7 +222,7 @@ const src = read('src/components/materials/SubjectSettings.tsx');
 check('the sheet does not close while the request runs (Escape and the backdrop both call onClose)', /onClose=\{\(\) => \{\s*if \(!deleting\.current\) setOpen\(false\);\s*\}\}/.test(src));
 check('the flag is set before the request and cleared only on failure', /deleting\.current = true;\s*const outcome = await deleteSubjectAndGoHome\(subjectId, locale, router\);\s*\/\/[^\n]*\n\s*if \(outcome === 'failed'\) deleting\.current = false;/.test(src));
 check('the press goes through useSingleFlight and stops once the subject is gone (or the session ended)', /const confirm = once\(async \(\) => \{\s*if \(demo \|\| gone\.current\) return;/.test(src) && /if \(outcome === 'gone' \|\| outcome === 'signin'\) \{\s*gone\.current = true;/.test(src));
-check('the warning goes through keepLastWords', /data-kf-subject-delete-warning=""[^>]*>\{keepLastWords\(labels\.deleteWarning\)\}<\/p>/.test(src));
+check('the warning goes through keepLastSentence', /data-kf-subject-delete-warning=""[^>]*>\{keepLastSentence\(labels\.deleteWarning\)\}<\/p>/.test(src));
 check('the title takes focus when the confirm view arrives', /useEffect\(\(\) => \{\s*titleRef\.current\?\.focus\(\);\s*\}, \[\]\);/.test(src));
 check('Keep returns focus to the delete button', /if \(focusDelete\) deleteRef\.current\?\.focus\(\);/.test(src) && /setReturning\(true\);\s*onView\('form'\);/.test(src));
 check('the sheet label follows the view', /label=\{view === 'confirm' \? labels\.deleteTitle : labels\.title\}/.test(src));
@@ -263,27 +264,41 @@ const WANT = {
 for (const [k, v] of Object.entries(WANT)) check(`en ${k}`, en?.dashboard?.subjectSettings?.[k] === v);
 for (const k of Object.keys(WANT)) check(`ar ${k} is set (docs/copy/ARABIC_STRINGS_app_v18.md; verify-arabic-copy asserts the value)`, typeof ar?.dashboard?.subjectSettings?.[k] === 'string' && ar.dashboard.subjectSettings[k].length > 0);
 
-// --- 7. the warning's last line ----------------------------------------------------------------
+// --- 7. the warning's last sentence ------------------------------------------------------------
 console.log('');
-console.log("7. the warning's last line (keepLastWords):");
+console.log("7. the warning's last sentence (keepLastSentence):");
 if (keepMod && en && ar) {
   const NB = '\u00A0';
-  // Glued as the owner asked: the last three words joined by no-break spaces, every other space plain.
-  const judgeTail = (fn, text) => {
-    const out = fn(text);
-    const words = text.split(/ +/);
-    const tail = words.slice(-3).join(NB);
-    const head = words.slice(0, -3).join(' ');
-    return out === `${head} ${tail}` && out.replace(/\u00A0/g, ' ') === text;
+  // The judge's own reading of the rule (not the helper's code): the last sentence is what follows the
+  // last ". " (or "! ", "? ", the Arabic question mark and a space); every space in it is a no-break
+  // space, every other space plain. With no such stop, the last three words.
+  const expect = (text) => {
+    const parts = text.split(/(?<=[.!?\u061F])\s+/);
+    if (parts.length < 2) {
+      const w = text.split(/ +/);
+      return w.length <= 3 ? w.join(NB) : `${w.slice(0, -3).join(' ')} ${w.slice(-3).join(NB)}`;
+    }
+    const last = parts.pop();
+    return `${text.slice(0, text.length - last.length)}${last.split(/ +/).join(NB)}`;
   };
+  const words = { en: 4, ar: 5 };
   for (const [lang, dict] of [['en', en], ['ar', ar]]) {
     const W = dict.dashboard.subjectSettings.deleteWarning;
-    check(`${lang}: the warning ends with its last three words glued (two no-break spaces), the rest unchanged`, judgeTail(keepMod.keepLastWords, W) && (keepMod.keepLastWords(W).match(/\u00A0/g) || []).length === 2);
+    const out = keepMod.keepLastSentence(W);
+    const n = (out.match(/\u00A0/g) || []).length;
+    check(`${lang}: the whole last sentence glued (${words[lang]} words, ${words[lang] - 1} no-break spaces), the rest unchanged`, out === expect(W) && n === words[lang] - 1 && out.replace(/\u00A0/g, ' ') === W, `${n} no-break space(s)`);
+    check(`${lang}: the sentence was found by script (lastSentenceStart > 0)`, keepMod.lastSentenceStart(W) > 0);
     check(`${lang}: the approved string has no no-break space (the glue is render-time only)`, !W.includes(NB));
-    const planted = (t) => t.replace(/ (\S+)$/, `${NB}$1`); // the last two words only
-    check(`${lang}: planted (two words glued) is caught`, !judgeTail(planted, W));
+    // Planted: the three-word glue of a539370 must not pass for the sentence glue.
+    check(`${lang}: planted (a539370's last-three-words glue) is caught`, keepMod.keepLastWords(W) !== expect(W));
+    check(`${lang}: planted (no glue) is caught`, W !== expect(W));
   }
-  check('the helper keeps a short text whole and leaves single words alone', keepMod.keepLastWords('a b') === `a${NB}b` && keepMod.keepLastWords('one') === 'one');
+  // No sentence stop: the last three words.
+  const one = 'one two three four five';
+  check('no sentence stop: falls back to the last three words', keepMod.keepLastSentence(one) === `one two three${NB}four${NB}five` && keepMod.keepLastSentence(one) === expect(one));
+  check('a stop without a space after it (a decimal, "e.g.x") is not a sentence end', keepMod.lastSentenceStart('Pi is 3.14 today') === -1);
+  check('the Arabic question mark ends a sentence', keepMod.lastSentenceStart('a b\u061F c d.') === 5);
+  check('keepLastWords still keeps a short text whole and leaves single words alone', keepMod.keepLastWords('a b') === `a${NB}b` && keepMod.keepLastWords('one') === 'one');
 }
 
 console.log('');

@@ -215,9 +215,43 @@ export function keepLastWords(text: string, n: number = LAST_LINE_WORDS): string
   let glued = 0;
   for (let i = parts.length - 2; i > 0 && glued < n - 1; i -= 2) {
     if (/^ +$/.test(parts[i])) {
-      parts[i] = ' ';
+      parts[i] = '\u00A0';
       glued++;
     }
   }
   return parts.join('');
+}
+
+/**
+ * THE LAST SENTENCE OF A PARAGRAPH KEPT WHOLE ON ONE LINE (the owner's review
+ * of PR #370 at e518694, 2026-12-06): gluing only the last three words of the
+ * Arabic delete warning pulled one more word onto the last line and left the
+ * last sentence's first word (its negation) alone at the end of the line
+ * above. Now every space inside the last sentence becomes a no-break space at
+ * render time; the approved string is not changed.
+ *
+ * The last sentence is found by script, not by a count: the text after the
+ * last sentence stop (. ! ? or the Arabic question mark U+061F) that is
+ * followed by a space, i.e. the last stop before the final one. With no such
+ * stop, keepLastWords() (the last three words). scripts/design-c/subjectdelete.mjs
+ * (check 39) holds the same rule: no line may end inside that sentence.
+ */
+export const SENTENCE_STOP = /[.!?\u061F]/;
+
+/** Where the last sentence starts (after its leading space), or -1 if the text has one sentence. */
+export function lastSentenceStart(text: string): number {
+  for (let i = text.length - 2; i >= 0; i--) {
+    if (SENTENCE_STOP.test(text[i]) && /\s/.test(text[i + 1])) {
+      let j = i + 1;
+      while (j < text.length && /\s/.test(text[j])) j++;
+      return j < text.length ? j : -1;
+    }
+  }
+  return -1;
+}
+
+export function keepLastSentence(text: string): string {
+  const at = lastSentenceStart(text);
+  if (at < 0) return keepLastWords(text);
+  return text.slice(0, at) + text.slice(at).replace(/ +/g, '\u00A0');
 }
