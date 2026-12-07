@@ -686,6 +686,38 @@ jobs:
       - name: Verify App Store purchases verify to Apple's pinned root only, and grant the one Pro product to the account that bought it
         run: node --experimental-strip-types scripts/verify-apple-iap.mjs
 
+      # No regex lookbehind reaches the client (the app supports iOS 15.0;
+      # WebKit has lookbehind only from 16.4 and throws a SyntaxError on it).
+      # separator.ts built two at module load from #310 (2026-11-07), so signup
+      # and Ask showed "Application error" on iOS 15.0 to 16.3. First the
+      # rewrites are proven byte-equal to the lookbehind forms (20,000
+      # generated answers), then the gate is shown to fail on a planted chunk,
+      # then the real build is scanned: every file under .next/static/chunks,
+      # dependencies included. The build uses the same placeholder public env
+      # as design-c: no secret, no network to production.
+      - name: Verify the lookbehind-free separator and summary lead equal the lookbehind forms byte for byte
+        run: node --experimental-strip-types scripts/verify-no-lookbehind-equal.mjs
+
+      - name: Verify the lookbehind gate fails on a planted chunk
+        run: |
+          set -u
+          d="$RUNNER_TEMP/planted-next"
+          mkdir -p "$d/static/chunks"
+          printf '%s\n' 'var r=RegExp("(?<=a)b");' > "$d/static/chunks/planted.js"
+          if node scripts/verify-no-lookbehind.mjs --dir "$d"; then echo "FAIL the gate passed a planted lookbehind"; exit 1; fi
+          echo "ok   the gate fails on a planted lookbehind"
+
+      - name: Build the web app (placeholder public env, no secrets)
+        env:
+          NEXT_TELEMETRY_DISABLED: '1'
+          NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder-not-a-key
+          NEXT_PUBLIC_SITE_URL: http://127.0.0.1:3000
+        run: npx next build
+
+      - name: No regex lookbehind in any client chunk (iOS 15.0 to 16.3)
+        run: node scripts/verify-no-lookbehind.mjs
+
   # Register #125 (the proof of #72). Drives the REAL readEntitlement through the
   # REAL supabase-js against a throwaway Postgres + PostgREST in Docker holding
   # the subscriptions table's exact definition: a paying user with two rows must
