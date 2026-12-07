@@ -6,8 +6,9 @@ import { resolveLocale } from '@/lib/i18n';
 import { platformFromRequest } from '@/lib/platform';
 import { AI_CONSENT_REFUSAL, aiConsentRefusalMessage, hasAiConsent } from '@/lib/ai-consent';
 import { recordStudyEvent } from '@/lib/study-events';
-import { usageTokens, usageUsd } from '@/lib/usage-cost';
-import { anthropicUsd } from '@/lib/ai-allowance';
+import { usageTokens } from '@/lib/usage-cost';
+import { modelUsd } from '@/lib/ai-allowance';
+import { responseBilled } from '@/lib/page-reader';
 import { checkAiAllowance, recordAiSpend } from '@/lib/ai-allowance-server';
 import { withServerTiming } from '@/lib/server-timing';
 
@@ -232,8 +233,14 @@ async function handlePOST(request: Request) {
       // and before any check on the text, because an empty or rejected summary
       // was still billed. Counts and ids only: no document text, no summary text.
       const tokens = usageTokens(resp.usage);
+      // Priced on the card of the model this route sent (modelUsd).
+      const usd = modelUsd(SUMMARY_MODEL, tokens);
       // The AI allowance: billed, so recorded, before any check on the text.
-      await recordAiSpend(user.id, 'summary', anthropicUsd(tokens));
+      // A refusal before any output is billed only in some categories
+      // (responseBilled, src/lib/page-reader.ts); an unbilled one records 0.
+      // SDK 0.39 types neither the `refusal` stop reason nor `stop_details`.
+      const billed = responseBilled(resp as unknown as Parameters<typeof responseBilled>[0]);
+      await recordAiSpend(user.id, 'summary', billed ? usd : 0);
       console.log(
         JSON.stringify({
           tag: 'kf-usage',
@@ -249,7 +256,7 @@ async function handlePOST(request: Request) {
           source_chars: sourceText.length,
           is_partial: isPartial,
           output_chars: summaryText.length,
-          usd: usageUsd(tokens),
+          usd,
         })
       );
     } catch (e) {

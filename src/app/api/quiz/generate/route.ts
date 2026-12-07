@@ -5,8 +5,9 @@ import { enforceLimit } from '@/lib/rate-limit';
 import { resolveLocale } from '@/lib/i18n';
 import { platformFromRequest } from '@/lib/platform';
 import { AI_CONSENT_REFUSAL, aiConsentRefusalMessage, hasAiConsent } from '@/lib/ai-consent';
-import { usageTokens, usageUsd } from '@/lib/usage-cost';
-import { anthropicUsd } from '@/lib/ai-allowance';
+import { usageTokens } from '@/lib/usage-cost';
+import { modelUsd } from '@/lib/ai-allowance';
+import { responseBilled } from '@/lib/page-reader';
 import { checkAiAllowance, recordAiSpend } from '@/lib/ai-allowance-server';
 import type { ClientQuizItem, Quiz } from '@/types';
 import { withServerTiming } from '@/lib/server-timing';
@@ -300,6 +301,7 @@ async function handlePOST(request: Request) {
     const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY || '' });
 
     let completion = '';
+    let refused = false;
     try {
       const resp = await anthropic.messages.create({
         model: QUIZ_MODEL,
@@ -317,14 +319,21 @@ async function handlePOST(request: Request) {
         ],
       });
       completion = resp.content.map((b) => (b.type === 'text' ? b.text : '')).join('');
+      // SDK 0.39 types neither the `refusal` stop reason nor `stop_details`.
+      const answer = resp as unknown as Parameters<typeof responseBilled>[0];
+      refused = answer.stop_reason === 'refusal';
 
       // ONE `kf-usage` LINE PER CALL, the same tag and token fields `/api/agent`
       // writes, so a quiz's real cost is MEASURED rather than derived (register
       // #80). Logged HERE, before the parse, because a quiz that fails
       // validation and is never stored was still billed. Counts and ids only.
       const tokens = usageTokens(resp.usage);
+      // Priced on the card of the model this route sent (modelUsd).
+      const usd = modelUsd(QUIZ_MODEL, tokens);
       // The AI allowance: billed, so recorded, before any check on the text.
-      await recordAiSpend(user.id, 'quiz', anthropicUsd(tokens));
+      // A refusal before any output is billed only in some categories
+      // (responseBilled, src/lib/page-reader.ts); an unbilled one records 0.
+      await recordAiSpend(user.id, 'quiz', responseBilled(answer) ? usd : 0);
       console.log(
         JSON.stringify({
           tag: 'kf-usage',
@@ -340,11 +349,26 @@ async function handlePOST(request: Request) {
           source_chars: sourceText.length,
           is_partial: isPartial,
           output_chars: completion.length,
-          usd: usageUsd(tokens),
+          usd,
         })
       );
     } catch (e) {
       console.error('quiz/generate: Claude call failed', e);
+      return NextResponse.json(
+        { error: 'Could not generate a quiz right now. Please try again shortly.' },
+        { status: 502 }
+      );
+    }
+
+    // 10b. A REFUSAL IS NOT A QUIZ (big item 7, PR 2). The model declined,
+    //     before any text or part way through: nothing is parsed or stored,
+    //     and the student gets the same retryable 502 as any failed
+    //     generation (the client shows quiz.errors.temporary). The daily quiz
+    //     credit stays used, as after every failure past enforceLimit
+    //     (register #24); the spend was recorded above for what was billed.
+    //     Before this the refusal still reached the parse, and failed there.
+    if (refused) {
+      console.error(`[quiz-refused] not saved: document_id=${document_id} locale=${lang}`);
       return NextResponse.json(
         { error: 'Could not generate a quiz right now. Please try again shortly.' },
         { status: 502 }

@@ -41,7 +41,7 @@
  */
 import type Anthropic from '@anthropic-ai/sdk';
 import { createClient as createSupabaseClient, type SupabaseClient } from '@supabase/supabase-js';
-import { haiku55Usd } from '@/lib/ai-allowance';
+import { modelUsd } from '@/lib/ai-allowance';
 import { recordAiSpend } from '@/lib/ai-allowance-server';
 import type { SessionClient } from '@/lib/ingest-material';
 import { photoForModel, type ModelPhoto } from '@/lib/page-photo-image';
@@ -268,7 +268,7 @@ async function readOnePage(
   // SDK 0.39 types neither the `refusal` stop reason nor `stop_details`.
   const answer = response as unknown as Parameters<typeof responseBilled>[0];
   const billed = responseBilled(answer);
-  const usd = haiku55Usd(response.usage);
+  const usd = modelUsd(PAGE_READ_MODEL, usageTokens(response.usage));
   // Billed, so recorded, before anything looks at the text.
   if (billed) await recordAiSpend(userId, 'page_read', usd);
   console.log(

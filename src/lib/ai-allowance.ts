@@ -113,7 +113,11 @@ export function aiAllowanceRefusalMessage(locale: Locale): string {
 
 // --- prices -------------------------------------------------------------------
 
-/** Claude Haiku 4.5, from the response's `usage` (src/lib/usage-cost.ts). */
+/**
+ * Claude Haiku 4.5's card only, from the response's `usage`
+ * (src/lib/usage-cost.ts). No route prices with this any more: they use
+ * modelUsd (below), which is keyed by the model they sent.
+ */
 export function anthropicUsd(t: UsageTokens): number {
   return usageUsd(t);
 }
@@ -160,6 +164,49 @@ export function haiku55Usd(usage: AnthropicUsage | null | undefined): number {
   const totalNano =
     input * nano(card.input) + output * nano(card.output) + cacheRead * nano(card.cacheRead) + cacheWrite * nano(card.cacheWrite);
   return Math.round(totalNano / 1000) / 1_000_000;
+}
+
+/**
+ * THE ONE PRICE OF A CLAUDE CALL, KEYED BY THE MODEL ID THE ROUTE SENT.
+ *
+ * Every route that calls Claude prices the call here, for the ledger
+ * (recordAiSpend) and for its `kf-usage` line. Before this, /api/agent,
+ * /api/summarize and /api/quiz/generate priced every call at Haiku 4.5's card
+ * (anthropicUsd) whatever model they named, and the page reader at Haiku 5.5's
+ * (haiku55Usd), so moving a route to another model would have priced it on the
+ * wrong card without a word.
+ *
+ *   - Haiku 4.5 ('claude-haiku-4-5-20251001', 'claude-haiku-4-5'): usageUsd,
+ *     unchanged, so today's figures are the same to the last byte.
+ *   - Haiku 5.5 ('claude-haiku-5-5'): haiku55Usd, the short card up to
+ *     100,000 prompt tokens and the long card above.
+ *   - Any other id: priced on EVERY card above and the dearest figure kept,
+ *     and a `kf-price-unknown-model` line logged, so an id nobody added here
+ *     is never priced low by a card it does not have. This only bounds the
+ *     price by the cards known here: a model dearer than all of them (a
+ *     Sonnet or an Opus) is still under-counted, which is why
+ *     scripts/verify-model-price.mjs fails the build when a route's model
+ *     constant is not in KNOWN_PRICED_MODELS.
+ */
+export const KNOWN_PRICED_MODELS = ['claude-haiku-4-5-20251001', 'claude-haiku-4-5', 'claude-haiku-5-5'] as const;
+
+const HAIKU_45_IDS: readonly string[] = ['claude-haiku-4-5-20251001', 'claude-haiku-4-5'];
+const HAIKU_55_IDS: readonly string[] = ['claude-haiku-5-5'];
+
+function haiku55FromTokens(t: UsageTokens): number {
+  return haiku55Usd({
+    input_tokens: t.input_tokens,
+    output_tokens: t.output_tokens,
+    cache_read_input_tokens: t.cache_read_tokens,
+    cache_creation_input_tokens: t.cache_write_tokens,
+  });
+}
+
+export function modelUsd(model: string, t: UsageTokens): number {
+  if (HAIKU_45_IDS.includes(model)) return usageUsd(t);
+  if (HAIKU_55_IDS.includes(model)) return haiku55FromTokens(t);
+  console.error(JSON.stringify({ tag: 'kf-price-unknown-model', model: String(model) }));
+  return Math.max(usageUsd(t), haiku55FromTokens(t));
 }
 
 /**
