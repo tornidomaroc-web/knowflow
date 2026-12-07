@@ -27,6 +27,18 @@
  * an Arabic word with "(mitochondria)" beside it, was a term from general
  * knowledge in brackets, the shape the rule forbids, and answers copied it.
  * The rule now has no concrete term example; it is stated in words only.
+ *
+ * Big item 7, PR 1 (owner decision 2026-12-07): the answer no longer writes a
+ * file name, an extension or a page or slide number, and never talks of
+ * passages; the source pills under the answer (MessageBubble) show the file,
+ * and the page when it is known. This REVERSES G2's "You may name that page".
+ * The last rule says so and overrides the rules above it; the older rules are
+ * left word for word as they were, because the prompt sent is byte for byte
+ * the A45p arm of run 2 (5633f95, Haiku 4.5: Arabic 75/81 against 64/81,
+ * English 27/30 against 24/30), and editing them would change what was
+ * measured. scripts/verify-answer-prompt.mjs pins the bytes by sha256.
+ * The passage labels the model reads still carry file and page: the model
+ * needs them to know which [n] is which, and the pills read the same values.
  */
 import { contextPageLabel, type ChunkPages } from '@/lib/citation-pages';
 
@@ -40,7 +52,8 @@ Rules:
 - Keep the file's own terms: when you answer in a different language from the passage, write each technical term as the passage writes it, once, beside your translation. Add a term in another language ONLY when that exact term appears in a passage you cite; never add one from general knowledge, never invent a translation and never add a term the file does not contain.
 - Never translate names of people, places or files, formulas, equations, code, units or quoted lines; copy them exactly as the passage writes them.
 - If the answer is not present in the passages, say so clearly. Do not fabricate.
-- Be concise. Prefer short, direct answers over long ones.`;
+- Be concise. Prefer short, direct answers over long ones.
+- This rule overrides any rule above: never write a file name, a file extension or a page or slide number to say where something comes from, and never mention passages, excerpts, context or how the material was given to you; the bracketed numbers like [1] are your only citation, because the app already shows each source's file and page beside your answer.`;
 
 export interface PromptChunk extends ChunkPages {
   filename: string;
