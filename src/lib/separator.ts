@@ -19,7 +19,20 @@ export const keepLastTwo = (s: string) => s.replace(/ (\S+)$/, '\u00a0$1');
  * "أي سؤال." never loses "أي" to the line above. The string is the approved
  * copy, unchanged; only where it may break changes.
  */
-export const sentences = (s: string) => s.split(/(?<=[.؟?!])\s+/).filter(Boolean);
+export const sentences = (s: string) => {
+  // No lookbehind (iOS 15.0 to 16.3 has none, and this module ships to the
+  // client): cut after each stop that whitespace follows and drop that
+  // whitespace, as the split on a lookbehind did; proven equal in
+  // scripts/verify-no-lookbehind-equal.mjs.
+  const out: string[] = [];
+  let from = 0;
+  for (const m of s.matchAll(/[.\u061F?!]\s+/g)) {
+    out.push(s.slice(from, m.index + 1));
+    from = m.index + m[0].length;
+  }
+  out.push(s.slice(from));
+  return out.filter(Boolean);
+};
 
 /**
  * A string cut around its parenthesised groups: the odd entries are the
@@ -41,12 +54,17 @@ export const parenGroups = (s: string) => s.split(/(\([^()]*\))/);
 const MARKER = /\[[0-9\u0660-\u0669]+\]/.source;
 const PUNCT = /[.,;:!?\u060C\u061B\u061F]/.source;
 const SPACE_BEFORE = new RegExp(`[ \\t]+(?=${MARKER})`, 'g');
-const TOUCHING = new RegExp(`(?<=[^\\s\\u2060])(?=${MARKER})`, 'g');
-const PUNCT_AFTER = new RegExp(`(?<=${MARKER})(?=${PUNCT})`, 'g');
+// No lookbehind here: WebKit before iOS 16.4 (the app supports 15.0) throws a
+// SyntaxError on `(?<=`, and these two are built when the module loads, so the
+// whole signup and Ask pages failed there. Each captures the character (or the
+// marker) the lookbehind only looked at and puts it back with '$1'; proven
+// byte-equal to the lookbehind form in scripts/verify-no-lookbehind-equal.mjs.
+const TOUCHING = new RegExp(`([^\\s\\u2060])(?=${MARKER})`, 'g');
+const PUNCT_AFTER = new RegExp(`(${MARKER})(?=${PUNCT})`, 'g');
 const LEADING = new RegExp(`^[ \\t]*((?:${MARKER})+${PUNCT}*)`);
 
 export const keepMarkersWithBefore = (s: string) =>
-  s.replace(SPACE_BEFORE, '\u00a0').replace(TOUCHING, '\u2060').replace(PUNCT_AFTER, '\u2060');
+  s.replace(SPACE_BEFORE, '\u00a0').replace(TOUCHING, '$1\u2060').replace(PUNCT_AFTER, '$1\u2060');
 
 /**
  * The markers (and their punctuation) that open `s`, after at most a space,

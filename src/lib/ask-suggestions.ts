@@ -62,7 +62,12 @@ export function looksLikeTitle(name: string): boolean {
 /** The first sentence of a summary, trimmed to something a question can hold. */
 export function summaryLead(summary: string | null | undefined, max = 70): string | null {
   if (!summary) return null;
-  const first = summary.replace(/\s+/g, ' ').trim().split(/(?<=[.!?؟。])\s/)[0] ?? '';
+  const text = summary.replace(/\s+/g, ' ').trim();
+  // The text up to and including the first stop that whitespace follows, as
+  // the split on a lookbehind gave, without the lookbehind iOS 15.0 to 16.3
+  // cannot parse; proven equal in scripts/verify-no-lookbehind-equal.mjs.
+  const stop = /[.!?\u061F\u3002]\s/.exec(text);
+  const first = stop ? text.slice(0, stop.index + 1) : text;
   const cut = (first.length > max ? first.slice(0, max).replace(/\s+\S*$/, '') + '…' : first)
     // A sentence's own full stop would sit against the question mark ("factors.?").
     .replace(/[.!?؟]+$/, '');
