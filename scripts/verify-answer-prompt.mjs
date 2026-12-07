@@ -9,6 +9,9 @@
  *    labelled "(file, p. 12)", "(file, pp. 3-4)", "(file, slide 5)", or
  *    "(file)" when the page is unknown, and a set of chunks without pages
  *    builds BYTE-FOR-BYTE the context and user turn the route built before G2.
+ *    Big item 7 PR 1: the last rule forbids file names, pages and talk of
+ *    passages in the answer, and the whole prompt is pinned by sha256 to the
+ *    bytes the A45p arm of run 2 sent.
  * 2. THE PAGE RULE (src/lib/citation-pages.ts): only a valid triple is a
  *    page; anything partial or out of range is no page; the pill's words come
  *    from the real dictionaries, with Western digits.
@@ -119,7 +122,8 @@ const RULES = [
   [/write each technical term as the passage writes it, once, beside your translation/, 'G4: a term as the file writes it, once, beside the translation'],
   [/Never translate names of people, places or files, formulas, equations, code, units or quoted lines; copy them exactly/, 'G4: names, formulas, code, units and quoted lines are never translated'],
   [/Always answer in the same language the user used/, 'the answer stays in the student\'s language (unchanged rule)'],
-  [/You may name that page or slide when you cite it\. Never give a page or slide number for a passage whose label has none, and never guess one\./, 'G2: a page only from the label, never invented'],
+  // Kept word for word (item 7 PR 1 pins the measured bytes); the last rule now overrides its first sentence.
+  [/You may name that page or slide when you cite it\. Never give a page or slide number for a passage whose label has none, and never guess one\./, 'G2: a page only from the label, never invented (its permission overridden by the last rule)'],
   [/Cite the passages you use with bracketed numbers like \[1\], \[2\]/, 'the [n] citation rule (unchanged)'],
   [/If the answer is not present in the passages, say so clearly\. Do not fabricate\./, 'the no-fabrication rule (unchanged)'],
 ];
@@ -128,7 +132,7 @@ for (const [re, what] of RULES) need(re.test(SYSTEM_INSTRUCTIONS), `system rules
 // Finding (b), 2026-11-07: no talk of passages or retrieval, and no foreign term the file does not hold.
 const NEW_RULES = [
   [/never mention passages, retrieval, context, chunks or labels/, '(b) never mention passages, retrieval, context, chunks or labels'],
-  [/Call the source the student's file, by its name when that helps, or simply answer\./, '(b) the source is the student\'s file, by name when useful'],
+  [/Call the source the student's file, by its name when that helps, or simply answer\./, '(b) the source is the student\'s file (the "by name" part overridden by the last rule, kept word for word)'],
   [/Add a term in another language ONLY when that exact term appears in a passage you cite; never add one from general knowledge, never invent a translation and never add a term the file does not contain\./, '(b) G4 narrowed: a foreign term only when that exact term is in a cited passage, never from general knowledge'],
 ];
 for (const [re, what] of NEW_RULES) need(re.test(SYSTEM_INSTRUCTIONS), `system rules: ${what}`);
@@ -156,7 +160,25 @@ need(EXAMPLES.length >= 3 && termExamples.length === 0, `no example in the promp
 // The reader is not blind: it flags the old example and passes the file labels.
 need(LATIN_TERM.test('"الميتوكوندريا (mitochondria)"') && !LATIN_TERM.test('"(notes.pdf, p. 12)"') && !LATIN_TERM.test('"(lecture.pptx, slide 5)"'), 'the example reader flags a Latin term in parentheses and passes a file label');
 // Small: the rules grow by a bounded amount (measured in characters; the report gives the token estimate).
-need(SYSTEM_INSTRUCTIONS.length <= 1700, `the system rules stay small: ${SYSTEM_INSTRUCTIONS.length} characters (was 1137)`);
+// Bound raised 1700 -> 1950 by big item 7 PR 1: the measured A45p prompt is 1889 characters (1531 + the
+// appended rule, about 78 input tokens in run 2); the bound still catches any further growth.
+need(SYSTEM_INSTRUCTIONS.length <= 1950, `the system rules stay small: ${SYSTEM_INSTRUCTIONS.length} characters (was 1137, then 1531)`);
+
+// Big item 7, PR 1 (owner decision 2026-12-07): no file name, extension, page or slide number and no
+// talk of passages in the answer; the source pills show them. The rule is the LAST rule and overrides
+// the ones above (G2's "You may name that page" and (b)'s "by its name when that helps" stay word for
+// word, because the prompt is pinned to the bytes run 2's A45p arm sent; their checks above stay green
+// and no longer describe what the model may do: this rule wins).
+const NO_NAMES_RULE = 'This rule overrides any rule above: never write a file name, a file extension or a page or slide number to say where something comes from, and never mention passages, excerpts, context or how the material was given to you; the bracketed numbers like [1] are your only citation, because the app already shows each source\'s file and page beside your answer.';
+const ruleLines = SYSTEM_INSTRUCTIONS.split('\n').filter((l) => l.startsWith('- '));
+need(SYSTEM_INSTRUCTIONS.includes(NO_NAMES_RULE), 'item 7: the no-file-name, no-page, no-passages rule is present');
+need(ruleLines.at(-1) === `- ${NO_NAMES_RULE}` && SYSTEM_INSTRUCTIONS.endsWith(`\n- ${NO_NAMES_RULE}`), 'item 7: that rule is the LAST rule, so it overrides the G2 and (b) wording above it');
+// sha256 of the system prompt the A45p arm of run 2 sent (haiku55-compare.mjs sha256 b9c1dc6b...:
+// the prompt at 5633f95 + "\n- " + the sentence). Any edit to any rule fails here: re-measure first.
+const { createHash } = await import('node:crypto');
+const A45P_SHA256 = 'f57b3565f265bbd6862b85c6b5a0c8e20f309d749672b18a2c2bc865bd66dc06';
+const promptSha = createHash('sha256').update(SYSTEM_INSTRUCTIONS, 'utf8').digest('hex');
+need(promptSha === A45P_SHA256, `item 7: the prompt is byte for byte the measured A45p prompt (sha256 ${promptSha.slice(0, 12)}, want ${A45P_SHA256.slice(0, 12)})`);
 
 const P = (filename, content, s, e, k) => ({ filename, content, page_start: s, page_end: e, page_kind: k });
 const four = [P('sum.pdf', 'A', 12, 12, 'page'), P('cheat.pdf', 'B', 3, 4, 'page'), P('deck.pptx', 'C', 5, 5, 'slide'), P('notes.docx', 'D', null, null, null)];
