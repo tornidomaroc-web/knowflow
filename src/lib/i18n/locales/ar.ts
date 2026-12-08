@@ -637,6 +637,10 @@ export const ar: Translation = {
       sampleQuestion: "ما دور الميتوكوندريا في الخلية؟",
       send: "أرسل",
       connectionError: "انقطع الاتصال. حاول مرة أخرى.",
+      // Big item 7, PR 2b: what the student reads when the model declines
+      // the question (/api/agent, stop_reason refusal). Approved by the owner
+      // 2026-12-08: docs/copy/ARABIC_STRINGS_app_v19.md.
+      refused: "لا أستطيع الإجابة عن هذا السؤال. جرّب أن تسأله بطريقة أخرى.",
       newConversation: "محادثة جديدة",
       noHistory: "لا محادثات بعد.",
       history: "محادثاتك",

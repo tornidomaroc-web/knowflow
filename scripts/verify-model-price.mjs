@@ -28,9 +28,10 @@
  *   (g) a refusal (before any output, and part way through) stores nothing
  *       empty: no assistant message, no summary, no quiz, even when the
  *       refused text would parse as a whole quiz; the student gets the
- *       route's failure line; no study event; the daily counter moves exactly
- *       once, as it does for an API error; the spend follows the refusal
- *       billing rule.
+ *       answer's own refusal line, dashboard.agent.refused, in BOTH
+ *       locales (/api/agent) or the route's own 502 line; no study event;
+ *       the daily counter moves exactly once, as it does for an API error;
+ *       the spend follows the refusal billing rule.
  *   (h) every route model constant is a model with a price card, so no route
  *       can move to a model this file would price low.
  *
@@ -211,11 +212,11 @@ console.log = (...a) => logs.push(a.map(String).join(' '));
 console.error = (...a) => logs.push(a.map(String).join(' '));
 console.warn = (...a) => logs.push(a.map(String).join(' '));
 
-async function call(name, model, reply) {
+async function call(name, model, reply, locale) {
   Object.assign(state, { model: null, reply, ops: [], spend: [], events: [], counter: 0 });
   logs.length = 0;
   const POST = await route(name, model);
-  const req = new Request('https://example.test/api', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(BODY[name]) });
+  const req = new Request('https://example.test/api', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(locale ? { ...BODY[name], locale } : BODY[name]) });
   const res = await POST(req);
   const text = await res.text();
   const usage = logs.map((l) => { try { return JSON.parse(l); } catch { return null; } }).find((o) => o && o.tag === 'kf-usage') ?? null;
@@ -282,23 +283,25 @@ const refusal = (name, { partial, category }) => ({
   usage: { ...SHORT, output_tokens: partial ? 40 : 0 },
 });
 const stored = (r) => r.ops.filter((o) => o.op === 'insert' || o.op === 'update');
-for (const lang of ['en']) {
-  const L = dict(lang);
+{
   for (const [label, opts, billed] of [
     ['before any output (cyber: not billed)', { partial: false, category: 'cyber' }, false],
     ['before any output (bio: billed)', { partial: false, category: 'bio' }, true],
     ['part way through (billed)', { partial: true, category: 'general_harms' }, true],
   ]) {
-    // /api/agent
-    {
-      const r = await call('agent', HAIKU_45, refusal('agent', opts));
+    // /api/agent: the answer's own refusal line (dashboard.agent.refused,
+    // app v19), read from the real dictionary in EACH locale, so a route
+    // that fell back to the interim generic line would fail here.
+    for (const lang of ['en', 'ar']) {
+      const L = dict(lang);
+      const r = await call('agent', HAIKU_45, refusal('agent', opts), lang);
       const assistant = r.ops.filter((o) => o.table === 'messages' && o.op === 'insert' && o.values && o.values.role === 'assistant');
-      check(`agent refusal ${label}: no assistant message stored`, assistant.length === 0, JSON.stringify(assistant));
-      check(`agent refusal ${label}: the student reads the failure line`, r.text.endsWith(L.dashboard.quiz.errors.temporary), JSON.stringify(r.text));
-      check(`agent refusal ${label}: no study event; the daily counter moved once`, r.events.length === 0 && r.counter === 1, `events=${r.events} counter=${r.counter}`);
+      check(`agent refusal ${label} (${lang}): no assistant message stored`, assistant.length === 0, JSON.stringify(assistant));
+      check(`agent refusal ${label} (${lang}): the student reads the answer's own refusal line`, r.text.endsWith(L.dashboard.agent.refused), JSON.stringify(r.text));
+      check(`agent refusal ${label} (${lang}): no study event; the daily counter moved once`, r.events.length === 0 && r.counter === 1, `events=${r.events} counter=${r.counter}`);
       const want = billed ? refPrice(HAIKU_45, tk(refusal('agent', opts).usage)) : 0;
       const got = r.spend.filter((s) => s.kind === 'answer').reduce((a, s) => a + s.usd, 0);
-      check(`agent refusal ${label}: spend recorded ${want}`, got === want, `got=${got}`);
+      check(`agent refusal ${label} (${lang}): spend recorded ${want}`, got === want, `got=${got}`);
     }
     // /api/summarize
     {
