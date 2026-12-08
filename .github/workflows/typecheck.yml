@@ -592,6 +592,14 @@ jobs:
       - name: Verify the monthly AI allowance refuses before any provider call and records what was billed
         run: node --experimental-strip-types scripts/verify-ai-allowance.mjs
 
+      # Big item 7, PR 2: every Claude call is priced on the card of the model
+      # the route sent (modelUsd; an unknown id at the dearest card, Haiku 4.5
+      # byte-equal to before), and a refusal on /api/agent, /api/summarize or
+      # /api/quiz/generate stores nothing empty and shows the failure line.
+      # Every route model constant must have a price card. SDK stubbed.
+      - name: Verify spend is priced by the model sent and a refusal stores nothing
+        run: node --experimental-strip-types scripts/verify-model-price.mjs
+
       # feat/page-reader ("photograph your pages"): POST /api/page-read reads up
       # to ten photos the app put in the student's own storage folder with
       # Claude Haiku 5.5 (G2's settings, mocked here: no model call) and hands

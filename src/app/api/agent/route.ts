@@ -10,17 +10,12 @@ import { MAX_QUESTION_CHARS, QUESTION_TOO_LONG, questionChars } from '@/lib/ques
 import { platformFromRequest } from '@/lib/platform';
 import { AI_CONSENT_REFUSAL, aiConsentRefusalMessage, hasAiConsent } from '@/lib/ai-consent';
 import { embedQuery } from '@/lib/ingestion';
-import { anthropicUsd, queryEmbedSpend } from '@/lib/ai-allowance';
+import { modelUsd, queryEmbedSpend } from '@/lib/ai-allowance';
 import { checkAiAllowance, recordAiSpend } from '@/lib/ai-allowance-server';
 import { recordStudyEvent } from '@/lib/study-events';
 import { SYSTEM_INSTRUCTIONS, buildContextBlock, buildUserTurn } from '@/lib/answer-prompt';
 import { knownPages, type KnownPages, type PageKind } from '@/lib/citation-pages';
-import {
-  USD_PER_INPUT_TOKEN,
-  USD_PER_OUTPUT_TOKEN,
-  USD_PER_CACHE_READ_TOKEN,
-  USD_PER_CACHE_WRITE_TOKEN,
-} from '@/lib/usage-cost';
+import { responseBilled } from '@/lib/page-reader';
 import { withServerTiming } from '@/lib/server-timing';
 
 interface MatchedChunk {
@@ -130,6 +125,17 @@ function estimateTokens(text: string): number {
     if ((c >= 0x0600 && c <= 0x06ff) || (c >= 0x0750 && c <= 0x077f) || (c >= 0x08a0 && c <= 0x08ff)) arabic++;
   }
   return Math.ceil(arabic / 2 + (text.length - arabic) / 4);
+}
+
+/**
+ * What the student reads when the model declines a question (big item 7,
+ * PR 2). INTERIM: the app's approved generic failure line,
+ * dashboard.quiz.errors.temporary ("Couldn't do that right now. Please try
+ * again shortly."), until the owner approves a line of the answer's own,
+ * drafted in the PR and not committed.
+ */
+function refusalLine(locale: Locale): string {
+  return dictionaryFor(locale).dashboard.quiz.errors.temporary;
 }
 
 async function handlePOST(request: Request) {
@@ -437,6 +443,9 @@ async function handlePOST(request: Request) {
         let cacheReadTokens = 0;
         let cacheWriteTokens = 0;
         let stopReason: string | null = null;
+        // The refusal's category, when the stream names one (the SDK in use
+        // types neither the `refusal` stop reason nor `stop_details`).
+        let refusalCategory: string | null = null;
         try {
           for await (const chunk of stream) {
             if (chunk.type === 'message_start') {
@@ -447,6 +456,8 @@ async function handlePOST(request: Request) {
             } else if (chunk.type === 'message_delta') {
               outputTokens = chunk.usage.output_tokens ?? outputTokens;
               stopReason = chunk.delta.stop_reason ?? stopReason;
+              const details = (chunk.delta as { stop_details?: { category?: string | null } | null }).stop_details;
+              if (details) refusalCategory = details.category ?? null;
             } else if (chunk.type === 'content_block_delta' && chunk.delta.type === 'text_delta') {
               const text = chunk.delta.text;
               assistantMessage += text;
@@ -473,15 +484,39 @@ async function handlePOST(request: Request) {
           // Placed BEFORE the assistant-message insert on purpose: both are
           // bookkeeping, and the student's answer does not become un-studied because
           // a `messages` row failed to persist. Fails open; never throws.
-          if (assistantMessage.trim()) {
-            await recordStudyEvent(supabase, 'question_asked');
-          }
+          // A REFUSAL IS NOT AN ANSWER (big item 7, PR 2). The model declined,
+          // before any text or part way through. Nothing is stored: no empty
+          // or half assistant message for a reopened conversation to show, and
+          // no study event. The student gets the failure line in the stream,
+          // after whatever text already arrived (it cannot be taken back: the
+          // 200 and the text are sent). The question stays counted, exactly as
+          // after any failure past the daily counter; the spend is recorded in
+          // `finally` below for what Anthropic billed.
+          if (stopReason === 'refusal') {
+            const line = refusalLine(safeLocale);
+            controller.enqueue(encoder.encode(assistantMessage ? `
 
-          await supabase.from('messages').insert({
-            conversation_id: convoId,
-            role: 'assistant',
-            content: assistantMessage,
-          });
+${line}` : line));
+            console.error(
+              JSON.stringify({
+                tag: 'kf-answer-refused',
+                user_id: user.id,
+                conversation_id: convoId,
+                category: refusalCategory,
+                partial_chars: assistantMessage.length,
+              })
+            );
+          } else {
+            if (assistantMessage.trim()) {
+              await recordStudyEvent(supabase, 'question_asked');
+            }
+
+            await supabase.from('messages').insert({
+              conversation_id: convoId,
+              role: 'assistant',
+              content: assistantMessage,
+            });
+          }
 
           // ONE STRUCTURED LINE PER ANSWERED QUESTION. JSON so it can be parsed
           // out of the log sink without matching prose, and tagged so it can be
@@ -499,11 +534,12 @@ async function handlePOST(request: Request) {
           // was not readable this session. If a week of history does not survive,
           // this line is correct and still useless, and the durable table
           // (register #94) is the fix rather than a different log line.
-          const usd =
-            inputTokens * USD_PER_INPUT_TOKEN +
-            outputTokens * USD_PER_OUTPUT_TOKEN +
-            cacheReadTokens * USD_PER_CACHE_READ_TOKEN +
-            cacheWriteTokens * USD_PER_CACHE_WRITE_TOKEN;
+          const usd = modelUsd(ANSWER_MODEL, {
+            input_tokens: inputTokens,
+            output_tokens: outputTokens,
+            cache_read_tokens: cacheReadTokens,
+            cache_write_tokens: cacheWriteTokens,
+          });
           console.log(
             JSON.stringify({
               tag: 'kf-usage',
@@ -524,7 +560,7 @@ async function handlePOST(request: Request) {
               history_dropped: historyDropped,
               history_tokens_est: historyTokensEst,
               answer_chars: assistantMessage.length,
-              usd: Number(usd.toFixed(6)),
+              usd,
             })
           );
         } catch (error) {
@@ -533,12 +569,20 @@ async function handlePOST(request: Request) {
           // The AI allowance: what Anthropic billed for this answer, from the
           // stream's own usage. In `finally` so an answer that died mid-stream,
           // and was still billed for what it read and wrote, is recorded too.
-          await recordAiSpend(user.id, 'answer', anthropicUsd({
+          // Priced on the card of the model this route sent (modelUsd). A
+          // refusal before any output is billed only in some categories
+          // (responseBilled, src/lib/page-reader.ts); an unbilled one records 0.
+          const billed = responseBilled({
+            stop_reason: stopReason,
+            stop_details: { category: refusalCategory },
+            usage: { output_tokens: outputTokens },
+          });
+          await recordAiSpend(user.id, 'answer', billed ? modelUsd(ANSWER_MODEL, {
             input_tokens: inputTokens,
             output_tokens: outputTokens,
             cache_read_tokens: cacheReadTokens,
             cache_write_tokens: cacheWriteTokens,
-          }));
+          }) : 0);
           controller.close();
         }
       },
