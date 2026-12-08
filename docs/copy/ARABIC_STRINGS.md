@@ -1,7 +1,7 @@
 # Every Arabic UI string, by screen
 
-Generated 2026-12-05 by `scripts/export-arabic-strings.mjs` from
-`src/lib/i18n/locales/ar.ts` and `en.ts`. **573 Arabic strings.**
+Generated 2026-12-08 by `scripts/export-arabic-strings.mjs` from
+`src/lib/i18n/locales/ar.ts` and `en.ts`. **574 Arabic strings.**
 
 How to use it: rewrite the Arabic column in a friendly voice for young
 students; keep every `{placeholder}` exactly as it is (it is filled by the
@@ -670,6 +670,7 @@ file is not read by the app.
 | `dashboard.agent.sampleQuestion` | ما دور الميتوكوندريا في الخلية؟ | What do mitochondria do in the cell? |
 | `dashboard.agent.send` | أرسل | Send |
 | `dashboard.agent.connectionError` | انقطع الاتصال. حاول مرة أخرى. | Connection error. |
+| `dashboard.agent.refused` | لا أستطيع الإجابة عن هذا السؤال. جرّب أن تسأله بطريقة أخرى. | I can't answer this question. Try asking it in a different way. |
 | `dashboard.agent.newConversation` | محادثة جديدة | New Conversation |
 | `dashboard.agent.noHistory` | لا محادثات بعد. | No history yet. |
 | `dashboard.agent.history` | محادثاتك | History |
