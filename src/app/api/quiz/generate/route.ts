@@ -12,8 +12,14 @@ import { checkAiAllowance, recordAiSpend } from '@/lib/ai-allowance-server';
 import type { ClientQuizItem, Quiz } from '@/types';
 import { withServerTiming } from '@/lib/server-timing';
 
-// Same cheap tier as /api/summarize and /api/agent — a quiz is a single, bounded
-// Haiku call. Identical model string to summarize's SUMMARY_MODEL on purpose.
+// A quiz is a single, bounded Haiku call. THIS CONSTANT IS THIS ROUTE'S OWN and
+// is deliberately NOT tied to another route's: /api/summarize moved to
+// claude-haiku-5-5 on its own measurement (big item 7, PR 3) while answers and
+// quizzes stayed on Haiku 4.5, so "the same string as summarize's SUMMARY_MODEL"
+// is no longer true and was never a rule — each route is measured and moved by
+// itself. Whatever id stands here must have a price card
+// (KNOWN_PRICED_MODELS, src/lib/ai-allowance.ts), which
+// scripts/verify-model-price.mjs fails the build over.
 const QUIZ_MODEL = 'claude-haiku-4-5-20251001';
 
 // Input cap: identical to /api/summarize (~48K tokens ≈ ~120K chars,

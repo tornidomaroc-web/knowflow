@@ -14,10 +14,16 @@
  * the refusal billing rule (src/lib/page-reader.ts) and the dictionaries are
  * the real modules.
  *
- * Each route is loaded three times: as written (claude-haiku-4-5-20251001),
- * with its model constant swapped to 'claude-haiku-5-5', and swapped to an id
- * no card knows. The swap is made on the route's source as it loads (a `load`
- * hook), so the route under test is otherwise byte for byte the real file.
+ * Each route is loaded three times: as written, with its model constant swapped
+ * to 'claude-haiku-5-5', and swapped to an id no card knows. The swap rewrites
+ * the route's OWN model constant by name (ANSWER_MODEL, SUMMARY_MODEL,
+ * QUIZ_MODEL), not a hard-coded model string: it used to search for
+ * 'claude-haiku-4-5-20251001', which did nothing at all on a route that had
+ * moved to another model and left that route tested only as written, under the
+ * wrong expected price. The swap is made on the route's source as it loads (a
+ * `load` hook), so the route under test is otherwise byte for byte the real
+ * file. The "as written" case asserts the id the route really holds, so moving a
+ * route between priced models needs no change here.
  *
  *   (e) the figure recordAiSpend gets, and the `kf-usage` line's `usd`, equal
  *       the price of the fixed usage on the card of the model the stub
@@ -178,7 +184,10 @@ registerHooks({
     const model = decodeURIComponent(m[1]);
     const file = fileURLToPath(url.split('?')[0]);
     const src = readFileSync(file, 'utf8');
-    const swapped = src.split(`'${HAIKU_45}'`).join(`'${model}'`);
+    // The route's own model constant, by name, whatever id it currently holds.
+    const re = /const (ANSWER|SUMMARY|QUIZ)_MODEL = '[^']+';/;
+    if (!re.test(src)) throw new Error(`no route model constant to swap in ${file}`);
+    const swapped = src.replace(re, (_, k) => `const ${k}_MODEL = '${model}';`);
     return { format: 'module-typescript', source: swapped, shortCircuit: true };
   },
 });
@@ -194,11 +203,23 @@ const BODY = {
   quiz: { document_id: 'doc-1', locale: 'en' },
 };
 
+// The id each route holds as written, read from its source: the "as written"
+// load must not be rewritten, and its expected price is this id's card.
+const MODEL_CONSTANT = { agent: 'ANSWER_MODEL', summary: 'SUMMARY_MODEL', quiz: 'QUIZ_MODEL' };
+const AS_WRITTEN = Object.fromEntries(
+  Object.entries(ROUTES).map(([name, file]) => {
+    const src = readFileSync(resolvePath(ROOT, file), 'utf8');
+    const m = new RegExp(`const ${MODEL_CONSTANT[name]} = '([^']+)';`).exec(src);
+    if (!m) throw new Error(`no ${MODEL_CONSTANT[name]} in ${file}`);
+    return [name, m[1]];
+  })
+);
+
 const loaded = new Map();
 async function route(name, model) {
   const key = name + '|' + model;
   if (!loaded.has(key)) {
-    const href = pathToFileURL(resolvePath(ROOT, ROUTES[name])).href + (model === HAIKU_45 ? '' : `?kfmodel=${encodeURIComponent(model)}`);
+    const href = pathToFileURL(resolvePath(ROOT, ROUTES[name])).href + (model === AS_WRITTEN[name] ? '' : `?kfmodel=${encodeURIComponent(model)}`);
     loaded.set(key, (await import(href)).POST);
   }
   return loaded.get(key);
@@ -272,6 +293,15 @@ for (const name of ['agent', 'summary', 'quiz']) {
         r.usage && r.usage.model === model && r.usage.usd === want, `line=${r.usage && JSON.stringify({ model: r.usage.model, usd: r.usage.usd })}`);
     }
   }
+}
+
+// Every route is also driven on the id it holds as written, so a route that
+// moved to another priced model is still priced on that model's card here.
+for (const name of ['agent', 'summary', 'quiz']) {
+  const r = await call(name, AS_WRITTEN[name], { texts: goodText[name], stop_reason: 'end_turn', usage: SHORT });
+  check(`${name} as written sends ${AS_WRITTEN[name]} and is priced on its card`,
+    r.model === AS_WRITTEN[name] && r.usage && r.usage.model === AS_WRITTEN[name] && r.usage.usd === refPrice(AS_WRITTEN[name], tk(SHORT)),
+    `captured=${r.model} line=${r.usage && JSON.stringify({ model: r.usage.model, usd: r.usage.usd })}`);
 }
 
 // ---------------------------------------------------------------------------- (g)

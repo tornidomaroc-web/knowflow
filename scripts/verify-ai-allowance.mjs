@@ -17,7 +17,9 @@
  *      calls nothing.
  *   3. /api/summarize, driven for real: the same refusal as JSON with
  *      `code: 'ai-allowance-used'`; under the ceiling one `summary` row at the
- *      price `usage` gives.
+ *      price `usage` gives ON THE CARD OF THE MODEL THE ROUTE SENDS, which is
+ *      claude-haiku-5-5 since big item 7 PR 3 (0.00071 USD for this usage; it
+ *      was 0.0071 on Haiku 4.5).
  *   4. /api/quiz/generate and /api/ingest, read: consent, then the allowance,
  *      then the daily counter, then the provider; the spend is recorded after
  *      the provider answers; the upload records Voyage's reported tokens.
@@ -315,9 +317,16 @@ await attempt('the summarize route loads', async () => {
   check('...not counted, no model call, nothing recorded', at.counted === 0 && at.modelCalls === 0 && ownRowsInWindow().length === 1);
   const ok = await summarize({ tier: 'pro', spent: 0 });
   check('under the ceiling: summarised once', ok.status === 200 && ok.counted === 1 && ok.modelCalls === 1, `HTTP ${ok.status} ${JSON.stringify(ok.body).slice(0, 160)}`);
+  // /api/summarize sends claude-haiku-5-5 (big item 7, PR 3), so this usage
+  // (5,000 in, 400 out, 1,000 cache read; under 100,000 prompt tokens) is on
+  // that model's SHORT card, written out here rather than read from the app:
+  // 5,000 x 0.10 + 400 x 0.50 + 1,000 x 0.01 per MTok = 0.00071 USD. On Haiku
+  // 4.5's card the same usage is 0.0071, so a route that slid back to 4.5, or a
+  // price that ignored the model, fails here by a factor of ten.
+  const SUMMARY_USD = (5_000 * 0.1 + 400 * 0.5 + 1_000 * 0.01) / 1_000_000;
   const row = ownRowsInWindow().find((r) => r.kind === 'summary');
-  check('...and one summary row at usage\'s price (0.0071 USD)', row && near(row.usd, 0.0071) && row.estimated === false, JSON.stringify(ownRowsInWindow()));
-  check('spent in the window is now that one row', near(spentBy(USER) - 9, 0.0071));
+  check(`...and one summary row at usage's price on Haiku 5.5's card (${SUMMARY_USD} USD)`, row && near(row.usd, SUMMARY_USD) && row.estimated === false, JSON.stringify(ownRowsInWindow()));
+  check('spent in the window is now that one row', near(spentBy(USER) - 9, SUMMARY_USD));
 });
 
 realLog('4. /api/quiz/generate and /api/ingest, in order');

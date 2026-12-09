@@ -25,12 +25,15 @@ import { usageUsd, type UsageTokens } from '@/lib/usage-cost';
  * THE CEILINGS, IN USD PER ROLLING 30 DAYS. ONE PLACE, DECIDED AT REVIEW.
  *
  * Pro 5.00: the 9.99 USD price nets about 7.41 (Morocco) to 8.52 (UAE) per
- * subscriber after Paddle and sales tax. A Pro month at every daily limit is
+ * subscriber after Paddle and sales tax. A Pro month at every daily limit was
  * about 8.73 of model spend plus 0.78 of uploads at the #94 document's size
- * (rate-limit.ts), so the daily caps alone let one subscriber cost more than
- * they pay. 5.00 is 67% of the lowest net and leaves 2.41 for hosting,
- * refunds and exchange rates; it still holds all 25 questions a day for 30
- * days (4.22) with room for summaries and quizzes.
+ * (rate-limit.ts), and is about 6.66 plus 0.78 since /api/summarize moved to
+ * claude-haiku-5-5 (big item 7, PR 3), so the daily caps alone still let one
+ * subscriber cost more than they pay. THE CEILING IS UNCHANGED AT 5.00: it was
+ * never derived from the model prices, and a cheaper summary is not a reason to
+ * raise what one account may spend. 5.00 is 67% of the lowest net and leaves
+ * 2.41 for hosting, refunds and exchange rates; it still holds all 25 questions
+ * a day for 30 days (4.22) with room for summaries and quizzes.
  *
  * Free 1.00: Free pays nothing. At every daily limit a Free account costs
  * 6.40 per 30 days typically and 53.81 at worst; 1.00 is about 180 typical

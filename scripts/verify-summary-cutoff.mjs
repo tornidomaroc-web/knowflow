@@ -33,7 +33,20 @@ const ROOT = resolvePath(dirname(fileURLToPath(import.meta.url)), '..');
 // ceiling must hold the word budget the prompt sets, written in Arabic, or an
 // obedient Arabic summary is still cut off. This number is the evidence the
 // check holds the route to; it is not read from the route.
+//
+// IT WAS MEASURED ON HAIKU 4.5's TOKENIZER. Haiku 5.5 counts the same Arabic in
+// MORE tokens, so a route that moved to it needs a BIGGER ceiling for the same
+// 600 words, and checking it against 3.7 would pass a route that truncates. The
+// factor is applied per model, from the id the route actually sent (big item 7,
+// PR 3 moved /api/summarize to claude-haiku-5-5). An id listed in neither map
+// fails the check rather than being waved through: an unmeasured model is not a
+// model whose ceiling this file can vouch for.
 const MEASURED_AR_TOKENS_PER_WORD = 3.7;
+const TOKENIZER_FACTOR = {
+  'claude-haiku-4-5-20251001': 1,
+  'claude-haiku-4-5': 1,
+  'claude-haiku-5-5': 1.3,
+};
 
 const state = { reply: null, request: null, updates: [] };
 globalThis.__summaryCutoffStub = state;
@@ -183,16 +196,21 @@ await check('finished (end_turn)', reply(WHOLE_TEXT, 'end_turn'), { saved: true 
   const req = state.request;
   const system = Array.isArray(req.system) ? req.system.map((b) => b.text).join('\n') : String(req.system);
   const m = system.match(/at most (\d[\d,]*) words/i);
+  const factor = TOKENIZER_FACTOR[req.model];
   realError('===== the ceiling holds the prompt\'s word budget in Arabic');
-  if (!m) {
+  if (factor === undefined) {
+    failures.push(`the route sent ${req.model}, whose Arabic token density this check has never measured, so no ceiling can be checked against it`);
+    realError(`  max_tokens=${req.max_tokens}  model=${req.model}  tokenizer factor=(unmeasured)`);
+  } else if (!m) {
     failures.push('prompt sets no word budget ("at most N words"), so no ceiling can be sized to it');
     realError(`  max_tokens=${req.max_tokens}  word budget=(none)`);
   } else {
     const words = Number(m[1].replace(/,/g, ''));
-    const needed = Math.ceil(words * MEASURED_AR_TOKENS_PER_WORD);
-    realError(`  max_tokens=${req.max_tokens}  word budget=${words}  Arabic tokens needed=${needed}`);
+    const perWord = MEASURED_AR_TOKENS_PER_WORD * factor;
+    const needed = Math.ceil(words * perWord);
+    realError(`  max_tokens=${req.max_tokens}  model=${req.model}  word budget=${words}  tokens/word=${perWord}  Arabic tokens needed=${needed}`);
     if (req.max_tokens < needed) {
-      failures.push(`max_tokens ${req.max_tokens} < ${needed} (${words} words x ${MEASURED_AR_TOKENS_PER_WORD} measured Arabic tokens/word)`);
+      failures.push(`max_tokens ${req.max_tokens} < ${needed} (${words} words x ${MEASURED_AR_TOKENS_PER_WORD} measured Arabic tokens/word x ${factor} for ${req.model})`);
     }
   }
 }
