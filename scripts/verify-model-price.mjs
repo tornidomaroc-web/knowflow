@@ -261,7 +261,9 @@ const LONG = { input_tokens: 120000, output_tokens: 900, cache_read_input_tokens
 const tk = (u) => ({ i: u.input_tokens, o: u.output_tokens, cr: u.cache_read_input_tokens, cw: u.cache_creation_input_tokens });
 
 const QUIZ_JSON = JSON.stringify(Array.from({ length: 5 }, (_, i) => ({ question: `Question ${i + 1} about mitochondria?`, options: ['ATP', 'DNA', 'RNA', 'Lipids'], correct_index: 0 })));
-const goodText = { agent: ['Mitochondria make ATP.'], summary: ['Mitochondria make most of the energy a cell uses.'], quiz: [QUIZ_JSON.slice(1)] };
+// The quiz reply is the WHOLE array: the route sends no assistant prefill any
+// more (big item 7, PR 4), so nothing re-attaches a leading "[".
+const goodText = { agent: ['Mitochondria make ATP.'], summary: ['Mitochondria make most of the energy a cell uses.'], quiz: [QUIZ_JSON] };
 
 // ---------------------------------------------------------------------------- (e)
 realLog('(e) priced on the card of the model the route sent');
@@ -307,7 +309,7 @@ for (const name of ['agent', 'summary', 'quiz']) {
 // ---------------------------------------------------------------------------- (g)
 realLog('(g) a refusal stores nothing empty');
 const refusal = (name, { partial, category }) => ({
-  texts: partial ? (name === 'quiz' ? [QUIZ_JSON.slice(1)] : ['Mitochondria']) : [],
+  texts: partial ? (name === 'quiz' ? [QUIZ_JSON] : ['Mitochondria']) : [],
   stop_reason: 'refusal',
   stop_details: { type: 'refusal', category, explanation: null },
   usage: { ...SHORT, output_tokens: partial ? 40 : 0 },

@@ -605,10 +605,21 @@ jobs:
       # with — its spend is priced on that model's card on BOTH sides of the
       # 100,000-token line (the route's own input cap reaches the long card), an
       # unfinished summary is still never saved (register #114), and /api/agent
-      # and /api/quiz/generate still send Haiku 4.5. SDK stubbed; 12 of its 37
-      # checks fail on the commit before the move.
-      - name: Verify the summary route sends Haiku 5.5 and nothing else moved
+      # still sends Haiku 4.5 (quizzes moved in PR 4, below). SDK stubbed; 12 of
+      # its 37 checks failed on the commit before the move.
+      - name: Verify the summary route sends Haiku 5.5 and answers did not move
         run: node --experimental-strip-types scripts/verify-summary-model.mjs
+
+      # Big item 7, PR 4: /api/quiz/generate sends claude-haiku-5-5 exactly as
+      # arm Q55 was measured — thinking disabled, NO assistant prefill, the same
+      # prompt and 4,096 ceiling, no output_config. The whole reply must be one
+      # JSON array (fences and whitespace forgiven; prose before or after, the
+      # old prefill-continuation shape, a prose decline and a cut-off reply all
+      # store nothing and give the route's existing 502 line); a refusal stores
+      # nothing; spend on Haiku 5.5's card, short and long; /api/agent still
+      # sends Haiku 4.5. SDK stubbed; 38 of its 73 checks fail on 9286d37.
+      - name: Verify the quiz route sends Haiku 5.5 as measured and parses the whole reply
+        run: node --experimental-strip-types scripts/verify-quiz-model.mjs
 
       # feat/page-reader ("photograph your pages"): POST /api/page-read reads up
       # to ten photos the app put in the student's own storage folder with
