@@ -92,8 +92,22 @@ const ref55 = (t) => {
   return Math.round((t.i * ri + t.o * ro + t.cr * rcr + t.cw * rcw) / 1000) / 1_000_000;
 };
 
+// ARABIC IN THIS FILE: none typed. Every Arabic string is built from code
+// points, so the file carries no Arabic glyphs to mis-type or mis-render.
+const ar = (...cps) => String.fromCodePoint(...cps);
+const AR_WORD_A = ar(0x0645, 0x0631, 0x0648, 0x0646, 0x0629);             // a five-letter word
+const AR_WORD_B = ar(0x0627, 0x0644, 0x0637, 0x0644, 0x0628);             // a five-letter word
+const AR_WORD_C = ar(0x0627, 0x0644, 0x0633, 0x0639, 0x0631);             // a five-letter word
+const AR_QMARK = ar(0x061f);                                              // Arabic question mark
+const AR_STOP = '.';
+const AR_DOC_TEXT = `${AR_WORD_A} ${AR_WORD_B} ${AR_WORD_C}${AR_STOP} `.repeat(30); // 540 characters
+const AR_QUESTION = `${AR_WORD_A} ${AR_WORD_B}${AR_QMARK}`;
+const AR_SUMMARY = `${AR_WORD_A} ${AR_WORD_B}${AR_STOP} ${AR_WORD_C} ${AR_WORD_A}${AR_STOP}`;
+const AR_ANSWER = `${AR_WORD_B} ${AR_WORD_C}${AR_STOP}`;
+const AR_OPTIONS = [ar(0x0623), ar(0x0628), ar(0x062c), ar(0x062f)];
+
 // --- stubs --------------------------------------------------------------------
-const state = { requests: [], reply: null, ops: [], spend: [], events: [], counter: 0 };
+const state = { requests: [], reply: null, ops: [], spend: [], events: [], counter: 0, docText: AR_DOC_TEXT };
 globalThis.__summaryModelStub = state;
 
 const NEXT_SERVER = `
@@ -105,7 +119,7 @@ const SUPABASE_STUB = `
 const S = () => globalThis.__summaryModelStub;
 const DOC = {
   id: 'doc-1', status: 'ready', chunk_count: 4, embedding_status: 'ready',
-  markdown_content: 'مرونة الطلب السعرية تقيس استجابة الكمية المطلوبة للتغير في السعر. '.repeat(30),
+  markdown_content: globalThis.__summaryModelStub.docText,
   summary: null, summary_generated_at: null, summary_model: null, summary_is_partial: false,
 };
 function chain(table, op, values) {
@@ -202,7 +216,7 @@ const ROUTES = {
   quiz: 'src/app/api/quiz/generate/route.ts',
 };
 const BODY = {
-  agent: { message: 'ما هي مرونة الطلب؟', kb_id: 'kb-1', locale: 'ar' },
+  agent: { message: AR_QUESTION, kb_id: 'kb-1', locale: 'ar' },
   summary: { document_id: 'doc-1', locale: 'ar' },
   quiz: { document_id: 'doc-1', locale: 'ar' },
 };
@@ -251,9 +265,9 @@ const LONG = { input_tokens: 110_000, output_tokens: 4_000, cache_read_input_tok
 const tk = (u) => ({ i: u.input_tokens, o: u.output_tokens, cr: u.cache_read_input_tokens, cw: u.cache_creation_input_tokens });
 const finished = (texts, usage) => ({ texts, stop_reason: 'end_turn', usage });
 
-const SUMMARY_TEXT = 'ملخص مقرر مبادئ الاقتصاد الجزئي. يدرس المقرر سلوك المستهلك والمنتج والسوق الواحد.';
-const QUIZ_JSON = JSON.stringify(Array.from({ length: 5 }, (_, i) => ({ question: `سؤال ${i + 1} عن مرونة الطلب؟`, options: ['أ', 'ب', 'ج', 'د'], correct_index: 0 })));
-const GOOD = { agent: ['مرونة الطلب تقيس استجابة الكمية للسعر.'], summary: [SUMMARY_TEXT], quiz: [QUIZ_JSON.slice(1)] };
+const SUMMARY_TEXT = AR_SUMMARY;
+const QUIZ_JSON = JSON.stringify(Array.from({ length: 5 }, (_, i) => ({ question: `${AR_WORD_B} ${i + 1}${AR_QMARK}`, options: AR_OPTIONS, correct_index: 0 })));
+const GOOD = { agent: [AR_ANSWER], summary: [SUMMARY_TEXT], quiz: [QUIZ_JSON.slice(1)] };
 
 // ---------------------------------------------------------------------- (a)(b)(c)(e)
 realLog('(a) the model, (b) thinking disabled, (c) the ceiling, (e) the prompt unchanged');
@@ -278,7 +292,7 @@ const ok = await call('summary', finished(GOOD.summary, SHORT));
   check(`(e) it still sets the ${WORD_BUDGET}-word budget`, sys.length === 1 && new RegExp(`at most ${WORD_BUDGET} words`, 'i').test(sys[0].text));
   const turn = req && req.messages && req.messages.length === 1 && req.messages[0].role === 'user' ? String(req.messages[0].content) : '';
   check('(e) one user turn, language directive before a <document> block', /<document>[\s\S]*<\/document>/.test(turn) && turn.indexOf('Write the summary in') === 0, JSON.stringify(turn.slice(0, 60)));
-  check('(e) the document holds the material and nothing was streamed', turn.includes('مرونة الطلب السعرية') && !req.stream);
+  check('(e) the document holds the material and nothing was streamed', turn.includes(AR_DOC_TEXT.slice(0, 40)) && !req.stream);
   check('control: a finished summary is still stored once, with its study event',
     ok.status === 200 && ok.ops.filter((o) => o.table === 'documents' && o.op === 'update').length === 1 && ok.events.length === 1,
     `status=${ok.status} ops=${JSON.stringify(ok.ops.map((o) => o.table + ':' + o.op))}`);
