@@ -129,13 +129,13 @@ function estimateTokens(text: string): number {
 
 /**
  * What the student reads when the model declines a question (big item 7,
- * PR 2). INTERIM: the app's approved generic failure line,
- * dashboard.quiz.errors.temporary ("Couldn't do that right now. Please try
- * again shortly."), until the owner approves a line of the answer's own,
- * drafted in the PR and not committed.
+ * PR 2b): the answer's own line, dashboard.agent.refused, approved by the
+ * owner 2026-12-08 (docs/copy/ARABIC_STRINGS_app_v19.md). It replaces the
+ * interim generic dashboard.quiz.errors.temporary, which said the wrong
+ * thing here. scripts/verify-model-price.mjs asserts it in both locales.
  */
 function refusalLine(locale: Locale): string {
-  return dictionaryFor(locale).dashboard.quiz.errors.temporary;
+  return dictionaryFor(locale).dashboard.agent.refused;
 }
 
 async function handlePOST(request: Request) {

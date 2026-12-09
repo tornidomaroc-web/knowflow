@@ -675,6 +675,10 @@ export const en = {
       sampleQuestion: "What do mitochondria do in the cell?",
       send: "Send",
       connectionError: "Connection error.",
+      // Big item 7, PR 2b: what the student reads when the model declines
+      // the question (/api/agent, stop_reason refusal). Approved by the owner
+      // 2026-12-08: docs/copy/ARABIC_STRINGS_app_v19.md.
+      refused: "I can't answer this question. Try asking it in a different way.",
       newConversation: "New Conversation",
       noHistory: "No history yet.",
       history: "History",
