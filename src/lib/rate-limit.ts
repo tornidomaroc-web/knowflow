@@ -55,11 +55,14 @@ export type UsageKind = LimitKind;
 // keeping one conversation open does not get past it
 // (scripts/verify-pro-question-cap.mjs).
 //
-// `pro.summary` and `pro.quiz` (register #80(b)): 5 and 5, EQUAL to Free's. At
-// $0.015891 a summary and $0.014168 a quiz that is $4.51 per 30 days (they were
-// 100 and 100, $90). With the questions, a Pro month at every model limit is
-// $8.73 at that document's size: about the whole of the 8.99 USD net
-// (scripts/verify-pro-summary-quiz-caps.mjs).
+// `pro.summary` and `pro.quiz` (register #80(b)): 5 and 5, EQUAL to Free's.
+// A quiz is $0.014168 (measured). A summary was $0.015891 on Haiku 4.5 and is
+// about $0.0021 on claude-haiku-5-5, the model /api/summarize sends since big
+// item 7 PR 3 (the same measured document re-priced on that card at the study's
+// 1.3x token factor, not re-measured on production). So the two together are
+// about $2.44 per 30 days, down from $4.51 (they were 100 and 100, $90). With the
+// questions, a Pro month at every model limit is about $6.66 at that document's
+// size, against the 8.99 USD net (scripts/verify-pro-summary-quiz-caps.mjs).
 //
 // `pro.upload` (fix/ai-cost-caps): 20 a day, was 500. An upload's cost is its
 // Voyage AI embedding, which grows with the file's text: about $0.0013 for the

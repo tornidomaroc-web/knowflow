@@ -12,11 +12,24 @@ import { responseBilled } from '@/lib/page-reader';
 import { checkAiAllowance, recordAiSpend } from '@/lib/ai-allowance-server';
 import { withServerTiming } from '@/lib/server-timing';
 
-// Same cheap tier as /api/agent — a summary is a single, bounded Haiku call.
-const SUMMARY_MODEL = 'claude-haiku-4-5-20251001';
+// Claude Haiku 5.5, MEASURED against Haiku 4.5 before it was chosen (big item 7
+// run 2, 2026-12-07, arm S55c: 24 of 24 summaries passed, 0 truncated, 0 errors;
+// Arabic p50 4.2 s against 8.7 s, English 2.6 s against 3.4 s; about an eighth of
+// the price). THIS ROUTE ONLY: /api/agent (answers) and /api/quiz/generate stay
+// on Haiku 4.5, each with its own model constant, so one revert of this file
+// moves summaries back and touches nothing else. The call below sends the same
+// system prompt and user turn as before, byte for byte, with thinking disabled
+// (the form /api/page-read already uses, src/lib/page-reader-server.ts) and a
+// ceiling raised for this model's tokenizer; everything downstream prices and
+// logs by this constant, never by a hard-coded card.
+const SUMMARY_MODEL = 'claude-haiku-5-5';
 
-// Input cap: ~48K tokens ≈ ~120K chars, chosen cross-language-safe (Arabic is
-// less token-dense per char than English, so chars is the conservative bound). A
+// Input cap, in CHARACTERS, so it does not move when the model's tokenizer does.
+// 120,000 Arabic characters is about 84,000 Haiku 4.5 tokens (0.70 tokens a
+// character, measured: 9,581 input tokens for the 13,421-character #94 document,
+// system prompt included) and about 110,000 Haiku 5.5 tokens at the 1.3x factor
+// below — far inside either model's context window, but over the 100,000-token
+// line where Haiku 5.5's price card changes (see the worst case below). A
 // document longer than this is summarized from its first INPUT_CHAR_CAP chars and
 // the result is honestly flagged partial — NEVER a silent truncation.
 const INPUT_CHAR_CAP = 120_000;
@@ -41,18 +54,37 @@ const MIN_CONTENT_CHARS = 200;
 //     compressed rather than cut.
 //   - AR_OUTPUT_TOKENS_PER_WORD: MEASURED on production, 1,024 output tokens for
 //     1,628 Arabic characters at 5.83 characters a word. English runs about 1.35,
-//     so Arabic binds.
+//     so Arabic binds. Measured on HAIKU 4.5's tokenizer, which is why the factor
+//     below exists.
+//   - HAIKU_55_TOKENS_PER_45_TOKEN: Haiku 5.5 counts the same text in MORE tokens
+//     than Haiku 4.5 (a different tokenizer), so a ceiling sized on the 4.5
+//     measurement would lose the overrun margin on an Arabic summary. 1.3 is the
+//     factor big item 7's study used on this model, and it is the factor arm S55c
+//     actually ran with: 24 of 24 summaries finished, none truncated. Drop it and
+//     the ceiling is 3,330 again: still above the bare 2,887 tokens 600 Arabic
+//     words now take (600 x 3.7 x 1.3), but with 15% headroom instead of the 50%
+//     OVERRUN_MARGIN promises, and not the setting that was measured.
 //   - OVERRUN_MARGIN: headroom for a model that overshoots a word budget. It is a
 //     margin, not a promise; anything that still hits the ceiling is refused
 //     below, never saved.
-// Worst case per summary at the 120,000-char input cap (about 85,200 Arabic input
-// tokens): $0.0852 in + 3,330 x $5/MTok = $0.0167 out, about $0.102 (was about
-// $0.090 with 1024). scripts/verify-summary-cutoff.mjs holds this ceiling to the
-// budget.
+// WORST CASE PER SUMMARY at the 120,000-character input cap, on Haiku 5.5's card
+// (src/lib/ai-allowance.ts): the prompt is about 110,000 tokens, which is OVER
+// that card's 100,000-token line, so the LONG card prices it — about $0.055 in
+// (110,000 at $0.50/MTok) + $0.011 out (4,329 at $2.50/MTok), about $0.066. On
+// Haiku 4.5 the same summary was about $0.102. A typical one is far smaller: the
+// #94 document (13,421 characters) measured $0.015891 on Haiku 4.5 and prices at
+// about $0.0021 here, on the short card. Nothing in the code needs to know which
+// card applies — modelUsd picks it from the response's own token counts — but the
+// long card IS reachable from this route, which is why it is written down.
+// scripts/verify-summary-cutoff.mjs holds this ceiling to the budget and
+// scripts/verify-summary-model.mjs holds the model, the ceiling and both cards.
 const SUMMARY_WORD_BUDGET = 600;
 const AR_OUTPUT_TOKENS_PER_WORD = 3.7;
+const HAIKU_55_TOKENS_PER_45_TOKEN = 1.3;
 const OVERRUN_MARGIN = 1.5;
-const MAX_SUMMARY_TOKENS = Math.ceil(SUMMARY_WORD_BUDGET * AR_OUTPUT_TOKENS_PER_WORD * OVERRUN_MARGIN);
+const MAX_SUMMARY_TOKENS = Math.ceil(
+  SUMMARY_WORD_BUDGET * AR_OUTPUT_TOKENS_PER_WORD * HAIKU_55_TOKENS_PER_45_TOKEN * OVERRUN_MARGIN
+);
 
 // Belt-and-suspenders plain-text safety net. The summary is rendered as literal
 // text (whitespace-pre-wrap, no Markdown renderer) and is permanent once stored
@@ -212,6 +244,10 @@ async function handlePOST(request: Request) {
       const resp = await anthropic.messages.create({
         model: SUMMARY_MODEL,
         max_tokens: MAX_SUMMARY_TOKENS,
+        // Extended thinking off, as the measured arm sent it and as
+        // /api/page-read already does: a summary needs no reasoning budget, and
+        // thinking tokens are billed as output.
+        thinking: { type: 'disabled' },
         system: [
           {
             type: 'text',

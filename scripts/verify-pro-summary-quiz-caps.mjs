@@ -7,8 +7,11 @@
  * measured unit costs. The code allowed Pro 100 summaries and 100 quizzes a day
  * (`DAILY_CAPS.pro`, `src/lib/rate-limit.ts`). At the measured $0.015891 a
  * summary and $0.014168 a quiz (one 13,421-character Arabic document, #94) that
- * is $3.01 a day, $90.18 per 30 days, against a $12 month. At 5 + 5 it is
- * $0.150 a day, $4.51 per 30 days.
+ * is $3.01 a day, $90.18 per 30 days, against a $12 month. At 5 + 5 it was
+ * $0.150 a day, $4.51 per 30 days, and is about $0.081 a day, $2.44 per 30
+ * days, since /api/summarize moved to claude-haiku-5-5 (big item 7, PR 3).
+ * THE CAPS THIS FILE HOLDS ARE UNCHANGED: 5 and 5 were approved against the
+ * price, and a cheaper summary is a separate decision, not this check's.
  *
  * Each request names a FRESH document, because a summary or quiz that already
  * exists is returned from the cache before `enforceLimit` and costs nothing

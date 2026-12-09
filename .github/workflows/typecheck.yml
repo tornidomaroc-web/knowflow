@@ -600,6 +600,16 @@ jobs:
       - name: Verify spend is priced by the model sent and a refusal stores nothing
         run: node --experimental-strip-types scripts/verify-model-price.mjs
 
+      # Big item 7, PR 3: /api/summarize sends claude-haiku-5-5 — the model,
+      # thinking disabled and the 4,329-token ceiling that arm S55c was measured
+      # with — its spend is priced on that model's card on BOTH sides of the
+      # 100,000-token line (the route's own input cap reaches the long card), an
+      # unfinished summary is still never saved (register #114), and /api/agent
+      # and /api/quiz/generate still send Haiku 4.5. SDK stubbed; 12 of its 37
+      # checks fail on the commit before the move.
+      - name: Verify the summary route sends Haiku 5.5 and nothing else moved
+        run: node --experimental-strip-types scripts/verify-summary-model.mjs
+
       # feat/page-reader ("photograph your pages"): POST /api/page-read reads up
       # to ten photos the app put in the student's own storage folder with
       # Claude Haiku 5.5 (G2's settings, mocked here: no model call) and hands
