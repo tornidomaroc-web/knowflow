@@ -121,8 +121,9 @@ const { POST } = await import(
   pathToFileURL(resolvePath(ROOT, 'src/app/api/quiz/generate/route.ts')).href
 );
 
-// A valid five-question Arabic quiz, as the model writes it. The route prefills
-// "[" as the assistant turn, so the model's reply is everything AFTER that "[".
+// A valid five-question Arabic quiz, as the model writes it. The route sends no
+// assistant prefill (big item 7, PR 4: Haiku 5.5 refuses one), so the model's
+// reply is the WHOLE array, opening "[" included.
 // Options deliberately contain brackets and quotes, the characters a naive
 // salvage would trip on.
 const QUIZ = [
@@ -133,7 +134,7 @@ const QUIZ = [
   { question: 'المرونة الدخليّة السالبة تعني أن السلعة:', options: ['عاديّة', 'رديئة', 'كماليّة', 'بديلة'], correct_index: 1 },
 ];
 const FULL = JSON.stringify(QUIZ);
-const COMPLETION = FULL.slice(1);
+const COMPLETION = FULL;
 const reply = (text, stop_reason) => ({
   content: [{ type: 'text', text }],
   stop_reason,
@@ -173,12 +174,33 @@ if (saved > 0) {
   failures.push(`${saved} cut-off replies were saved (first at char ${firstSaved}: ...${JSON.stringify(COMPLETION.slice(Math.max(0, firstSaved - 30), firstSaved))})`);
 }
 
+// The same prefixes again, labelled end_turn. Since big item 7, PR 4 the route
+// refuses max_tokens before it parses, so the pass above no longer reaches the
+// parse at all; this pass holds the PARSE to the same rule by itself: no strict
+// prefix of a valid array is one bare array, so none may be saved.
+let savedByParse = 0;
+let firstByParse = null;
+for (let cut = 0; cut < COMPLETION.length; cut++) {
+  state.reply = reply(COMPLETION.slice(0, cut), 'end_turn');
+  state.quizInserts = 0;
+  state.itemInserts = 0;
+  const res = await call();
+  if (state.quizInserts > 0 || state.itemInserts > 0 || res.status === 200) {
+    savedByParse++;
+    if (firstByParse === null) firstByParse = cut;
+  }
+}
+if (savedByParse > 0) {
+  failures.push(`${savedByParse} cut-off replies labelled end_turn were saved by the parse (first at char ${firstByParse})`);
+}
+
 console.log = realLog;
 console.error = realError;
 realError(`===== quiz cut at every one of ${COMPLETION.length} positions: ${saved} saved`);
+realError(`===== the same cuts labelled end_turn (the parse alone): ${savedByParse} saved`);
 
 if (failures.length === 0) {
-  console.log(`PASS: whole quiz saved once; 0 of ${COMPLETION.length} cut-off replies saved, against the real /api/quiz/generate handler.`);
+  console.log(`PASS: whole quiz saved once; 0 of ${COMPLETION.length} cut-off replies saved as max_tokens and 0 as end_turn, against the real /api/quiz/generate handler.`);
   process.exit(0);
 }
 console.log(`FAIL: ${failures.length} problem(s)`);

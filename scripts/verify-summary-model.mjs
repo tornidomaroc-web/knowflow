@@ -38,9 +38,11 @@
  *       the study sent. This check does not pin the wording (the route owns it,
  *       and scripts/verify-summary-cutoff.mjs reads the budget out of it); it
  *       fails if the SHAPE the measurement relied on is gone.
- *   (f) THE OTHER ROUTES. /api/agent and /api/quiz/generate still send Haiku
- *       4.5. Only summaries were measured on 5.5; answers and quizzes were not
+ *   (f) THE OTHER ROUTES. /api/agent still sends Haiku 4.5: answers were not
  *       moved, and a later edit that moves them "to match" must fail here.
+ *       /api/quiz/generate moved to Haiku 5.5 on its own measurement (arm Q55,
+ *       big item 7, PR 4), held by scripts/verify-quiz-model.mjs; here only its
+ *       constant is read.
  *
  * Plus the two rules PR 3 must not break: a summary the model did not finish is
  * never saved (register #114, max_tokens and refusal both), and a refusal is
@@ -267,7 +269,7 @@ const finished = (texts, usage) => ({ texts, stop_reason: 'end_turn', usage });
 
 const SUMMARY_TEXT = AR_SUMMARY;
 const QUIZ_JSON = JSON.stringify(Array.from({ length: 5 }, (_, i) => ({ question: `${AR_WORD_B} ${i + 1}${AR_QMARK}`, options: AR_OPTIONS, correct_index: 0 })));
-const GOOD = { agent: [AR_ANSWER], summary: [SUMMARY_TEXT], quiz: [QUIZ_JSON.slice(1)] };
+const GOOD = { agent: [AR_ANSWER], summary: [SUMMARY_TEXT], quiz: [QUIZ_JSON] };
 
 // ---------------------------------------------------------------------- (a)(b)(c)(e)
 realLog('(a) the model, (b) thinking disabled, (c) the ceiling, (e) the prompt unchanged');
@@ -338,8 +340,8 @@ for (const [label, reply, billed] of [
 }
 
 // ---------------------------------------------------------------------------- (f)
-realLog('(f) answers and quizzes were NOT moved');
-for (const [name, kind] of [['agent', 'answer'], ['quiz', 'quiz']]) {
+realLog('(f) answers were NOT moved');
+for (const [name, kind] of [['agent', 'answer']]) {
   const r = await call(name, finished(GOOD[name], SHORT));
   check(`/${name === 'agent' ? 'api/agent' : 'api/quiz/generate'} still sends ${HAIKU_45}`, r.request && r.request.model === HAIKU_45, `model=${r.request && r.request.model}`);
   check(`/${name === 'agent' ? 'api/agent' : 'api/quiz/generate'} is still priced on Haiku 4.5's card`,
@@ -350,7 +352,7 @@ for (const [name, kind] of [['agent', 'answer'], ['quiz', 'quiz']]) {
   // Source-level too, so a route that never reaches the SDK in this harness
   // cannot drift quietly.
   const constants = { agent: 'ANSWER_MODEL', summary: 'SUMMARY_MODEL', quiz: 'QUIZ_MODEL' };
-  const want = { agent: HAIKU_45, summary: SUMMARY_MODEL_WANTED, quiz: HAIKU_45 };
+  const want = { agent: HAIKU_45, summary: SUMMARY_MODEL_WANTED, quiz: 'claude-haiku-5-5' }; // quiz: big item 7, PR 4
   for (const [name, file] of Object.entries(ROUTES)) {
     const src = readFileSync(resolvePath(ROOT, file), 'utf8');
     const m = new RegExp(`const ${constants[name]} = '([^']+)';`).exec(src);

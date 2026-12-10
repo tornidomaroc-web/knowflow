@@ -112,8 +112,9 @@ export async function createClient() {
   };
 }`;
 
-// A quiz call ends its messages with the assistant prefill "["; the reply is
-// the rest of a valid array. Anything else is a summary call.
+// A quiz call is told it is KnowFlow's quiz writer; its reply is a whole valid
+// array (no assistant prefill since big item 7, PR 4, so the stub adds the
+// opening "[" itself). Anything else is a summary call.
 const ANTHROPIC_STUB = `
 export default class Anthropic {
   constructor() {
@@ -121,12 +122,13 @@ export default class Anthropic {
       create: async (req) => {
         globalThis.__proSqCapStub.modelCalls++;
         const last = req.messages[req.messages.length - 1];
-        const isQuiz = last && last.role === 'assistant' && last.content === '[';
+        const sys = Array.isArray(req.system) ? req.system.map((b) => b.text).join('') : String(req.system || '');
+        const isQuiz = /quiz writer/.test(sys) && last && last.role === 'user';
         const text = isQuiz
           ? '{"question":"ما المرونة؟","options":["أ","ب"],"correct_index":0}]'
           : 'ملخص قصير كامل.';
         return {
-          content: [{ type: 'text', text }],
+          content: [{ type: 'text', text: isQuiz ? '[' + text : text }],
           stop_reason: 'end_turn',
           usage: { input_tokens: 9500, output_tokens: 1000 },
         };

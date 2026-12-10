@@ -13,14 +13,17 @@ import type { ClientQuizItem, Quiz } from '@/types';
 import { withServerTiming } from '@/lib/server-timing';
 
 // A quiz is a single, bounded Haiku call. THIS CONSTANT IS THIS ROUTE'S OWN and
-// is deliberately NOT tied to another route's: /api/summarize moved to
-// claude-haiku-5-5 on its own measurement (big item 7, PR 3) while answers and
-// quizzes stayed on Haiku 4.5, so "the same string as summarize's SUMMARY_MODEL"
-// is no longer true and was never a rule — each route is measured and moved by
-// itself. Whatever id stands here must have a price card
+// is deliberately NOT tied to another route's: each route is measured and moved
+// by itself. Quizzes moved from claude-haiku-4-5-20251001 to claude-haiku-5-5
+// on the study's run 2, arm Q55 (big item 7, PR 4; 2026-12-07: 23 of 24 passed,
+// 0 truncated, 0 errors, p50 out 522 tokens Arabic / 383 English, about a
+// tenth of the price), sent exactly as measured: thinking disabled, NO
+// assistant prefill, the same system prompt, user turn and max_tokens. Answers
+// stay on Haiku 4.5. Whatever id stands here must have a price card
 // (KNOWN_PRICED_MODELS, src/lib/ai-allowance.ts), which
-// scripts/verify-model-price.mjs fails the build over.
-const QUIZ_MODEL = 'claude-haiku-4-5-20251001';
+// scripts/verify-model-price.mjs fails the build over; the request's shape is
+// held by scripts/verify-quiz-model.mjs.
+const QUIZ_MODEL = 'claude-haiku-5-5';
 
 // Input cap: identical to /api/summarize (~48K tokens ≈ ~120K chars,
 // cross-language-safe). A longer document is quizzed from its first
@@ -47,13 +50,19 @@ const MIN_OPTIONS = 2;
 const MAX_OPTIONS = 5;
 
 // Token headroom on purpose: quiz output is structured JSON, and a truncated
-// response is UNPARSEABLE (→ 502, nothing persisted), so headroom against
+// response is never saved (→ 502, nothing persisted), so headroom against
 // truncation keeps a student from paying for a quiz that cannot be saved. 4096
-// comfortably covers ~5 MCQs in either language while still bounding cost:
-// MEASURED 2026-09-24, five Arabic questions used 916 output tokens. That a cut
-// reply is never saved is not left to this argument: scripts/verify-quiz-cutoff.mjs
-// cuts a valid reply at every character and drives this handler with each
-// (register #114). Keep the parse strict; a "lenient" salvage would break that.
+// comfortably covers ~5 MCQs in either language while still bounding cost.
+// MEASURED: 2026-09-24 on Haiku 4.5, five Arabic questions used 916 output
+// tokens (x 1.3 for Haiku 5.5's tokenizer = 1,191); 2026-12-07 on Haiku 5.5
+// (run 2, arm Q55, thinking disabled) the most any of 24 quizzes used was 665
+// (Arabic), p50 522. Output does not grow with the document: it is five
+// questions whatever the input. 4096 is about 6x the measured maximum on this
+// model. That a cut reply is never saved is not left to this argument:
+// stop_reason max_tokens is refused before the parse (step 10c), and
+// scripts/verify-quiz-cutoff.mjs cuts a valid reply at every character and
+// drives this handler with each (register #114). Keep the parse strict; a
+// "lenient" salvage would break that.
 const MAX_QUIZ_TOKENS = 4096;
 
 // Strict-JSON quiz-writer instructions (prompt layer). Kept as a constant so the
@@ -73,17 +82,20 @@ Rules:
     "correct_index": an integer, the 0-based index into "options" of the correct answer (0 to options.length - 1).
 - Do not add any other keys. Do not number the questions inside the text. Do not mark which option is correct anywhere except via correct_index.`;
 
-// Defensive fence-stripper + array extractor. With the assistant prefill of "["
-// the model output is already a bare array continuation, but we still strip any
-// stray ```json / ``` fences and clip to the outermost [...] so a trailing stray
-// token can't defeat JSON.parse. If the shape is hopeless we return it as-is and
-// let JSON.parse throw (→ 502).
-function extractJsonArrayText(s: string): string {
+// The WHOLE reply must be the JSON array (big item 7, PR 4). There is no
+// assistant prefill any more (Haiku 5.5 refuses one with a 400), so nothing is
+// re-attached: the reply must itself open with "[" and close with "]". Stray
+// ```json / ``` fences are stripped and surrounding whitespace trimmed, and
+// nothing else is forgiven. Prose before or after the array is NOT clipped
+// away, on purpose: without the prefill, a reply that is prose is usually the
+// model declining (on an empty document Haiku 5.5 wrote "I can't create the
+// quiz because the document block is empty..."), and prose that quotes an
+// example array must never be saved as a quiz. Returns null when the reply is
+// not one bare array (→ 502).
+function quizArrayText(s: string): string | null {
   const t = s.replace(/```(?:json)?/gi, '').trim();
-  const start = t.indexOf('[');
-  const end = t.lastIndexOf(']');
-  if (start === -1 || end === -1 || end < start) return t;
-  return t.slice(start, end + 1);
+  if (!t.startsWith('[') || !t.endsWith(']')) return null;
+  return t;
 }
 
 interface ValidItem {
@@ -300,14 +312,19 @@ async function handlePOST(request: Request) {
 
     const userTurn = `${langDirective}\n\nCreate a ${QUIZ_QUESTION_COUNT}-question multiple-choice quiz that tests understanding of the following study document. Output the strict JSON array described in your instructions and nothing else.${partialNote}\n\n<document>\n${sourceText}\n</document>`;
 
-    // 10. Paid Haiku call. Assistant prefill "[" forces a bare JSON array and
-    //     suppresses any preamble/fence (the strongest prompt-level reliability
-    //     lever short of tool-use — see PR notes). The prefilled "[" is NOT
-    //     echoed in the response, so we re-attach it before parsing.
+    // 10. Paid Haiku call, the bytes arm Q55 was measured with: thinking
+    //     DISABLED (on by default on Haiku 5.5, and it would spend this same
+    //     ceiling on reasoning the student never sees), and NO assistant
+    //     prefill (Haiku 5.5 answers a prefilled request with a 400). The
+    //     system prompt's "STRICT JSON ONLY" rule is what asks for a bare array;
+    //     24 of 24 measured replies began with "[" and none was fenced.
+    //     No output_config / structured output: arm Q55s scored the same and
+    //     SDK 0.39 does not type it.
     const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY || '' });
 
     let completion = '';
     let refused = false;
+    let cutOff = false;
     try {
       const resp = await anthropic.messages.create({
         model: QUIZ_MODEL,
@@ -319,15 +336,14 @@ async function handlePOST(request: Request) {
             cache_control: { type: 'ephemeral' },
           },
         ],
-        messages: [
-          { role: 'user', content: userTurn },
-          { role: 'assistant', content: '[' },
-        ],
+        thinking: { type: 'disabled' },
+        messages: [{ role: 'user', content: userTurn }],
       });
       completion = resp.content.map((b) => (b.type === 'text' ? b.text : '')).join('');
       // SDK 0.39 types neither the `refusal` stop reason nor `stop_details`.
       const answer = resp as unknown as Parameters<typeof responseBilled>[0];
       refused = answer.stop_reason === 'refusal';
+      cutOff = resp.stop_reason === 'max_tokens';
 
       // ONE `kf-usage` LINE PER CALL, the same tag and token fields `/api/agent`
       // writes, so a quiz's real cost is MEASURED rather than derived (register
@@ -381,16 +397,36 @@ async function handlePOST(request: Request) {
       );
     }
 
-    // 11. Defensive parse + validate. Any failure → 502, nothing persisted (never
-    //     store a partial/invalid quiz). correct_index is validated in-range here
-    //     as defense in depth alongside the DB CHECK.
+    // 10c. A REPLY CUT AT THE CEILING IS NOT A QUIZ (register #114). Refused
+    //     here, before the parse, so a reply whose array closed before the cut
+    //     (prose cut after it, say) is not saved either. Same 502 as a failed
+    //     parse; nothing stored; the spend was recorded above.
+    if (cutOff) {
+      console.error(`[quiz-cut-off] not saved: document_id=${document_id} locale=${lang}`);
+      return NextResponse.json(
+        { error: 'Could not generate a valid quiz right now. Please try again shortly.' },
+        { status: 502 }
+      );
+    }
+
+    // 11. Strict parse + validate. The whole reply must be the array
+    //     (quizArrayText). Any failure → 502, nothing persisted (never store a
+    //     partial/invalid quiz). correct_index is validated in-range here as
+    //     defense in depth alongside the DB CHECK.
     let items: ValidItem[] | null = null;
-    try {
-      const parsed = JSON.parse(extractJsonArrayText('[' + completion));
-      items = validateItems(parsed);
-    } catch (e) {
-      console.error('quiz/generate: JSON parse failed', e);
-      items = null;
+    const arrayText = quizArrayText(completion);
+    if (arrayText === null) {
+      // Not one bare array: usually prose, i.e. the model declined in words
+      // (stop_reason end_turn, not 'refusal'). Counted apart so the rate is
+      // measured; lengths only, never the text.
+      console.error(`[quiz-not-array] not saved: document_id=${document_id} locale=${lang} output_chars=${completion.length}`);
+    } else {
+      try {
+        items = validateItems(JSON.parse(arrayText));
+      } catch (e) {
+        console.error('quiz/generate: JSON parse failed', e);
+        items = null;
+      }
     }
     if (!items) {
       return NextResponse.json(
