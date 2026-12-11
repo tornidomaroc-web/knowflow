@@ -1,7 +1,7 @@
 # Every Arabic UI string, by screen
 
 Generated 2026-12-11 by `scripts/export-arabic-strings.mjs` from
-`src/lib/i18n/locales/ar.ts` and `en.ts`. **575 Arabic strings.**
+`src/lib/i18n/locales/ar.ts` and `en.ts`. **572 Arabic strings.**
 
 How to use it: rewrite the Arabic column in a friendly voice for young
 students; keep every `{placeholder}` exactly as it is (it is filled by the
@@ -112,23 +112,20 @@ file is not read by the app.
 | Key | العربية | English |
 |---|---|---|
 | `pricing.title` | أسعار شفافة وبسيطة. | Simple, transparent pricing. |
+| `pricing.rowSummaries` | الملخصات يوميًا | Summaries a day |
+| `pricing.rowQuizzes` | الاختبارات يوميًا | Quizzes a day |
+| `pricing.note` | في الخطتين: ملفات حتى {limit}، بالعربية أو الإنجليزية. كل رقم هو الحد الأقصى، وفي الخطتين أيضًا حد لاستخدام الذكاء الاصطناعي خلال أي 30 يومًا. | Both plans: files up to {limit}, in Arabic or English. Every figure is a ceiling, and both plans also have a limit on AI use over any 30 days. |
 | `pricing.free.name` | مجاني | Free |
 | `pricing.free.price` | $0 | $0 |
-| `pricing.free.period` | /شهرياً | /month |
-| `pricing.free.features[0]` | 5 مواد | 5 Subjects |
-| `pricing.free.features[1]` | 10 ملفات لكل مادة | 10 materials per subject |
-| `pricing.free.features[2]` | 100 محادثة/شهر | 100 conversations/month |
-| `pricing.free.features[3]` | بالعربية والإنجليزية | Arabic & English |
+| `pricing.free.period` | شهريًا | a month |
 | `pricing.free.button` | ابدأ مجاناً | Start free |
 | `pricing.pro.name` | احترافي | Pro |
 | `pricing.pro.price` | $9.99 | $9.99 |
-| `pricing.pro.period` | /شهرياً | /month |
-| `pricing.pro.features[0]` | مواد أكثر بكثير | Many more subjects |
-| `pricing.pro.features[1]` | حدود سخية للملفات | Generous material limits |
-| `pricing.pro.features[2]` | حدود يومية عالية | High daily limits |
+| `pricing.pro.period` | شهريًا | a month |
 | `pricing.pro.button` | الترقية للاحترافي | Upgrade to Pro |
+| `pricing.pro.processing` | جارٍ بدء الدفع... | Starting checkout... |
 | `pricing.checkout.unavailable` | تعذّر الوصول إلى مزوّد الدفع. يرجى المحاولة مرة أخرى بعد قليل. | We could not reach the payment provider. Please try again in a moment. |
-| `pricing.checkout.misconfigured` | الدفع غير متاح حالياً. المشكلة من جانبنا، وقد تم إبلاغ فريقنا. | Checkout is not available right now. This is a problem on our side, and our team has been notified. |
+| `pricing.checkout.misconfigured` | تعذّر بدء الدفع. حاول لاحقًا. وإن تكرر ذلك، فراسلنا واذكر الرقم المرجعي أدناه. | Payment could not start. Try again later. If it keeps happening, contact us with the reference below. |
 | `pricing.checkout.failed` | حدث خطأ أثناء بدء عملية الدفع. يرجى المحاولة مرة أخرى. | Something went wrong starting checkout. Please try again. |
 | `pricing.checkout.reference` | الرقم المرجعي: | Reference: |
 
