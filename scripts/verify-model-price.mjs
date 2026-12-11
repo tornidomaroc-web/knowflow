@@ -349,7 +349,10 @@ const stored = (r) => r.ops.filter((o) => o.op === 'insert' || o.op === 'update'
     {
       const r = await call('quiz', HAIKU_45, refusal('quiz', opts));
       check(`quiz refusal ${label}: no quiz stored`, stored(r).length === 0, JSON.stringify(stored(r).map((o) => o.table)));
-      check(`quiz refusal ${label}: 502 with the quiz failure line`, r.status === 502 && JSON.parse(r.text).error === 'Could not generate a quiz right now. Please try again shortly.', `${r.status} ${r.text}`);
+      // Big item 7, PR 4b: the quiz's own decline line (dashboard.quiz.errors.declined,
+      // approved 2026-12-11, app v20) with its code; both locales are held by
+      // scripts/verify-quiz-model.mjs against the approved code points.
+      check(`quiz refusal ${label}: 502 with the quiz decline line and code`, r.status === 502 && JSON.parse(r.text).error === dict('en').dashboard.quiz.errors.declined && JSON.parse(r.text).code === 'quiz-declined', `${r.status} ${r.text}`);
       check(`quiz refusal ${label}: the daily counter moved once`, r.counter === 1);
       const want = billed ? refPrice(HAIKU_45, tk(refusal('quiz', opts).usage)) : 0;
       const got = r.spend.filter((s) => s.kind === 'quiz').reduce((a, s) => a + s.usd, 0);
