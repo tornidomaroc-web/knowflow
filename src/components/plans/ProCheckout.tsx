@@ -111,7 +111,7 @@ export function ProCheckout({
         <p role="alert" data-kf-checkout-error={initial?.code ?? ''} className="text-center text-[0.8125rem] font-medium leading-[1.5] text-danger">
           {errorMsg}
           {errorRef && (
-            <span className="mt-1 block opacity-80" data-kf-checkout-reference="">
+            <span className="mt-1 block" data-kf-checkout-reference="">
               {labels.reference} <bdi dir="ltr">{errorRef}</bdi>
             </span>
           )}

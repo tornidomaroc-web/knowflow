@@ -111,7 +111,7 @@ file is not read by the app.
 
 | Key | العربية | English |
 |---|---|---|
-| `pricing.title` | أسعار شفافة وبسيطة. | Simple, transparent pricing. |
+| `pricing.title` | خطتان بحدود واضحة. | Two plans, clear limits. |
 | `pricing.rowSummaries` | الملخصات يوميًا | Summaries a day |
 | `pricing.rowQuizzes` | الاختبارات يوميًا | Quizzes a day |
 | `pricing.note` | في الخطتين: ملفات حتى {limit}، بالعربية أو الإنجليزية. كل رقم هو الحد الأقصى، وفي الخطتين أيضًا حد لاستخدام الذكاء الاصطناعي خلال أي 30 يومًا. | Both plans: files up to {limit}, in Arabic or English. Every figure is a ceiling, and both plans also have a limit on AI use over any 30 days. |

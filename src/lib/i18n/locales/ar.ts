@@ -86,11 +86,11 @@ export const ar: Translation = {
     github: "GitHub",
     copyright: "KnowFlow. جميع الحقوق محفوظة."
   },
-  // البند الكبير 8: صفحة الأسعار بتصميم "C". مسودات: rowSummaries وrowQuizzes
+  // البند الكبير 8: صفحة الأسعار بتصميم "C". مسودات: title وrowSummaries وrowQuizzes
   // وnote والفترتان وpro.processing وcheckout.misconfigured
   // (docs/copy-drafts/pricing_v1.md).
   pricing: {
-    title: "أسعار شفافة وبسيطة.",
+    title: "خطتان بحدود واضحة.",
     rowSummaries: "الملخصات يوميًا",
     rowQuizzes: "الاختبارات يوميًا",
     note: "في الخطتين: ملفات حتى {limit}، بالعربية أو الإنجليزية. كل رقم هو الحد الأقصى، وفي الخطتين أيضًا حد لاستخدام الذكاء الاصطناعي خلال أي 30 يومًا.",

@@ -35,6 +35,7 @@ The 4 MB file ceiling (both plans) is filled into the note from
 
 | Key | en, new (draft) | en, old | ar, new (draft) | ar, old |
 |---|---|---|---|---|
+| `pricing.title` | Two plans, clear limits. | Simple, transparent pricing. | خطتان بحدود واضحة. | أسعار شفافة وبسيطة. |
 | `pricing.rowSummaries` | Summaries a day | (new) | الملخصات يوميًا | (new) |
 | `pricing.rowQuizzes` | Quizzes a day | (new) | الاختبارات يوميًا | (new) |
 | `pricing.note` | Both plans: files up to {limit}, in Arabic or English. Every figure is a ceiling, and both plans also have a limit on AI use over any 30 days. | (new; replaces the Free line "Arabic & English") | في الخطتين: ملفات حتى {limit}، بالعربية أو الإنجليزية. كل رقم هو الحد الأقصى، وفي الخطتين أيضًا حد لاستخدام الذكاء الاصطناعي خلال أي 30 يومًا. | (new; replaces "بالعربية والإنجليزية") |
@@ -42,6 +43,8 @@ The 4 MB file ceiling (both plans) is filled into the note from
 | `pricing.pro.period` | a month | /month | شهريًا | /شهرياً |
 | `pricing.pro.processing` | Starting checkout... | (new; the page typed "Processing..." in English for both languages) | جارٍ بدء الدفع... | (new; Arabic readers saw "Processing...") |
 | `pricing.checkout.misconfigured` | Payment could not start. Try again later. If it keeps happening, contact us with the reference below. **(APPROVED, owner 2026-11-15)** | Checkout is not available right now. This is a problem on our side, and our team has been notified. | تعذّر بدء الدفع. حاول لاحقًا. وإن تكرر ذلك، فراسلنا واذكر الرقم المرجعي أدناه. **(agent's Arabic, to compare with the approved Arabic)** | الدفع غير متاح حالياً. المشكلة من جانبنا، وقد تم إبلاغ فريقنا. |
+
+Why the title changed: at phone width the old English title, three words that cannot fit on one line, always left one word alone on a line ("Simple," after this PR, "Simple," and "transparent" on main; design-c run 48812761522). The new one breaks two and two.
 
 ## Removed (the old lists, replaced by the rows)
 
@@ -57,7 +60,7 @@ The 4 MB file ceiling (both plans) is filled into the note from
 
 ## Unchanged
 
-`pricing.title`, both names, both prices ($0, $9.99), both buttons,
+Both names, both prices ($0, $9.99), both buttons,
 `pricing.checkout.unavailable`, `failed` and `reference`.
 
 ## Not added: a ProfitWell privacy line
