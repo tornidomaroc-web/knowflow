@@ -329,3 +329,27 @@ export function keepSubjectDeleteWarning(text: string): string {
 export function keepSubjectDeleteKept(text: string): string {
   return glueShortWords(text);
 }
+
+/**
+ * PHRASES KEPT ON ONE LINE ON /pricing ONLY (big item 8, design-c run
+ * 48838521765 at 875273b, 2026-12-11): at 1280 the Arabic note ended a line
+ * on "الحد" and began the next with "الأقصى". A list of its own, as the
+ * paywall's: "الحد الأقصى" also stands in the app's subject-limit refusal
+ * (dashboard.newKb.errorLimitApp), where this change must not reach.
+ * keepTogetherPricing() is called by src/components/plans/PricingView.tsx
+ * alone. The method is KEEP_TOGETHER's: the space inside a phrase becomes a
+ * no-break space; no string is changed.
+ *
+ * scripts/design-c/pricing.mjs (check 40) reads this list: a pricing render
+ * on which one of these phrases spans two lines fails, and on every AFTER
+ * pricing render the note is narrowed until each phrase present would split,
+ * and that must be flagged.
+ */
+export const KEEP_TOGETHER_PRICING = ['الحد الأقصى', 'أي 30 يومًا', 'any 30 days'] as const;
+
+const PRICING_PATTERN = new RegExp(KEEP_TOGETHER_PRICING.map((p) => p.split(' ').join('[ \\u00A0]+')).join('|'), 'g');
+
+/** keepTogether(), plus the pricing page's own phrases. */
+export function keepTogetherPricing(text: string): string {
+  return keepTogether(text).replace(PRICING_PATTERN, (m) => m.replace(/ +/g, ' '));
+}

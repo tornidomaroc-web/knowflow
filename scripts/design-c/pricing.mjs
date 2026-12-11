@@ -24,6 +24,9 @@
  *     equal too, so names, prices, rows and buttons each share one y;
  *   - the name, the price line, every row's label and figure and every
  *     button's label on one line;
+ *   - no phrase of KEEP_TOGETHER_PRICING (src/lib/keep-together.ts) split
+ *     across two lines in the note (design-c 48838521765: the Arabic note
+ *     broke "الحد / الأقصى" at 1280);
  *   - no em or en dash and no vague word ("generous", "many more", "high
  *     daily", and the Arabic of the old lines) in the page's text;
  *   - on the error preview: the sentence is the dictionary's
@@ -32,15 +35,16 @@
  * pricingPlant() then forces, on every AFTER web pricing render, before the
  * shot (at the screen's own size; each case put back): the Free card's name
  * made to wrap; one of Pro's rows taken out; the Free button lifted 12 px;
- * a figure that is not the code's; on the error preview, the message moved
- * below the button. Check 40 must flag every one that applies, or the run
+ * a figure that is not the code's; the note narrowed to 3em, so each phrase
+ * it holds would split (its no-break spaces made plain); on the error
+ * preview, the message moved below the button. Check 40 must flag every one that applies, or the run
  * fails.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { A360 } from './android360.mjs';
 
-export const PRICING_KINDS = ['name-wrap', 'row-dropped', 'button-lifted', 'figure-wrong', 'error-below'];
+export const PRICING_KINDS = ['name-wrap', 'row-dropped', 'button-lifted', 'figure-wrong', 'phrase-split', 'error-below'];
 
 /** The figures the code grants, read from the files that enforce them. */
 export function pricingData(root) {
@@ -67,7 +71,12 @@ export function pricingData(root) {
     if (!m) throw new Error(`check 40: no pricing.checkout.misconfigured in ${loc}.ts`);
     misconfigured[loc] = m[1];
   }
-  return { figures, misconfigured, rows: ['subjects', 'materials', 'questions', 'uploads', 'summaries', 'quizzes'] };
+  // The phrases the note keeps on one line, read from the source the page calls.
+  const keep = readFileSync(join(root, 'src/lib/keep-together.ts'), 'utf8');
+  const kb = /KEEP_TOGETHER_PRICING = \[([^\]]*)\]/.exec(keep)?.[1] || '';
+  const phrases = [...kb.matchAll(/'([^']+)'/g)].map((x) => x[1]);
+  if (!phrases.length) throw new Error('check 40: no KEEP_TOGETHER_PRICING list in src/lib/keep-together.ts');
+  return { figures, misconfigured, phrases, rows: ['subjects', 'materials', 'questions', 'uploads', 'summaries', 'quizzes'] };
 }
 
 export function pricingScreens(add, { APP, SAFARI, DESK, DESKTOP }) {
@@ -92,7 +101,7 @@ export function pricingBlock(job, r) {
 }
 
 export function pricingExpect(job, data) {
-  return { error: job.s.pricing.error, figures: data.figures, rows: data.rows, misconfigured: data.misconfigured[job.locale] };
+  return { error: job.s.pricing.error, figures: data.figures, rows: data.rows, phrases: data.phrases, misconfigured: data.misconfigured[job.locale] };
 }
 
 /** CHECK 40, in the page. Self-contained (passed to evaluate as source). */
@@ -177,6 +186,37 @@ export function pricingCheck(expect) {
   if (/[\u2014\u2013]/.test(text)) f.push('check 40: an em or en dash in the page');
   const vague = /generous|many more|high daily|unlimited|سخية|أكثر بكثير|عالية/i.exec(text);
   if (vague) f.push(`check 40: a vague word in the page: "${vague[0]}"`);
+  // The note's phrases: each one present must sit on one line. Its characters
+  // are found across the note's text nodes (no-break spaces read as spaces)
+  // and their boxes grouped into lines as above.
+  const note = document.querySelector('[data-kf-pricing-note]');
+  if (!note) f.push('check 40: no [data-kf-pricing-note]');
+  else {
+    const nodes = [];
+    let flat = '';
+    const walk = document.createTreeWalker(note, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) { nodes.push({ n, at: flat.length }); flat += n.textContent; }
+    flat = flat.replace(/\u00a0/g, ' ');
+    m.phrases = [];
+    for (const ph of expect.phrases || []) {
+      const at = flat.indexOf(ph);
+      if (at < 0) continue;
+      const out = [];
+      for (const { n, at: s0 } of nodes) {
+        const a = Math.max(at, s0), b = Math.min(at + ph.length, s0 + n.textContent.length);
+        if (a >= b) continue;
+        const r = document.createRange();
+        r.setStart(n, a - s0); r.setEnd(n, b - s0);
+        for (const bx of r.getClientRects()) {
+          if (bx.width < 1 || bx.height < 1) continue;
+          const hit = out.find((l) => Math.min(l.bottom, bx.bottom) - Math.max(l.top, bx.top) >= Math.min(l.bottom - l.top, bx.height) / 2);
+          if (hit) { hit.top = Math.min(hit.top, bx.top); hit.bottom = Math.max(hit.bottom, bx.bottom); } else out.push({ top: bx.top, bottom: bx.bottom });
+        }
+      }
+      m.phrases.push({ ph, lines: out.length });
+      if (out.length !== 1) f.push(`check 40: the phrase "${ph}" in the note is on ${out.length} lines`);
+    }
+  }
   const err = document.querySelector('[data-kf-checkout-error]');
   const pro = document.querySelector('[data-kf-plan-button="pro"]');
   if (expect.error === null) {
@@ -226,6 +266,19 @@ export function pricingPlant(expect) {
     fig.setAttribute('data-kf-plan-figure', '999');
     fig.textContent = fig.textContent.replace(/\d+/, '999');
     try { rows.push({ kind: 'figure-wrong', caught: flagged() }); } finally { fig.setAttribute('data-kf-plan-figure', was[0]); fig.textContent = was[1]; }
+  }
+  {
+    const note = document.querySelector('[data-kf-pricing-note]');
+    const walk = note && document.createTreeWalker(note, NodeFilter.SHOW_TEXT);
+    const nodes = [];
+    for (let n = walk && walk.nextNode(); n; n = walk.nextNode()) nodes.push([n, n.textContent]);
+    const flat = nodes.map(([, t]) => t).join('').replace(/\u00a0/g, ' ');
+    if (note && (expect.phrases || []).some((ph) => flat.includes(ph))) {
+      const was = note.style.width;
+      for (const [n, t] of nodes) n.textContent = t.replace(/\u00a0/g, ' ');
+      note.style.width = '3em';
+      try { rows.push({ kind: 'phrase-split', caught: flagged() }); } finally { note.style.width = was; for (const [n, t] of nodes) n.textContent = t; }
+    }
   }
   if (expect.error !== null) {
     const err = document.querySelector('[data-kf-checkout-error]');

@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { useTranslation as dictionaryFor, type Locale } from '@/lib/i18n';
 import { keepLastTwo } from '@/lib/separator';
-import { keepTogether } from '@/lib/keep-together';
+import { keepTogetherPricing } from '@/lib/keep-together';
 import { uploadLimitLabel } from '@/lib/limit-messages';
 import { PLAN_ROWS, planFigures, type PlanRow } from '@/lib/plans/plan-figures';
 import { ProCheckout } from '@/components/plans/ProCheckout';
@@ -108,7 +108,7 @@ export function PricingView({
           )}
         </div>
         <p data-kf-pricing-note="" className="mx-auto mt-5 max-w-2xl text-center text-[0.8125rem] font-medium leading-[1.6] text-muted-foreground lg:mt-8">
-          {keepLastTwo(keepTogether(fill(p.note, 'limit', uploadLimitLabel(locale))))}
+          {keepLastTwo(keepTogetherPricing(fill(p.note, 'limit', uploadLimitLabel(locale))))}
         </p>
       </div>
     </div>
