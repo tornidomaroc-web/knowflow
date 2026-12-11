@@ -3,8 +3,8 @@ import { useTranslation as dictionaryFor, type Locale } from '@/lib/i18n';
 import { keepLastTwo } from '@/lib/separator';
 import { keepTogether } from '@/lib/keep-together';
 import { uploadLimitLabel } from '@/lib/limit-messages';
-import { PLAN_ROWS, planFigures, type PlanRow } from '@/lib/pricing/plan-figures';
-import { ProCheckout } from '@/components/pricing/ProCheckout';
+import { PLAN_ROWS, planFigures, type PlanRow } from '@/lib/plans/plan-figures';
+import { ProCheckout } from '@/components/plans/ProCheckout';
 import type { Tier } from '@/types';
 
 const fill = (s: string, k: string, v: string | number) => s.split(`{${k}}`).join(String(v));
@@ -16,7 +16,7 @@ const fill = (s: string, k: string, v: string | number) => s.split(`{${k}}`).joi
  *
  * ONE STRUCTURE, TWO CARDS. Each plan is the same clay card, in the same
  * order: the name (one line), the price and its period (one line), the six
- * rows of src/lib/pricing/plan-figures.ts (the same labels, so the same
+ * rows of src/lib/plans/plan-figures.ts (the same labels, so the same
  * heights), then the button at the card's foot. Side by side (md and up) the
  * grid stretches both cards to one height and the list takes the slack, so
  * names, prices, the first row and the buttons each sit at one y; stacked

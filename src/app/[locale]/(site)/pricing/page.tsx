@@ -1,4 +1,4 @@
-import { PricingView } from '@/components/pricing/PricingView';
+import { PricingView } from '@/components/plans/PricingView';
 import type { Locale } from '@/lib/i18n';
 
 /**

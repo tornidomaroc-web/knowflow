@@ -16,7 +16,7 @@ Both cards carry the same six rows, labelled with the app's APPROVED paywall
 strings (`dashboard.iap.rowSubjects`, `rowMaterials`, `rowQuestions`,
 `rowUploads` and `upTo`, approved 2026-11-18 in app v12, not re-drafted here)
 plus the two new rows below. Every figure is read from the code at build time
-(`src/lib/pricing/plan-figures.ts`), so the page cannot promise more than the
+(`src/lib/plans/plan-figures.ts`), so the page cannot promise more than the
 server grants:
 
 | Row | Free | Pro | Source |

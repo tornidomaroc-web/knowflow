@@ -96,7 +96,7 @@ export const en = {
     copyright: "KnowFlow. All rights reserved."
   },
   // Big item 8: /pricing in design "C". The plan rows are planFigures()
-  // (src/lib/pricing/plan-figures.ts) under the app's approved paywall labels;
+  // (src/lib/plans/plan-figures.ts) under the app's approved paywall labels;
   // rowSummaries, rowQuizzes, note, both periods and pro.processing are DRAFTS
   // (docs/copy-drafts/pricing_v1.md). checkout.misconfigured is the owner's
   // approved English of 2026-11-15.

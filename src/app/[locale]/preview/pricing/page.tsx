@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { Locale, locales } from '@/lib/i18n'
 import { SiteChrome } from '@/components/layout/SiteChrome'
-import { PricingView } from '@/components/pricing/PricingView'
+import { PricingView } from '@/components/plans/PricingView'
 
 /**
  * DESIGN PREVIEW for /pricing's checkout error (big item 8): the real page in
