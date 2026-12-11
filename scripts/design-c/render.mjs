@@ -230,6 +230,17 @@
  * Apple's EULA linked, no price figure; four forced cases. /terms is the
  * screen this change is about; every other screen stays held by check 22.
  *
+ * /pricing IN DESIGN "C" (pricing.mjs, big item 8) adds /pricing on the web
+ * at 390, 360 and 1280, the Pro button's checkout error at the same sizes
+ * (/preview/pricing?checkout=misconfigured, a 404 on production), and the
+ * app's request for /pricing, which must land on /login. CHECK 40 on each web
+ * render: Free then Pro with the same six rows and the code's figures, one
+ * structure (name, price, rows and button at one offset in each card, one y
+ * side by side), every name, price, row and button on one line, no dash and
+ * no vague word, the approved error sentence above the button; five forced
+ * cases. Every pricing screen is new (same: false); Paddle's script is
+ * refused in the page.
+ *
  * /privacy AND /refund FROM BUILD 9 (legal.mjs, item 4j, store step 2) add
  * both pages: the web at 390, 360 and 1280 (the App Store pieces, plain),
  * shell 2 with the KnowFlowStore stub at 390 and 360 (each piece marked
@@ -321,6 +332,7 @@ import { voiceScreens, voiceExpect, voiceStubSrc, voiceMock, voiceAct, voiceChec
 import { appleScreens, appleExpect, appleStubSrc, appleCheck, applePlant, keepAppleList, appleEndList, appleOpenAct } from './apple.mjs';
 import { termsScreens, termsStubSrc, termsExpect, termsCheck, termsPlant, TERMS_KINDS } from './terms.mjs';
 import { legalScreens, legalExpect, legalCheck, legalPlant, LEGAL_KINDS } from './legal.mjs';
+import { pricingScreens, pricingData, pricingBlock, pricingExpect, pricingCheck, pricingPlant, PRICING_KINDS } from './pricing.mjs';
 import { rateScreens, rateExpect, rateStubSrc, rateCheck, ratePlant, rateHref, rateDesc, rateLineRules, rateBreakAt, RATE_LINE_KINDS, RATE_KINDS } from './review.mjs';
 import { tapScreens, realUrl, skelRead, realRead, skelVerdict, skelPlant, skelPlantCaught, tapHold, tapAct, tapVerdict } from './tap.mjs';
 import { mistakesScreens, mistakesExpect, mistakesMock, mistakesAct, mistakesCheck, mistakesPlant, MISTAKES_KINDS } from './mistakes.mjs';
@@ -467,6 +479,10 @@ for (const state of ['delete', 'deleting', 'deleteFailed']) {
   add(`sd-confirm-${state}-app`, 'preview/subject', q('native'), APP, { same: false });
   add(`sd-confirm-${state}-web-360`, 'preview/subject', q('web'), SAFARI, { view: A360_VIEW, same: false });
 }
+// Big item 8 (pricing.mjs): /pricing and its checkout error on the web, the app's request for it; check 40.
+// Registered after every marking of check 22, each screen same: false (main's /pricing is the old page).
+pricingScreens(add, { APP, SAFARI, DESK, DESKTOP });
+const PRICING40 = pricingData(resolve('.'));
 // Check 37's expectations: the approved strings and the fixed tints, read from the app's own files.
 const SS37 = subjectSettingsData(resolve('.'));
 // Check 31: the one write-review URL, read from src/lib/review/bridge.ts.
@@ -1230,6 +1246,8 @@ const rateForced = {};
 const termsForced = {};
 // Check 35's forced cases (legal.mjs): per kind (LEGAL_KINDS), the AFTER renders it ran on and those flagged.
 const legalForced = {};
+// Check 40's forced cases (pricing.mjs): per kind (PRICING_KINDS), the AFTER renders it ran on and those flagged.
+const pricingForced = {};
 // Check 36's forced cases (mistakes.mjs): per kind (MISTAKES_KINDS), the AFTER renders it ran on and those flagged.
 const mistakesForced = {};
 // Check 37's forced cases (subjectsettings.mjs): per kind (SS_KINDS), the AFTER renders it ran on and those flagged.
@@ -1259,6 +1277,8 @@ async function shoot(side, job) {
     // G3 PR 2: the review screen's grading route, answered in the page (mistakes.mjs).
     if (job.s.mistakes && mistakesMock(job, r)) return;
     if (job.s.pr4 && pr4Mock(job, LONG, r, held)) return;
+    // Big item 8: Paddle's script refused on the pricing screens (pricing.mjs), both sides.
+    if (pricingBlock(job, r)) return;
     if (u.startsWith(FONT_HOST)) {
       const body = fontFiles.get(u.slice(FONT_HOST.length));
       return body ? r.respond({ status: 200, contentType: 'font/woff2', body, headers: { 'access-control-allow-origin': '*' } }) : r.respond({ status: 404, body: '' });
@@ -1428,6 +1448,10 @@ async function shoot(side, job) {
   if (job.s.legal && side === 'after') await tab.evaluate(`window.legalCheck = ${legalCheck.toString()};`);
   const legal35 = job.s.legal && side === 'after' ? await tab.evaluate(legalCheck, legalExpect(job)) : null;
   const legal35Plant = job.s.legal && side === 'after' ? await tab.evaluate(legalPlant, legalExpect(job)) : null;
+  // Check 40 (pricing.mjs): the two plan cards of one structure, the code's figures, the approved error; and its forced cases. AFTER only.
+  if (job.s.pricing && side === 'after') await tab.evaluate(`window.pricingCheck = ${pricingCheck.toString()};`);
+  const pricing40 = job.s.pricing && side === 'after' ? await tab.evaluate(pricingCheck, pricingExpect(job, PRICING40)) : null;
+  const pricing40Plant = job.s.pricing && side === 'after' ? await tab.evaluate(pricingPlant, pricingExpect(job, PRICING40)) : null;
   // Check 36 (mistakes.mjs): the "Today's review" card on every home (present iff due), the two-up row kept,
   // the pill on one line; the review screen's states. AFTER only (main has neither); forced cases after the shot.
   const want36 = mistakesExpect(job);
@@ -1511,7 +1535,7 @@ async function shoot(side, job) {
   }
   for (const h of held) h.abort().catch(() => {});
   await ctx.close();
-  return { url, landed, status: res.status(), fonts, anim, theme, a, home, lines, gate, tiles, pr3, picker, review, plant, acted, pr4, hidden, shotCard: job.s.shot ? !!card : undefined, phrases, ring, labelPlant, latin, markers, orphans, firstView, firstPlant, stepsView, stepsPlant, crossLink, askPath, askPlant, dzError, dzPlant, runs15, runs15Plant, auth16, auth16Plant, sample17, sample17Plant, whole18, whole18Plant, whole18Revert, stats19, stats19Plant, note20, note20Plant, term20Plant, chipCut, camera21, camera21Plant, iap24, iap24Plant, price25, price25Plant, split24Plant, adjacent24Plant, paywall26, keep26Plant, voice27, voice27Plant, voice28, voice28Plant, voice29, voice29Plant, apple30, apple30Plant, rate31, rate31Plant, terms34, terms34Plant, legal35, legal35Plant, mistakes36, mistakes36Plant, ss37, ss37Plant, skel32, tap33 };
+  return { url, landed, status: res.status(), fonts, anim, theme, a, home, lines, gate, tiles, pr3, picker, review, plant, acted, pr4, hidden, shotCard: job.s.shot ? !!card : undefined, phrases, ring, labelPlant, latin, markers, orphans, firstView, firstPlant, stepsView, stepsPlant, crossLink, askPath, askPlant, dzError, dzPlant, runs15, runs15Plant, auth16, auth16Plant, sample17, sample17Plant, whole18, whole18Plant, whole18Revert, stats19, stats19Plant, note20, note20Plant, term20Plant, chipCut, camera21, camera21Plant, iap24, iap24Plant, price25, price25Plant, split24Plant, adjacent24Plant, paywall26, keep26Plant, voice27, voice27Plant, voice28, voice28Plant, voice29, voice29Plant, apple30, apple30Plant, rate31, rate31Plant, terms34, terms34Plant, legal35, legal35Plant, pricing40, pricing40Plant, mistakes36, mistakes36Plant, ss37, ss37Plant, skel32, tap33 };
 }
 
 for (const job of JOBS) {
@@ -1616,6 +1640,9 @@ for (const job of JOBS) {
       // Check 35 (legal.mjs), and its forced cases on AFTER.
       ...(r.legal35?.finding ? [`legal: ${r.legal35.finding}`] : []),
       ...(r.legal35Plant || []).filter((x) => !x.caught).map((x) => `legal: check 35 is blind: the forced case "${x.kind}" was not flagged`),
+      // Check 40 (pricing.mjs), and its forced cases on AFTER.
+      ...(r.pricing40?.finding ? [`pricing: ${r.pricing40.finding}`] : []),
+      ...(r.pricing40Plant || []).filter((x) => !x.caught).map((x) => `pricing: check 40 is blind: the forced case "${x.kind}" was not flagged`),
       // Check 36 (mistakes.mjs), and its forced cases on AFTER.
       ...(r.mistakes36?.finding ? [`mistakes: ${r.mistakes36.finding}`] : []),
       ...(r.mistakes36Plant || []).filter((x) => !x.caught).map((x) => `mistakes: check 36 is blind: the forced case "${x.kind}" was not flagged`),
@@ -1653,6 +1680,7 @@ for (const job of JOBS) {
     if (side === 'after') for (const x of r.apple30Plant || []) { const c = (appleForced[x.kind] ||= { ran: 0, caught: 0 }); c.ran++; if (x.caught) c.caught++; }
     if (side === 'after') for (const x of r.terms34Plant || []) { const c = (termsForced[x.kind] ||= { ran: 0, caught: 0 }); c.ran++; if (x.caught) c.caught++; }
     if (side === 'after') for (const x of r.legal35Plant || []) { const c = (legalForced[x.kind] ||= { ran: 0, caught: 0 }); c.ran++; if (x.caught) c.caught++; }
+    if (side === 'after') for (const x of r.pricing40Plant || []) { const c = (pricingForced[x.kind] ||= { ran: 0, caught: 0 }); c.ran++; if (x.caught) c.caught++; }
     if (side === 'after') for (const x of r.mistakes36Plant || []) { const c = (mistakesForced[x.kind] ||= { ran: 0, caught: 0 }); c.ran++; if (x.caught) c.caught++; }
     if (side === 'after') for (const x of r.ss37Plant || []) { const c = (ssForced[x.kind] ||= { ran: 0, caught: 0 }); c.ran++; if (x.caught) c.caught++; }
     if (side === 'after') for (const x of r.rate31Plant || []) { const c = (rateForced[x.kind] ||= { ran: 0, caught: 0 }); c.ran++; if (x.caught) c.caught++; }
@@ -1699,6 +1727,7 @@ for (const job of JOBS) {
       ...(r.rate31 ? { rate: { expect: job.s.rate, ...r.rate31.measured, finding: r.rate31.finding, ...(r.rate31Plant ? { forced: r.rate31Plant.map((x) => ({ kind: x.kind, caught: x.caught })) } : {}) } } : {}),
       ...(r.terms34 ? { terms: { expect: job.s.terms, ...r.terms34.measured, finding: r.terms34.finding, ...(r.terms34Plant ? { forced: r.terms34Plant.map((x) => ({ kind: x.kind, caught: x.caught })) } : {}) } } : {}),
       ...(r.legal35 ? { legal: { expect: job.s.legal, ...r.legal35.measured, finding: r.legal35.finding, ...(r.legal35Plant ? { forced: r.legal35Plant.map((x) => ({ kind: x.kind, caught: x.caught })) } : {}) } } : {}),
+      ...(r.pricing40 ? { pricing: { expect: job.s.pricing, ...r.pricing40.measured, finding: r.pricing40.finding, ...(r.pricing40Plant ? { forced: r.pricing40Plant.map((x) => ({ kind: x.kind, caught: x.caught })) } : {}) } } : {}),
       ...(r.ss37 ? { subjectSettings: { expect: { kind: job.s.ss.kind, state: job.s.ss.state ?? null, where: job.s.ss.where ?? null }, ...r.ss37.measured, finding: r.ss37.finding, act: r.acted || null, ...(r.ss37Plant ? { forced: r.ss37Plant.map((x) => ({ kind: x.kind, caught: x.caught })) } : {}) } } : {}),
       ...(r.mistakes36 ? { mistakes: { expect: mistakesExpect(job), ...r.mistakes36.measured, finding: r.mistakes36.finding, act: r.acted || null, ...(r.mistakes36Plant ? { forced: r.mistakes36Plant.map((x) => ({ kind: x.kind, caught: x.caught })) } : {}) } } : {}),
       ...(job.s.native ? { app: { appleButtons: r.gate.apple.length, googleButtons: r.gate.google.length, purchaseWords: words } } : {}),
@@ -1811,6 +1840,13 @@ for (const k of LEGAL_KINDS) {
   if (!c || !c.ran) never(`check 35 was never forced for "${k}": no AFTER legal render ran it`);
   else if (c.caught !== c.ran) never(`check 35 is blind for "${k}": caught on ${c.caught} of ${c.ran} AFTER render(s)`);
   else console.log(`check 35 (/privacy and /refund from build 9), forced case "${k}": caught on ${c.caught} of ${c.ran} AFTER render(s)`);
+}
+// Check 40 (pricing.mjs): every forced kind ran and was caught on every AFTER render it ran on.
+for (const k of PRICING_KINDS) {
+  const c = pricingForced[k];
+  if (!c || !c.ran) never(`check 40 was never forced for "${k}": no AFTER pricing render ran it`);
+  else if (c.caught !== c.ran) never(`check 40 is blind for "${k}": caught on ${c.caught} of ${c.ran} AFTER render(s)`);
+  else console.log(`check 40 (/pricing: one structure, the code's figures, the approved error), forced case "${k}": caught on ${c.caught} of ${c.ran} AFTER render(s)`);
 }
 // Check 36 (mistakes.mjs): every forced kind ran and was caught on every AFTER render it ran on.
 for (const k of MISTAKES_KINDS) {

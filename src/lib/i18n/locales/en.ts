@@ -95,34 +95,32 @@ export const en = {
     github: "GitHub",
     copyright: "KnowFlow. All rights reserved."
   },
+  // Big item 8: /pricing in design "C". The plan rows are planFigures()
+  // (src/lib/plans/plan-figures.ts) under the app's approved paywall labels;
+  // title, rowSummaries, rowQuizzes, note, both periods and pro.processing: approved
+  // by the owner 2026-12-11 (docs/copy/ARABIC_STRINGS_public_v5.md);
+  // checkout.misconfigured is the owner's approved English of 2026-11-15.
   pricing: {
-    title: "Simple, transparent pricing.",
+    title: "Two plans, clear limits.",
+    rowSummaries: "Summaries a day",
+    rowQuizzes: "Quizzes a day",
+    note: "Both plans: files up to {limit}, in Arabic or English, with a limit on AI use over any 30 days.",
     free: {
       name: "Free",
       price: "$0",
-      period: "/month",
-      features: [
-        "5 Subjects",
-        "10 materials per subject",
-        "100 conversations/month",
-        "Arabic & English"
-      ],
+      period: "a month",
       button: "Start free"
     },
     pro: {
       name: "Pro",
       price: "$9.99",
-      period: "/month",
-      features: [
-        "Many more subjects",
-        "Generous material limits",
-        "High daily limits"
-      ],
-      button: "Upgrade to Pro"
+      period: "a month",
+      button: "Upgrade to Pro",
+      processing: "Starting checkout..."
     },
     checkout: {
       unavailable: "We could not reach the payment provider. Please try again in a moment.",
-      misconfigured: "Checkout is not available right now. This is a problem on our side, and our team has been notified.",
+      misconfigured: "Payment could not start. Try again later. If it keeps happening, contact us with the reference below.",
       failed: "Something went wrong starting checkout. Please try again.",
       reference: "Reference:"
     }

@@ -51,7 +51,12 @@
  *     dashboard.agent.refused, the answer's own refusal line, approved
  *     2026-12-08 in app v19; 575 after big item 7 PR 4b added
  *     dashboard.quiz.errors.declined, the quiz's own decline line, approved
- *     2026-12-11 in app v20).
+ *     2026-12-11 in app v20; 572 after big item 8 replaced the seven
+ *     pricing.free.features and pricing.pro.features lines with four: the
+ *     plan rows pricing.rowSummaries and rowQuizzes, pricing.note and
+ *     pricing.pro.processing, wired as drafts and approved by the owner
+ *     2026-12-11 in public v5 with pricing.title, both periods and
+ *     pricing.checkout.misconfigured; still 572).
  *  7. RETIRED KEYS. A key the app no longer has is listed in RETIRED with the
  *     ruling that removed it. Its rows stay in the batch files, which are the
  *     owner's approved record and are never edited; they are read and checked
@@ -195,7 +200,7 @@ console.error(`${approved.size} keys asserted, ${superseded} earlier rows supers
   const onlyEn = [...E.keys()].filter((k) => !A.has(k)).sort();
   check(onlyAr.join() === [...pluralOnly].sort().join(), `keys only in ar.ts: ${onlyAr.join(', ') || '(none)'}; expected the eight Arabic-only plural forms`);
   check(onlyEn.length === 0, `keys missing from ar.ts: ${onlyEn.join(', ')}`);
-  check(A.size === 575, `ar.ts has ${A.size} leaves, expected 575`);
+  check(A.size === 572, `ar.ts has ${A.size} leaves, expected 572`);
 }
 
 // 3. Placeholders on every key.
