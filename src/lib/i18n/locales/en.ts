@@ -450,6 +450,7 @@ export const en = {
         badRequest: "Something went wrong with that request. Please refresh the page and try again.",
         incomplete: "This quiz is incomplete and can't be graded.",
         temporary: "Couldn't do that right now. Please try again shortly.",
+        declined: "We couldn't make a quiz from this file.",
         connection: "Connection failed. Check your connection and try again."
       }
     },

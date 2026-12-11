@@ -32,9 +32,17 @@
  *   - stop_reason max_tokens stores nothing even when the array closed before
  *     the cut; stop_reason refusal stores nothing even when the refused text
  *     is a whole quiz.
- * Every failure is the route's 502 with its existing line; the daily counter
- * moves once; the spend is recorded at what was billed, on Haiku 5.5's card
- * (short card, and the long one the route's 120,000-character cap reaches).
+ * Every failure is the route's 502; the daily counter moves once; the spend
+ * is recorded at what was billed, on Haiku 5.5's card (short card, and the
+ * long one the route's 120,000-character cap reaches).
+ *
+ * THE DECLINE LINE (big item 7, PR 4b). A refusal and a reply that is not one
+ * bare array (a prose decline above all) carry the quiz's own line,
+ * dashboard.quiz.errors.declined, approved by the owner 2026-12-11, with the
+ * code 'quiz-declined', in each locale. The Arabic is held against the
+ * approved code-point list written out HERE, not read from the dictionary.
+ * A cut reply (max_tokens), an array that fails validation and an API error
+ * keep their old lines and carry no code. On main the decline cases fail.
  *
  * WHAT IS STUBBED, AND WHY THAT IS HONEST: `next/server`, the Supabase server
  * client (every insert recorded, never written), `enforceLimit` (counts),
@@ -64,7 +72,16 @@ const QUIZ_MODEL_WANTED = 'claude-haiku-5-5';
 const HAIKU_45 = 'claude-haiku-4-5-20251001';
 const MAX_TOKENS_WANTED = 4096;
 const FAIL_LINE = 'Could not generate a valid quiz right now. Please try again shortly.';
-const REFUSED_LINE = 'Could not generate a quiz right now. Please try again shortly.';
+const API_ERROR_LINE = 'Could not generate a quiz right now. Please try again shortly.';
+const DECLINED_CODE = 'quiz-declined';
+// The approved line (owner, 2026-12-11), written out here and never read from
+// the dictionary: 33 code points, and the English twin.
+const DECLINED_AR_CPS = 'U+0644 U+0645 U+0020 U+0646 U+0633 U+062A U+0637 U+0639 U+0020 U+0635 U+0646 U+0639 U+0020 U+0627 U+062E U+062A U+0628 U+0627 U+0631 U+0020 U+0645 U+0646 U+0020 U+0647 U+0630 U+0627 U+0020 U+0627 U+0644 U+0645 U+0644 U+0641 U+002E';
+const DECLINED = {
+  ar: String.fromCodePoint(...DECLINED_AR_CPS.split(' ').map((u) => parseInt(u.slice(2), 16))),
+  en: "We couldn't make a quiz from this file.",
+};
+const cpList = (str) => [...str].map((c) => 'U+' + c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')).join(' ');
 
 // The published cards (USD per million tokens). Haiku 4.5: 1 / 5, cache read
 // 0.10, cache write 1.25. Haiku 5.5: 0.10 / 0.50 up to 100,000 prompt tokens,
@@ -257,29 +274,37 @@ for (const locale of ['ar', 'en']) {
 // --------------------------------------------------------------------- the parse
 realLog('the parse: the whole reply must be one array');
 const PROSE_DECLINE = "I can't create the quiz because the document block is empty. There's no study material between the <document> tags, so there are no facts to base the questions on.";
+// The fifth column: which 502 a failure gives. 'declined' = the decline line
+// with its code (not one bare array: PR 4b); 'fail' = the old line, no code.
 const CASES = [
   ['a bare array', [ARRAY], 'end_turn', true],
   ['the array sent in two text pieces', [ARRAY.slice(0, 40), ARRAY.slice(40)], 'end_turn', true],
   ['the array in ```json fences', ['```json\n' + ARRAY + '\n```'], 'end_turn', true],
   ['the array with whitespace around it', ['\n  ' + ARRAY + '\n'], 'end_turn', true],
-  ['no leading "[" (the old prefill-continuation shape)', [ARRAY.slice(1)], 'end_turn', false],
-  ['prose before the array', ['Here is your quiz:\n' + ARRAY], 'end_turn', false],
-  ['prose after the array', [ARRAY + '\n\nGood luck with your studies!'], 'end_turn', false],
-  ['a prose decline (Haiku 5.5 on an empty document, run 1)', [PROSE_DECLINE], 'end_turn', false],
-  ['prose quoting an example array', ['I cannot write five questions from this. An item would look like ' + JSON.stringify([ITEMS[0]]) + ' but there is nothing to test.'], 'end_turn', false],
-  ['an empty reply', [], 'end_turn', false],
-  ['a JSON object, not an array', [JSON.stringify({ questions: ITEMS })], 'end_turn', false],
-  ['cut at the ceiling after the array closed (max_tokens)', [ARRAY + '\n\nNote: every question'], 'max_tokens', false],
-  ['a whole array, but stop_reason max_tokens', [ARRAY], 'max_tokens', false],
+  ['no leading "[" (the old prefill-continuation shape)', [ARRAY.slice(1)], 'end_turn', false, 'declined'],
+  ['prose before the array', ['Here is your quiz:\n' + ARRAY], 'end_turn', false, 'declined'],
+  ['prose after the array', [ARRAY + '\n\nGood luck with your studies!'], 'end_turn', false, 'declined'],
+  ['a prose decline (Haiku 5.5 on an empty document, run 1)', [PROSE_DECLINE], 'end_turn', false, 'declined'],
+  ['prose quoting an example array', ['I cannot write five questions from this. An item would look like ' + JSON.stringify([ITEMS[0]]) + ' but there is nothing to test.'], 'end_turn', false, 'declined'],
+  ['an empty reply', [], 'end_turn', false, 'declined'],
+  ['a JSON object, not an array', [JSON.stringify({ questions: ITEMS })], 'end_turn', false, 'declined'],
+  ['an array whose items fail validation (one option, no correct_index)', [JSON.stringify([{ question: 'Q?', options: ['A'] }])], 'end_turn', false, 'fail'],
+  ['cut at the ceiling after the array closed (max_tokens)', [ARRAY + '\n\nNote: every question'], 'max_tokens', false, 'fail'],
+  ['a whole array, but stop_reason max_tokens', [ARRAY], 'max_tokens', false, 'fail'],
 ];
-for (const [label, texts, stop, saves] of CASES) {
+const bodyOf = (r) => { try { return JSON.parse(r.text); } catch { return {}; } };
+for (const [label, texts, stop, saves, line] of CASES) {
   const usage = stop === 'max_tokens' ? { ...SHORT, output_tokens: MAX_TOKENS_WANTED } : SHORT;
   const r = await call('quiz', reply(texts, stop, usage));
   if (saves) {
     check(`${label}: saved`, quizSaved(r), `status=${r.status} body=${r.text.slice(0, 100)}`);
   } else {
     check(`${label}: nothing stored`, stored(r).length === 0, JSON.stringify(stored(r).map((o) => o.table)));
-    check(`${label}: 502 with the route's existing line`, r.status === 502 && JSON.parse(r.text).error === FAIL_LINE, `${r.status} ${r.text.slice(0, 120)}`);
+    if (line === 'declined') {
+      check(`${label}: 502 with the decline line and code`, r.status === 502 && bodyOf(r).error === DECLINED.ar && bodyOf(r).code === DECLINED_CODE, `${r.status} ${r.text.slice(0, 120)}`);
+    } else {
+      check(`${label}: 502 with the old line, no code`, r.status === 502 && bodyOf(r).error === FAIL_LINE && !('code' in bodyOf(r)), `${r.status} ${r.text.slice(0, 120)}`);
+    }
   }
   check(`${label}: the daily counter moved once; spend ${ref55(tk(usage))} on Haiku 5.5's card`,
     r.counter === 1 && r.spend.length === 1 && r.spend[0].kind === 'quiz' && r.spend[0].usd === ref55(tk(usage)), `counter=${r.counter} spend=${JSON.stringify(r.spend)}`);
@@ -300,9 +325,32 @@ for (const [label, texts, category, outTok, billed] of [
   const usage = { ...SHORT, output_tokens: outTok };
   const r = await call('quiz', reply(texts, 'refusal', usage, { type: 'refusal', category, explanation: null }));
   check(`${label}: nothing stored`, stored(r).length === 0, JSON.stringify(stored(r).map((o) => o.table)));
-  check(`${label}: 502 with the refusal line`, r.status === 502 && JSON.parse(r.text).error === REFUSED_LINE, `${r.status} ${r.text}`);
+  check(`${label}: 502 with the decline line and code`, r.status === 502 && bodyOf(r).error === DECLINED.ar && bodyOf(r).code === DECLINED_CODE, `${r.status} ${r.text}`);
   const want = billed ? ref55(tk(usage)) : 0;
   check(`${label}: spend recorded ${want}`, r.spend.length === 1 && r.spend[0].usd === want, JSON.stringify(r.spend));
+}
+
+// ------------------------------------------------------------- the decline line
+realLog('the decline line (PR 4b): a prose decline and a refusal say it in each locale; a cut reply and an API error do not');
+{
+  const dict = await import('@/lib/i18n');
+  const built = dict.useTranslation('ar').dashboard.quiz.errors.declined ?? '';
+  realLog(`  read back from the built ar dictionary: ${cpList(built)}`);
+  check('the built ar dictionary holds the approved 33 code points, in order', cpList(built) === DECLINED_AR_CPS && [...built].length === 33, cpList(built));
+  check('the built en dictionary holds the approved English', dict.useTranslation('en').dashboard.quiz.errors.declined === DECLINED.en);
+}
+for (const locale of ['ar', 'en']) {
+  const prose = await call('quiz', reply([PROSE_DECLINE]), locale);
+  check(`[${locale}] a prose decline: 502, the approved ${locale} line, code ${DECLINED_CODE}, nothing stored`,
+    prose.status === 502 && bodyOf(prose).error === DECLINED[locale] && bodyOf(prose).code === DECLINED_CODE && stored(prose).length === 0, `${prose.status} ${prose.text}`);
+  const refused = await call('quiz', reply([], 'refusal', { ...SHORT, output_tokens: 0 }, { type: 'refusal', category: 'cyber', explanation: null }), locale);
+  check(`[${locale}] a refusal: 502, the approved ${locale} line, code ${DECLINED_CODE}, nothing stored`,
+    refused.status === 502 && bodyOf(refused).error === DECLINED[locale] && bodyOf(refused).code === DECLINED_CODE && stored(refused).length === 0, `${refused.status} ${refused.text}`);
+  const cut = await call('quiz', reply([ARRAY], 'max_tokens', { ...SHORT, output_tokens: MAX_TOKENS_WANTED }), locale);
+  check(`[${locale}] max_tokens keeps its old line, no code`, cut.status === 502 && bodyOf(cut).error === FAIL_LINE && !('code' in bodyOf(cut)), `${cut.status} ${cut.text}`);
+  const apiErr = await call('quiz', new Error('overloaded_error (stub)'), locale);
+  check(`[${locale}] an API error keeps its old line, no code, no spend`,
+    apiErr.status === 502 && bodyOf(apiErr).error === API_ERROR_LINE && !('code' in bodyOf(apiErr)) && apiErr.spend.length === 0, `${apiErr.status} ${apiErr.text}`);
 }
 
 // ------------------------------------------------------------------------ price

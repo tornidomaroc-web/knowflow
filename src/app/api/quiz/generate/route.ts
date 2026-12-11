@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import Anthropic from '@anthropic-ai/sdk';
 import { enforceLimit } from '@/lib/rate-limit';
-import { resolveLocale } from '@/lib/i18n';
+import { resolveLocale, useTranslation as dictionaryFor, type Locale } from '@/lib/i18n';
 import { platformFromRequest } from '@/lib/platform';
 import { AI_CONSENT_REFUSAL, aiConsentRefusalMessage, hasAiConsent } from '@/lib/ai-consent';
 import { usageTokens } from '@/lib/usage-cost';
@@ -64,6 +64,20 @@ const MAX_OPTIONS = 5;
 // drives this handler with each (register #114). Keep the parse strict; a
 // "lenient" salvage would break that.
 const MAX_QUIZ_TOKENS = 4096;
+
+// WHEN THE MODEL DECLINES (big item 7, PR 4b). A refusal (step 10b) and a
+// reply that is not one bare array (step 11, usually prose: the model
+// declining in words) get the quiz's own decline line,
+// dashboard.quiz.errors.declined, approved by the owner 2026-12-11
+// (docs/copy/ARABIC_STRINGS_app_v20.md), with the same 502 as before and a
+// stable code the client maps to that key. "Try again shortly" was false
+// there: the same material will likely decline again, and each retry uses a
+// daily quiz. A cut reply (step 10c), an array that fails validation and an
+// API error keep their lines. scripts/verify-quiz-model.mjs holds all four.
+const QUIZ_DECLINED = 'quiz-declined'; // src/components/quiz/QuizSection.tsx maps it; a route file exports only handlers
+function declinedBody(locale: Locale) {
+  return { error: dictionaryFor(locale).dashboard.quiz.errors.declined, code: QUIZ_DECLINED };
+}
 
 // Strict-JSON quiz-writer instructions (prompt layer). Kept as a constant so the
 // cached system block never forks — the per-request language directive lives in
@@ -384,17 +398,14 @@ async function handlePOST(request: Request) {
 
     // 10b. A REFUSAL IS NOT A QUIZ (big item 7, PR 2). The model declined,
     //     before any text or part way through: nothing is parsed or stored,
-    //     and the student gets the same retryable 502 as any failed
-    //     generation (the client shows quiz.errors.temporary). The daily quiz
+    //     and the student gets a 502 with the decline line (PR 4b,
+    //     declinedBody above; the client shows quiz.errors.declined). The daily quiz
     //     credit stays used, as after every failure past enforceLimit
     //     (register #24); the spend was recorded above for what was billed.
     //     Before this the refusal still reached the parse, and failed there.
     if (refused) {
       console.error(`[quiz-refused] not saved: document_id=${document_id} locale=${lang}`);
-      return NextResponse.json(
-        { error: 'Could not generate a quiz right now. Please try again shortly.' },
-        { status: 502 }
-      );
+      return NextResponse.json(declinedBody(lang), { status: 502 });
     }
 
     // 10c. A REPLY CUT AT THE CEILING IS NOT A QUIZ (register #114). Refused
@@ -420,6 +431,7 @@ async function handlePOST(request: Request) {
       // (stop_reason end_turn, not 'refusal'). Counted apart so the rate is
       // measured; lengths only, never the text.
       console.error(`[quiz-not-array] not saved: document_id=${document_id} locale=${lang} output_chars=${completion.length}`);
+      return NextResponse.json(declinedBody(lang), { status: 502 });
     } else {
       try {
         items = validateItems(JSON.parse(arrayText));

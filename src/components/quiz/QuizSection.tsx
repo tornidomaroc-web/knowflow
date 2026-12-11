@@ -86,7 +86,11 @@ export function QuizSection({ doc, previewEmpty = false }: { doc: QuizDoc; previ
   // 400 (missing document_id — unreachable from this UI), 401, 404, 409, 422,
   // 429 + 503 (both from enforceLimit), 500, 502. Note this is NOT summarize's
   // map: it is a superset (502) and 503 is a distinct fail-closed denial.
-  const generateError = (status: number): string => {
+  // A 502 carrying the code 'quiz-declined' is the model declining to make a
+  // quiz from this material (big item 7, PR 4b): its own line, which does not
+  // invite a retry. Any other 502 stays retryable.
+  const generateError = (status: number, code: string | null): string => {
+    if (status === 502 && code === 'quiz-declined') return q.errors.declined;
     if (status === 401) return q.errors.session;
     if (status === 404) return q.errors.notFound;
     if (status === 409) return q.errors.processing;
@@ -143,10 +147,11 @@ export function QuizSection({ doc, previewEmpty = false }: { doc: QuizDoc; previ
         // stays the fallback for an unreadable body.
         // A 403 is the route's own consent refusal (src/lib/ai-consent.ts).
         const fromServer = res.status === 429 || res.status === 403 ? await readServerLimitMessage(res) : null;
-        setError(fromServer ?? generateError(res.status));
+        const code = await readRefusalCode(res);
+        setError(fromServer ?? generateError(res.status, code));
         noteSetback();
         // In-app Pro, shell 2: the offer under a refusal Pro lifts.
-        setOffer(res.status === 429 && offersPro(await readRefusalCode(res)));
+        setOffer(res.status === 429 && offersPro(code));
         setPhase('idle');
         return;
       }

@@ -1,7 +1,7 @@
 # Every Arabic UI string, by screen
 
-Generated 2026-12-08 by `scripts/export-arabic-strings.mjs` from
-`src/lib/i18n/locales/ar.ts` and `en.ts`. **574 Arabic strings.**
+Generated 2026-12-11 by `scripts/export-arabic-strings.mjs` from
+`src/lib/i18n/locales/ar.ts` and `en.ts`. **575 Arabic strings.**
 
 How to use it: rewrite the Arabic column in a friendly voice for young
 students; keep every `{placeholder}` exactly as it is (it is filled by the
@@ -454,6 +454,7 @@ file is not read by the app.
 | `dashboard.quiz.errors.badRequest` | حدث خطأ في هذا الطلب. حدّث الصفحة وجرّب مرة أخرى. | Something went wrong with that request. Please refresh the page and try again. |
 | `dashboard.quiz.errors.incomplete` | هذا الاختبار ناقص، فلا يمكن تصحيحه. | This quiz is incomplete and can't be graded. |
 | `dashboard.quiz.errors.temporary` | لم نستطع فعل ذلك الآن. جرّب بعد قليل. | Couldn't do that right now. Please try again shortly. |
+| `dashboard.quiz.errors.declined` | لم نستطع صنع اختبار من هذا الملف. | We couldn't make a quiz from this file. |
 | `dashboard.quiz.errors.connection` | انقطع الاتصال. تأكد من الإنترنت وجرّب مرة أخرى. | Connection failed. Check your connection and try again. |
 
 ## Signed-in app: mistakes (`dashboard.mistakes`)
