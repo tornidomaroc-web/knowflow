@@ -1,6 +1,8 @@
 # /pricing in design "C" (big item 8): copy DRAFTS, wired for review
 
-**Status: DRAFT for the owner, 2026-12-11.** Every string below is in `en.ts`
+**SUPERSEDED 2026-12-11: the owner approved the /pricing copy (21:33); the approved strings are in `docs/copy/ARABIC_STRINGS_public_v5.md`, which `scripts/verify-arabic-copy.mjs` holds the dictionaries to.** The note and the Arabic error line approved there differ from the drafts below; this file is kept as the record of what was proposed and why the old lines went.
+
+**Status (before approval): DRAFT for the owner, 2026-12-11.** Every string below is in `en.ts`
 and `ar.ts` so the renders show it, and none is in `docs/copy/`: nothing moves
 there before the owner's word. One exception is marked: the English of
 `pricing.checkout.misconfigured` is the owner's approved text of 2026-11-15;

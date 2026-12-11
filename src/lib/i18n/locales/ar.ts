@@ -86,14 +86,14 @@ export const ar: Translation = {
     github: "GitHub",
     copyright: "KnowFlow. جميع الحقوق محفوظة."
   },
-  // البند الكبير 8: صفحة الأسعار بتصميم "C". مسودات: title وrowSummaries وrowQuizzes
-  // وnote والفترتان وpro.processing وcheckout.misconfigured
-  // (docs/copy-drafts/pricing_v1.md).
+  // Big item 8: /pricing in design "C". title, rowSummaries, rowQuizzes, note, both
+  // periods, pro.processing and checkout.misconfigured: approved by the owner 2026-12-11
+  // (docs/copy/ARABIC_STRINGS_public_v5.md).
   pricing: {
     title: "خطتان بحدود واضحة.",
     rowSummaries: "الملخصات يوميًا",
     rowQuizzes: "الاختبارات يوميًا",
-    note: "في الخطتين: ملفات حتى {limit}، بالعربية أو الإنجليزية. كل رقم هو الحد الأقصى، وفي الخطتين أيضًا حد لاستخدام الذكاء الاصطناعي خلال أي 30 يومًا.",
+    note: "في الخطتين: ملفات حتى {limit}، بالعربية أو الإنجليزية، مع حد لاستخدام الذكاء الاصطناعي خلال أي 30 يومًا.",
     free: {
       name: "مجاني",
       price: "$0",
@@ -109,7 +109,7 @@ export const ar: Translation = {
     },
     checkout: {
       unavailable: "تعذّر الوصول إلى مزوّد الدفع. يرجى المحاولة مرة أخرى بعد قليل.",
-      misconfigured: "تعذّر بدء الدفع. حاول لاحقًا. وإن تكرر ذلك، فراسلنا واذكر الرقم المرجعي أدناه.",
+      misconfigured: "تعذّر بدء الدفع. حاول لاحقًا، وإن تكرر ذلك فراسلنا مع الرقم المرجعي أدناه.",
       failed: "حدث خطأ أثناء بدء عملية الدفع. يرجى المحاولة مرة أخرى.",
       reference: "الرقم المرجعي:"
     }

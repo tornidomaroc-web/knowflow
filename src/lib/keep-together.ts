@@ -332,24 +332,50 @@ export function keepSubjectDeleteKept(text: string): string {
 
 /**
  * PHRASES KEPT ON ONE LINE ON /pricing ONLY (big item 8, design-c run
- * 48838521765 at 875273b, 2026-12-11): at 1280 the Arabic note ended a line
- * on "الحد" and began the next with "الأقصى". A list of its own, as the
- * paywall's: "الحد الأقصى" also stands in the app's subject-limit refusal
- * (dashboard.newKb.errorLimitApp), where this change must not reach.
- * keepTogetherPricing() is called by src/components/plans/PricingView.tsx
- * alone. The method is KEEP_TOGETHER's: the space inside a phrase becomes a
- * no-break space; no string is changed.
+ * 48838521765 at 875273b, 2026-12-11): at 1280 the Arabic note of the draft
+ * ended a line inside a two-word phrase. A list of its own, as the
+ * paywall's: these phrases may stand elsewhere, where this change must not
+ * reach. keepTogetherPricing() is called by src/components/plans/PricingView.tsx
+ * (the note) and ProCheckout.tsx (the checkout error) alone. The method is
+ * KEEP_TOGETHER's: the space inside a phrase becomes a no-break space; no
+ * string is changed.
+ *
+ * The owner's approval of 2026-12-11 (docs/copy/ARABIC_STRINGS_public_v5.md)
+ * dropped the note's "ceiling" sentence, so its two-word phrase left the list;
+ * "any 30 days" stays. The checkout error keeps "if it is repeated" with its
+ * "that" (U+0648 U+0625 U+0646 U+0020 U+062A U+0643 U+0631 U+0631 U+0020
+ * U+0630 U+0644 U+0643, cut from the approved code points) and its English
+ * twin "If it keeps happening" on one line. The new entries are written as
+ * code points; scripts/design-c/pricing.mjs decodes them.
  *
  * scripts/design-c/pricing.mjs (check 40) reads this list: a pricing render
- * on which one of these phrases spans two lines fails, and on every AFTER
- * pricing render the note is narrowed until each phrase present would split,
- * and that must be flagged.
+ * on which one of these phrases spans two lines in the note or the error
+ * fails, and on every AFTER pricing render the note (and the error, on the
+ * error preview) is narrowed until each phrase present would split, and that
+ * must be flagged.
  */
-export const KEEP_TOGETHER_PRICING = ['الحد الأقصى', 'أي 30 يومًا', 'any 30 days'] as const;
+export const KEEP_TOGETHER_PRICING = ['\u0623\u064A 30 \u064A\u0648\u0645\u064B\u0627', 'any 30 days', '\u0648\u0625\u0646 \u062A\u0643\u0631\u0631 \u0630\u0644\u0643', 'If it keeps happening'] as const;
 
 const PRICING_PATTERN = new RegExp(KEEP_TOGETHER_PRICING.map((p) => p.split(' ').join('[ \\u00A0]+')).join('|'), 'g');
 
 /** keepTogether(), plus the pricing page's own phrases. */
 export function keepTogetherPricing(text: string): string {
-  return keepTogether(text).replace(PRICING_PATTERN, (m) => m.replace(/ +/g, ' '));
+  return keepTogether(text).replace(PRICING_PATTERN, (m) => m.replace(/ +/g, '\u00A0'));
+}
+
+/**
+ * The pricing note (the owner's approval of 2026-12-11): its kept phrases,
+ * and no line ending on a lone particle (glueShortWords: the Arabic "or" and
+ * "with", U+0623 U+0648 and U+0645 U+0639, and every other word of one or two
+ * letters, in both languages), plus PRICING_NO_LINE_END: the English "with",
+ * four letters, which the letter count does not reach. Check 40 reads
+ * SHORT_WORD_LETTERS and PRICING_NO_LINE_END and holds every such word on one
+ * line with the word after it.
+ */
+export const PRICING_NO_LINE_END = ['with'] as const;
+
+const PRICING_GLUE = new RegExp(`(^|[\\s\\u00A0])(${PRICING_NO_LINE_END.join('|')}) +(?=\\S)`, 'g');
+
+export function keepPricingNote(text: string): string {
+  return glueShortWords(keepTogetherPricing(text)).replace(PRICING_GLUE, (_m, before: string, word: string) => `${before}${word}\u00A0`);
 }

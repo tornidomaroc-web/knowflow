@@ -3,6 +3,7 @@ import { useState, useEffect } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { initializePaddle, Paddle, Environments } from '@paddle/paddle-js';
 import type { Locale } from '@/lib/i18n';
+import { keepTogetherPricing } from '@/lib/keep-together';
 
 export type ProCheckoutLabels = {
   button: string;
@@ -109,7 +110,7 @@ export function ProCheckout({
     <div data-kf-pro-checkout="" className="flex flex-col gap-2.5">
       {status === 'error' && (
         <p role="alert" data-kf-checkout-error={initial?.code ?? ''} className="text-center text-[0.8125rem] font-medium leading-[1.5] text-danger">
-          {errorMsg}
+          {keepTogetherPricing(errorMsg)}
           {errorRef && (
             <span className="mt-1 block" data-kf-checkout-reference="">
               {labels.reference} <bdi dir="ltr">{errorRef}</bdi>

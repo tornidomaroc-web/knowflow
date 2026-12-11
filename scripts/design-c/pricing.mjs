@@ -26,7 +26,11 @@
  *     button's label on one line;
  *   - no phrase of KEEP_TOGETHER_PRICING (src/lib/keep-together.ts) split
  *     across two lines in the note (design-c 48838521765: the Arabic note
- *     broke "الحد / الأقصى" at 1280);
+ *     broke a two-word phrase at 1280), nor in the checkout error ("if it
+ *     keeps happening" and its Arabic, the owner's approval of 2026-12-11);
+ *   - no line of the note ending on a lone particle (a word of one or two
+ *     letters, SHORT_WORD_LETTERS: the Arabic "or" and "with" among them):
+ *     each such word on one line with the word after it;
  *   - no em or en dash and no vague word ("generous", "many more", "high
  *     daily", and the Arabic of the old lines) in the page's text;
  *   - on the error preview: the sentence is the dictionary's
@@ -36,15 +40,17 @@
  * shot (at the screen's own size; each case put back): the Free card's name
  * made to wrap; one of Pro's rows taken out; the Free button lifted 12 px;
  * a figure that is not the code's; the note narrowed to 3em, so each phrase
- * it holds would split (its no-break spaces made plain); on the error
- * preview, the message moved below the button. Check 40 must flag every one that applies, or the run
- * fails.
+ * it holds would split (its no-break spaces made plain); the note's glue
+ * undone and narrowed to 3em, so a particle ends a line; on the error
+ * preview, the error's glue undone and narrowed to 3em, so its phrase
+ * splits, and the message moved below the button. Check 40 must flag every
+ * one that applies, each by the rule it forces, or the run fails.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { A360 } from './android360.mjs';
 
-export const PRICING_KINDS = ['name-wrap', 'row-dropped', 'button-lifted', 'figure-wrong', 'phrase-split', 'error-below'];
+export const PRICING_KINDS = ['name-wrap', 'row-dropped', 'button-lifted', 'figure-wrong', 'phrase-split', 'particle-end', 'error-phrase-split', 'error-below'];
 
 /** The figures the code grants, read from the files that enforce them. */
 export function pricingData(root) {
@@ -74,9 +80,15 @@ export function pricingData(root) {
   // The phrases the note keeps on one line, read from the source the page calls.
   const keep = readFileSync(join(root, 'src/lib/keep-together.ts'), 'utf8');
   const kb = /KEEP_TOGETHER_PRICING = \[([^\]]*)\]/.exec(keep)?.[1] || '';
-  const phrases = [...kb.matchAll(/'([^']+)'/g)].map((x) => x[1]);
+  // Entries may be written as code points (\uXXXX), as the Arabic ones are.
+  const phrases = [...kb.matchAll(/'([^']+)'/g)].map((x) => x[1].replace(/\\u([0-9a-fA-F]{4})/g, (_m, h) => String.fromCharCode(parseInt(h, 16))));
   if (!phrases.length) throw new Error('check 40: no KEEP_TOGETHER_PRICING list in src/lib/keep-together.ts');
-  return { figures, misconfigured, phrases, rows: ['subjects', 'materials', 'questions', 'uploads', 'summaries', 'quizzes'] };
+  // The note's lone-particle rule (keepPricingNote -> glueShortWords): the same letter count.
+  const shortLetters = Number(/export const SHORT_WORD_LETTERS = (\d+);/.exec(keep)?.[1]);
+  if (!Number.isInteger(shortLetters) || shortLetters < 1) throw new Error('check 40: no SHORT_WORD_LETTERS in src/lib/keep-together.ts');
+  const noEnd = [...(/PRICING_NO_LINE_END = \[([^\]]*)\]/.exec(keep)?.[1] || '').matchAll(/'([^']+)'/g)].map((x) => x[1]);
+  if (!noEnd.length) throw new Error('check 40: no PRICING_NO_LINE_END list in src/lib/keep-together.ts');
+  return { figures, misconfigured, phrases, shortLetters, noEnd, rows: ['subjects', 'materials', 'questions', 'uploads', 'summaries', 'quizzes'] };
 }
 
 export function pricingScreens(add, { APP, SAFARI, DESK, DESKTOP }) {
@@ -101,7 +113,7 @@ export function pricingBlock(job, r) {
 }
 
 export function pricingExpect(job, data) {
-  return { error: job.s.pricing.error, figures: data.figures, rows: data.rows, phrases: data.phrases, misconfigured: data.misconfigured[job.locale] };
+  return { error: job.s.pricing.error, figures: data.figures, rows: data.rows, phrases: data.phrases, shortLetters: data.shortLetters, noEnd: data.noEnd, misconfigured: data.misconfigured[job.locale] };
 }
 
 /** CHECK 40, in the page. Self-contained (passed to evaluate as source). */
@@ -189,32 +201,62 @@ export function pricingCheck(expect) {
   // The note's phrases: each one present must sit on one line. Its characters
   // are found across the note's text nodes (no-break spaces read as spaces)
   // and their boxes grouped into lines as above.
+  // A piece of an element's text (from, to: offsets in its flattened text)
+  // and the number of lines its character boxes fall on.
+  const flatOf = (el) => {
+    const nodes = [];
+    let flat = '';
+    const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) { nodes.push({ n, at: flat.length }); flat += n.textContent; }
+    return { nodes, flat: flat.replace(/\u00a0/g, ' ') };
+  };
+  const spanLines = ({ nodes }, from, to) => {
+    const out = [];
+    for (const { n, at: s0 } of nodes) {
+      const a = Math.max(from, s0), b = Math.min(to, s0 + n.textContent.length);
+      if (a >= b) continue;
+      const r = document.createRange();
+      r.setStart(n, a - s0); r.setEnd(n, b - s0);
+      for (const bx of r.getClientRects()) {
+        if (bx.width < 1 || bx.height < 1) continue;
+        const hit = out.find((l) => Math.min(l.bottom, bx.bottom) - Math.max(l.top, bx.top) >= Math.min(l.bottom - l.top, bx.height) / 2);
+        if (hit) { hit.top = Math.min(hit.top, bx.top); hit.bottom = Math.max(hit.bottom, bx.bottom); } else out.push({ top: bx.top, bottom: bx.bottom });
+      }
+    }
+    return out.length;
+  };
+  // Every phrase of KEEP_TOGETHER_PRICING present in `el` on one line.
+  const phrasesWhole = (el, where, into) => {
+    const t = flatOf(el);
+    for (const ph of expect.phrases || []) {
+      const at = t.flat.indexOf(ph);
+      if (at < 0) continue;
+      const n = spanLines(t, at, at + ph.length);
+      into.push({ ph, lines: n });
+      if (n !== 1) f.push(`check 40: the phrase "${ph}" in the ${where} is on ${n} lines`);
+    }
+  };
   const note = document.querySelector('[data-kf-pricing-note]');
   if (!note) f.push('check 40: no [data-kf-pricing-note]');
   else {
-    const nodes = [];
-    let flat = '';
-    const walk = document.createTreeWalker(note, NodeFilter.SHOW_TEXT);
-    for (let n = walk.nextNode(); n; n = walk.nextNode()) { nodes.push({ n, at: flat.length }); flat += n.textContent; }
-    flat = flat.replace(/\u00a0/g, ' ');
     m.phrases = [];
-    for (const ph of expect.phrases || []) {
-      const at = flat.indexOf(ph);
-      if (at < 0) continue;
-      const out = [];
-      for (const { n, at: s0 } of nodes) {
-        const a = Math.max(at, s0), b = Math.min(at + ph.length, s0 + n.textContent.length);
-        if (a >= b) continue;
-        const r = document.createRange();
-        r.setStart(n, a - s0); r.setEnd(n, b - s0);
-        for (const bx of r.getClientRects()) {
-          if (bx.width < 1 || bx.height < 1) continue;
-          const hit = out.find((l) => Math.min(l.bottom, bx.bottom) - Math.max(l.top, bx.top) >= Math.min(l.bottom - l.top, bx.height) / 2);
-          if (hit) { hit.top = Math.min(hit.top, bx.top); hit.bottom = Math.max(hit.bottom, bx.bottom); } else out.push({ top: bx.top, bottom: bx.bottom });
-        }
-      }
-      m.phrases.push({ ph, lines: out.length });
-      if (out.length !== 1) f.push(`check 40: the phrase "${ph}" in the note is on ${out.length} lines`);
+    phrasesWhole(note, 'note', m.phrases);
+    // NO LINE OF THE NOTE ENDS ON A LONE PARTICLE (the owner's approval of
+    // 2026-12-11: the Arabic "or" and "with"): every word of 1..shortLetters
+    // letters (marks not counted) that does not end in punctuation sits on
+    // one line with the word after it, and so does every word of
+    // PRICING_NO_LINE_END (the English "with"). The rule of keepPricingNote().
+    const t = flatOf(note);
+    m.particles = [];
+    const words = [...t.flat.matchAll(/\S+/g)];
+    for (let i = 0; i + 1 < words.length; i++) {
+      const w = words[i][0];
+      if (/\p{P}$/u.test(w)) continue;
+      const letters = (w.match(/\p{L}/gu) || []).length;
+      if (!(expect.noEnd || []).includes(w) && (letters < 1 || letters > expect.shortLetters)) continue;
+      const n = spanLines(t, words[i].index, words[i + 1].index + words[i + 1][0].length);
+      m.particles.push({ w, lines: n });
+      if (n !== 1) f.push(`check 40: the note ends a line on the lone particle "${w}"`);
     }
   }
   const err = document.querySelector('[data-kf-checkout-error]');
@@ -225,9 +267,12 @@ export function pricingCheck(expect) {
     if (!err) f.push('check 40: no checkout error on the error preview');
     else {
       const ref = err.querySelector('[data-kf-checkout-reference]');
-      const msg = (err.firstChild && err.firstChild.nodeType === 3 ? err.firstChild.textContent : '').trim();
-      m.error = { msg, ref: ref ? ref.textContent.trim() : null };
+      // No-break spaces (keepTogetherPricing) read as spaces: the words are the dictionary's.
+      const msg = (err.firstChild && err.firstChild.nodeType === 3 ? err.firstChild.textContent : '').replace(/ /g, ' ').trim();
+      m.error = { msg, ref: ref ? ref.textContent.trim() : null, phrases: [] };
       if (msg !== expect.misconfigured) f.push(`check 40: the error reads "${msg}", want the dictionary's "${expect.misconfigured}"`);
+      phrasesWhole(err, 'error', m.error.phrases);
+      if (!m.error.phrases.length) f.push('check 40: no phrase of KEEP_TOGETHER_PRICING in the error (the "if it keeps happening" rule would check nothing)');
       if (!ref || !/KF-[0-9a-f]{8}/.test(ref.textContent)) f.push('check 40: no reference under the error');
       if (pro && !(box(err).bottom <= box(pro).top + 0.5)) f.push('check 40: the error is not above the Pro button');
     }
@@ -238,7 +283,18 @@ export function pricingCheck(expect) {
 /** Check 40's forced cases, before the shot (the screen's own size), on AFTER. Self-contained; needs window.pricingCheck. */
 export function pricingPlant(expect) {
   const rows = [];
-  const flagged = () => !!window.pricingCheck(expect).finding;
+  // A forced case counts as caught only when the finding names its own rule
+  // (`rule`), so a case is not "caught" by another rule it trips on the way.
+  const flagged = (rule) => { const x = window.pricingCheck(expect).finding; return !!x && (!rule || x.includes(rule)); };
+  // An element's text nodes with their no-break spaces made plain (the glue
+  // undone), and the function that puts them back.
+  const unglue = (el) => {
+    const nodes = [];
+    const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) nodes.push([n, n.textContent]);
+    for (const [n, t] of nodes) n.textContent = t.replace(/ /g, ' ');
+    return () => { for (const [n, t] of nodes) n.textContent = t; };
+  };
   const free = document.querySelector('[data-kf-plan="free"]');
   const pro = document.querySelector('[data-kf-plan="pro"]');
   if (!free || !pro) return rows;
@@ -277,7 +333,28 @@ export function pricingPlant(expect) {
       const was = note.style.width;
       for (const [n, t] of nodes) n.textContent = t.replace(/\u00a0/g, ' ');
       note.style.width = '3em';
-      try { rows.push({ kind: 'phrase-split', caught: flagged() }); } finally { note.style.width = was; for (const [n, t] of nodes) n.textContent = t; }
+      try { rows.push({ kind: 'phrase-split', caught: flagged('in the note is on') }); } finally { note.style.width = was; for (const [n, t] of nodes) n.textContent = t; }
+    }
+  }
+  {
+    // The note's particle glue undone and the note narrowed to 3em: each
+    // word stands on its own line, so a particle ("or", "with") ends one.
+    const note = document.querySelector('[data-kf-pricing-note]');
+    if (note) {
+      const was = note.style.width;
+      const put = unglue(note);
+      note.style.width = '3em';
+      try { rows.push({ kind: 'particle-end', caught: flagged('lone particle') }); } finally { note.style.width = was; put(); }
+    }
+  }
+  if (expect.error !== null) {
+    // The error's glue undone and the message narrowed to 3em: its kept phrase splits.
+    const err = document.querySelector('[data-kf-checkout-error]');
+    if (err) {
+      const was = err.style.width;
+      const put = unglue(err);
+      err.style.width = '3em';
+      try { rows.push({ kind: 'error-phrase-split', caught: flagged('in the error is on') }); } finally { err.style.width = was; put(); }
     }
   }
   if (expect.error !== null) {

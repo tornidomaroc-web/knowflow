@@ -97,14 +97,14 @@ export const en = {
   },
   // Big item 8: /pricing in design "C". The plan rows are planFigures()
   // (src/lib/plans/plan-figures.ts) under the app's approved paywall labels;
-  // title, rowSummaries, rowQuizzes, note, both periods and pro.processing are DRAFTS
-  // (docs/copy-drafts/pricing_v1.md). checkout.misconfigured is the owner's
-  // approved English of 2026-11-15.
+  // title, rowSummaries, rowQuizzes, note, both periods and pro.processing: approved
+  // by the owner 2026-12-11 (docs/copy/ARABIC_STRINGS_public_v5.md);
+  // checkout.misconfigured is the owner's approved English of 2026-11-15.
   pricing: {
     title: "Two plans, clear limits.",
     rowSummaries: "Summaries a day",
     rowQuizzes: "Quizzes a day",
-    note: "Both plans: files up to {limit}, in Arabic or English. Every figure is a ceiling, and both plans also have a limit on AI use over any 30 days.",
+    note: "Both plans: files up to {limit}, in Arabic or English, with a limit on AI use over any 30 days.",
     free: {
       name: "Free",
       price: "$0",

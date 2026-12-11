@@ -114,7 +114,7 @@ file is not read by the app.
 | `pricing.title` | خطتان بحدود واضحة. | Two plans, clear limits. |
 | `pricing.rowSummaries` | الملخصات يوميًا | Summaries a day |
 | `pricing.rowQuizzes` | الاختبارات يوميًا | Quizzes a day |
-| `pricing.note` | في الخطتين: ملفات حتى {limit}، بالعربية أو الإنجليزية. كل رقم هو الحد الأقصى، وفي الخطتين أيضًا حد لاستخدام الذكاء الاصطناعي خلال أي 30 يومًا. | Both plans: files up to {limit}, in Arabic or English. Every figure is a ceiling, and both plans also have a limit on AI use over any 30 days. |
+| `pricing.note` | في الخطتين: ملفات حتى {limit}، بالعربية أو الإنجليزية، مع حد لاستخدام الذكاء الاصطناعي خلال أي 30 يومًا. | Both plans: files up to {limit}, in Arabic or English, with a limit on AI use over any 30 days. |
 | `pricing.free.name` | مجاني | Free |
 | `pricing.free.price` | $0 | $0 |
 | `pricing.free.period` | شهريًا | a month |
@@ -125,7 +125,7 @@ file is not read by the app.
 | `pricing.pro.button` | الترقية للاحترافي | Upgrade to Pro |
 | `pricing.pro.processing` | جارٍ بدء الدفع... | Starting checkout... |
 | `pricing.checkout.unavailable` | تعذّر الوصول إلى مزوّد الدفع. يرجى المحاولة مرة أخرى بعد قليل. | We could not reach the payment provider. Please try again in a moment. |
-| `pricing.checkout.misconfigured` | تعذّر بدء الدفع. حاول لاحقًا. وإن تكرر ذلك، فراسلنا واذكر الرقم المرجعي أدناه. | Payment could not start. Try again later. If it keeps happening, contact us with the reference below. |
+| `pricing.checkout.misconfigured` | تعذّر بدء الدفع. حاول لاحقًا، وإن تكرر ذلك فراسلنا مع الرقم المرجعي أدناه. | Payment could not start. Try again later. If it keeps happening, contact us with the reference below. |
 | `pricing.checkout.failed` | حدث خطأ أثناء بدء عملية الدفع. يرجى المحاولة مرة أخرى. | Something went wrong starting checkout. Please try again. |
 | `pricing.checkout.reference` | الرقم المرجعي: | Reference: |
 

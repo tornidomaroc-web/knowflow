@@ -54,8 +54,9 @@
  *     2026-12-11 in app v20; 572 after big item 8 replaced the seven
  *     pricing.free.features and pricing.pro.features lines with four: the
  *     plan rows pricing.rowSummaries and rowQuizzes, pricing.note and
- *     pricing.pro.processing, DRAFTS wired for review,
- *     docs/copy-drafts/pricing_v1.md).
+ *     pricing.pro.processing, wired as drafts and approved by the owner
+ *     2026-12-11 in public v5 with pricing.title, both periods and
+ *     pricing.checkout.misconfigured; still 572).
  *  7. RETIRED KEYS. A key the app no longer has is listed in RETIRED with the
  *     ruling that removed it. Its rows stay in the batch files, which are the
  *     owner's approved record and are never edited; they are read and checked

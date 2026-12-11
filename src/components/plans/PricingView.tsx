@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { useTranslation as dictionaryFor, type Locale } from '@/lib/i18n';
 import { keepLastTwo } from '@/lib/separator';
-import { keepTogetherPricing } from '@/lib/keep-together';
+import { keepPricingNote } from '@/lib/keep-together';
 import { uploadLimitLabel } from '@/lib/limit-messages';
 import { PLAN_ROWS, planFigures, type PlanRow } from '@/lib/plans/plan-figures';
 import { ProCheckout } from '@/components/plans/ProCheckout';
@@ -26,7 +26,7 @@ const fill = (s: string, k: string, v: string | number) => s.split(`{${k}}`).joi
  *
  * The row labels and "Up to {n}" are the app's approved paywall strings
  * (dashboard.iap, app v12); the two rows the paywall does not have and the
- * line under the cards are drafts (docs/copy-drafts/pricing_v1.md).
+ * line under the cards were approved 2026-12-11 (docs/copy/ARABIC_STRINGS_public_v5.md).
  *
  * One gold: the Pro button. The Free button is the surface pill.
  */
@@ -108,7 +108,7 @@ export function PricingView({
           )}
         </div>
         <p data-kf-pricing-note="" className="mx-auto mt-5 max-w-2xl text-center text-[0.8125rem] font-medium leading-[1.6] text-muted-foreground lg:mt-8">
-          {keepLastTwo(keepTogetherPricing(fill(p.note, 'limit', uploadLimitLabel(locale))))}
+          {keepLastTwo(keepPricingNote(fill(p.note, 'limit', uploadLimitLabel(locale))))}
         </p>
       </div>
     </div>
