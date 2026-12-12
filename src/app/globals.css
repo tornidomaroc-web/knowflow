@@ -675,6 +675,26 @@ body { background-color: var(--background); color: var(--foreground); }
 .kf-clay .kf-composer { border-color: var(--control-border); background-color: var(--input); box-shadow: inset 0 3px 7px -2px var(--clay-well-shade), inset 0 -1px 0 var(--clay-hi); }
 .kf-clay .kf-composer textarea { box-shadow: none; border: 0; background: transparent; }
 
+/* Big item 10, Ask follow-up 2: on Ask only the conversation scrolls.
+   At the conversation's two ends a drag is not handed on to the page (scroll
+   chaining moved the whole screen on the owner's iPhone), and the page itself
+   never rubber-bands while the app's Ask column is open. iOS 16 and up; on
+   15, AskScrollLock does the same with touch events. */
+[data-kf-thread] { overscroll-behavior-y: contain; }
+html:has([data-kf-ask-lock]) { overscroll-behavior-y: none; }
+/* The subject chips scroll sideways only: a drag that starts on them never
+   pans the page up or down (AskScrollLock leaves their sideways scroll free). */
+html:has([data-kf-ask-lock]) [data-kf-chips] { touch-action: pan-x; }
+/* iOS 15.0 to 15.3 drop `dvh`, so the Ask column (ask-column.ts) had no height
+   at all and the page grew with the conversation. The same sums on `100vh`,
+   which is the whole screen inside the app; browsers that parse `dvh` never
+   read this. */
+@supports not (height: 1dvh) {
+  [data-kf-ask-col="native"] { height: calc(100vh - 0.5rem - 6.5rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+  [data-kf-ask-col="web"] { height: calc(100vh - 4.5rem - 6.5rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+  @media (min-width: 768px) { [data-kf-ask-col] { height: calc(100vh - 4rem); } }
+}
+
 /* The floating tab bar (spec: a clay pill bar, filled clay icons, the active
    tab a gold clay pill with ink text). No border. */
 .kf-clay .kf-tabbar {

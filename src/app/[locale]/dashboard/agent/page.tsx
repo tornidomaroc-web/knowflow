@@ -2,6 +2,8 @@ import { createClient } from '@/lib/supabase/server';
 import { KBSelector } from '@/components/agent/KBSelector';
 import { AgentEmptyState } from '@/components/agent/AgentEmptyState';
 import { AskTitle } from '@/components/agent/AskTitle';
+import { AskScrollLock } from '@/components/agent/AskScrollLock';
+import { ASK_COLUMN_CLASS } from '@/components/agent/ask-column';
 import { Locale, locales, useTranslation, resolveLocale } from '@/lib/i18n';
 import type { KnowledgeBase } from '@/types';
 import { summaryLead } from '@/lib/ask-suggestions';
@@ -21,8 +23,9 @@ export default async function AgentPage({
   const { locale } = await params;
   const safeLocale: Locale = resolveLocale(locale);
   const t = useTranslation(safeLocale);
-  // Step Redesign-2: the app has no top bar, so its Ask screen starts 1.25rem
-  // under the top inset, the web's under its 4.5rem bar (DashboardShell).
+  // Step Redesign-2: the app has no top bar, so its Ask screen starts 0.5rem
+  // under the top inset (1.25rem until big item 10, Ask follow-up 2), the
+  // web's under its 4.5rem bar (DashboardShell).
   const platform = await currentPlatform();
 
   const supabase = await createClient();
@@ -90,6 +93,8 @@ export default async function AgentPage({
       utilities, same specificity), so the padding to subtract is 4.5rem+6rem
       below md and 4rem at md. Subtracting exactly that makes the document
       exactly 100dvh tall — nothing overflows, nothing scrolls.
+      Those were the numbers of the time; today's live in ask-column.ts, the
+      one copy the page, the design previews and the loading skeleton share.
 
       WHY `env(safe-area-inset-bottom)` IS IN THE SUBTRACTION. `MobileNav`
       already pads itself by that same env value, so on a notched phone the nav
@@ -101,9 +106,10 @@ export default async function AgentPage({
       parses `dvh` (2022) has supported `env()` since 2017/18, so there is no
       engine that would see this as invalid and drop it.
     */
-    <div className={platform === 'native'
-      ? 'flex flex-col h-[calc(100dvh-1.25rem-6.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] md:h-[calc(100dvh-4rem)]'
-      : 'flex flex-col h-[calc(100dvh-4.5rem-6.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] md:h-[calc(100dvh-4rem)]'}>
+    <div data-kf-ask-col={platform} className={ASK_COLUMN_CLASS[platform]}>
+      {/* Big item 10, Ask follow-up 2: inside the app only the conversation
+          moves under a finger; the page under it stays put (AskScrollLock). */}
+      {platform === 'native' && <AskScrollLock />}
       {/*
         The <Database> generic types `language` as `string | null` because
         knowledge_bases.language is bare `text` with NO check constraint — the

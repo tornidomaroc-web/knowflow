@@ -67,13 +67,17 @@ export function DashboardShell({
         no longer paint their own). `ms-60` offsets the desktop sidebar (mirrors
         under RTL); the mobile top/bottom padding clears the fixed bars: on the
         web the 3.5rem top bar plus the inset, inside the app only the inset
-        (there is no top bar) plus a breath; below, the floating tab bar
+        (there is no top bar) plus a 0.5rem breath; below, the floating tab bar
         (0.75rem + 4.25rem + a 0.5rem gap) plus the bottom inset.
       */}
       <main
         className={cn(
           'min-h-screen bg-background p-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] text-foreground md:ms-60 md:p-8',
-          native ? 'pt-[calc(1.25rem+env(safe-area-inset-top))]' : 'pt-[calc(4.5rem+env(safe-area-inset-top))]',
+          // Big item 10, Ask follow-up 2: inside the app the breath under the
+          // top inset is 0.5rem (was 1.25rem), on every screen alike, so every
+          // large title sits 8 px under the inset and switching tabs moves none
+          // of them. The Ask column's height subtracts the same (ask-column.ts).
+          native ? 'pt-[calc(0.5rem+env(safe-area-inset-top))]' : 'pt-[calc(4.5rem+env(safe-area-inset-top))]',
         )}
       >
         {children}
