@@ -6,6 +6,8 @@ import { notFound } from 'next/navigation'
 import { ChatBox } from '@/components/agent/ChatBox'
 import { AgentEmptyState } from '@/components/agent/AgentEmptyState'
 import { AskTitle } from '@/components/agent/AskTitle'
+import { AskScrollLock } from '@/components/agent/AskScrollLock'
+import { ASK_COLUMN_CLASS } from '@/components/agent/ask-column'
 import { DashboardShell } from '@/components/layout/DashboardShell'
 import { PlatformProvider } from '@/components/platform/PlatformProvider'
 import { iapAllowed, resolvePlatform } from '@/lib/platform'
@@ -261,7 +263,8 @@ export default async function AskPreview({
         ) : view === 'capture' ? (
           // As /dashboard/agent on the phone: the title, then KBSelector's card
           // (its history button and subject bar over ChatBox).
-          <div className={`flex flex-col md:h-[calc(100dvh-4rem)] ${platform === 'native' ? 'h-[calc(100dvh-1.25rem-6.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))]' : 'h-[calc(100dvh-4.5rem-6.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))]'}`}>
+          <div data-kf-ask-col={platform} className={ASK_COLUMN_CLASS[platform]}>
+            {platform === 'native' && <AskScrollLock />}
             {platform === 'native' && <AskTitle text={t.dashboard.nav.agent} />}
             <div className="kf-card flex min-h-0 flex-1 overflow-hidden rounded-xl bg-surface">
               <div className="flex flex-1 flex-col overflow-hidden">
@@ -290,7 +293,8 @@ export default async function AskPreview({
         ) : view === 'app' ? (
           // As /dashboard/agent: the same height rule, the large title in the
           // app, then the real KBSelector.
-          <div className={`flex flex-col md:h-[calc(100dvh-4rem)] ${platform === 'native' ? 'h-[calc(100dvh-1.25rem-6.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))]' : 'h-[calc(100dvh-4.5rem-6.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))]'}`}>
+          <div data-kf-ask-col={platform} className={ASK_COLUMN_CLASS[platform]}>
+            {platform === 'native' && <AskScrollLock />}
             {platform === 'native' && <AskTitle text={t.dashboard.nav.agent} />}
             <KBSelector
               kbs={appKbs}
@@ -310,7 +314,8 @@ export default async function AskPreview({
           // its sources under "Sources") are the REAL ChatBox at the page's
           // height, as /dashboard/agent lays it out: the large title inside
           // the app, the conversation scrolling, the composer at the bottom.
-          <div className={`flex flex-col md:h-[calc(100dvh-4rem)] ${platform === 'native' ? 'h-[calc(100dvh-1.25rem-6.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))]' : 'h-[calc(100dvh-4.5rem-6.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))]'}`}>
+          <div data-kf-ask-col={platform} className={ASK_COLUMN_CLASS[platform]}>
+            {platform === 'native' && <AskScrollLock />}
             {platform === 'native' && <AskTitle text={t.dashboard.nav.agent} />}
             <div className="kf-card flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl bg-surface">
               <ChatBox

@@ -301,6 +301,18 @@
  * report.json. The confirm view's three demo states are also screens of the
  * list (sd-confirm-*, new), for every generic check.
  *
+ * ASK STAYS STILL, AND THE BREATH UNDER THE INSET (askscroll.mjs, CHECKS 42
+ * AND 43; big item 10, Ask follow-up 2) draws Ask in the app with the
+ * iPhone's safe areas emulated (top 59, bottom 34) on both sides, shell 1
+ * and 2, at 360, 390, 393 and 430: the page never taller than the viewport
+ * and with no scroll range, the conversation's and the page's
+ * overscroll-behavior, synthetic touch drags cancelled everywhere but the
+ * conversation mid-scroll and the field (check 42); the first line of Ask,
+ * Settings, Subjects and the home 8 px under the inset (check 43); four
+ * forced cases on every AFTER render. CHECK 22 then holds every other native
+ * screen below md to main's picture with the change applied as CSS
+ * (SHIFT22_CSS): the breath moved and nothing else.
+ *
  * Usage: node scripts/design-c/render.mjs --out DIR
  * Env: BEFORE (default http://127.0.0.1:3001), AFTER (default
  *      http://127.0.0.1:3000), CHROME, PUPPETEER_DIR, FONT_DIR (the
@@ -334,6 +346,7 @@ import { termsScreens, termsStubSrc, termsExpect, termsCheck, termsPlant, TERMS_
 import { legalScreens, legalExpect, legalCheck, legalPlant, LEGAL_KINDS } from './legal.mjs';
 import { pricingScreens, pricingData, pricingBlock, pricingExpect, pricingCheck, pricingPlant, PRICING_KINDS } from './pricing.mjs';
 import { askWidthScreens, askWidthMeasure, askWidthPlant, askWidthLine, SHARE as ASKW_SHARE } from './askwidth.mjs';
+import { askScrollScreens, askScrollMeasure, askScrollPlant, askScrollLine, setInsets, SHIFT22_CSS, BREATH as ASKS_BREATH } from './askscroll.mjs';
 import { rateScreens, rateExpect, rateStubSrc, rateCheck, ratePlant, rateHref, rateDesc, rateLineRules, rateBreakAt, RATE_LINE_KINDS, RATE_KINDS } from './review.mjs';
 import { tapScreens, realUrl, skelRead, realRead, skelVerdict, skelPlant, skelPlantCaught, tapHold, tapAct, tapVerdict } from './tap.mjs';
 import { mistakesScreens, mistakesExpect, mistakesMock, mistakesAct, mistakesCheck, mistakesPlant, MISTAKES_KINDS } from './mistakes.mjs';
@@ -491,6 +504,17 @@ const ASKW_RELEASED = [];
 for (const s of SCREENS) if (s.path === 'preview/ask' && s.view.width < 768 && s.same) { s.same = false; ASKW_RELEASED.push(s.key); }
 console.log(`check 22, released on purpose (big item 10, Ask below md): ${ASKW_RELEASED.length} screen(s): ${ASKW_RELEASED.join(', ') || 'none'}`);
 askWidthScreens(add, { APP, SAFARI, DESK, DESKTOP, PHONE, ANDROID: ANDROID_UA, A360: A360_VIEW });
+// Big item 10, Ask follow-up 2 (askscroll.mjs): inside the app the breath under the top inset is 8 px on every
+// screen (was 20), so every native screen below md that check 22 still holds moves up 12 px. Each leaves the plain
+// comparison and is held instead to main's picture WITH the change applied as CSS (SHIFT22_CSS, `shift22`): the
+// breath moved and nothing else. Named in the log. Every other web and desk screen stays held to main's picture as it is.
+const SHIFT22 = [];
+// Chosen by the query AND by the app's user agent: preview/pro draws the native shell whatever its query says. On a
+// page without the native shell SHIFT22_CSS matches nothing, so the comparison is check 22's own.
+for (const s of SCREENS) if (s.same && s.view.width < 768 && ((s.q && s.q.platform === 'native') || /KnowFlowApp\//.test(s.ua))) { s.same = false; s.shift22 = true; SHIFT22.push(s.key); }
+console.log(`check 22, held to main plus the breath (big item 10, Ask follow-up 2): ${SHIFT22.length} screen(s): ${SHIFT22.join(', ') || 'none'}`);
+// Then checks 42 and 43's screens, each new (same: false), with the iPhone's safe areas emulated on both sides.
+askScrollScreens(add, { APP, PHONE });
 const PRICING40 = pricingData(resolve('.'));
 // Check 37's expectations: the approved strings and the fixed tints, read from the app's own files.
 const SS37 = subjectSettingsData(resolve('.'));
@@ -1233,6 +1257,10 @@ const a360Forced = { stats: 0, note: 0, term: 0, chipCut: 0 };
 // Check 41 (askwidth.mjs): the AFTER phone renders whose forced narrow answer card was caught; check 22's real change
 // on ask-sample-desk (the ready question moved 1 px) caught, and the old order's drift measured.
 let askwForced = 0;
+// Checks 42 and 43 (askscroll.mjs): per forced kind, the AFTER renders it ran on and those that caught it; check 22's
+// native-breath comparison: screens compared, held, and moved against main as it is.
+const asksForced = {};
+const shift22Seen = { compared: 0, same: 0, moved: 0 };
 const same22Forced = { ran: 0, caught: 0, oldOrderWorst: [] };
 // Check 21 (camera.mjs): the AFTER renders whose forced case was caught; check 22: the screens compared.
 let cameraForced = 0;
@@ -1317,6 +1345,9 @@ async function shoot(side, job) {
   if (job.s.terms?.stub) await tab.evaluateOnNewDocument(termsStubSrc());
   // /privacy and /refund: the same KnowFlowStore stub (legal.mjs), on both sides.
   if (job.s.legal?.stub) await tab.evaluateOnNewDocument(termsStubSrc());
+  // Checks 42 and 43 (askscroll.mjs): the iPhone's safe areas, emulated before the page loads, on both sides.
+  const insetCdp = job.s.insets ? await tab.createCDPSession() : null;
+  if (insetCdp) await setInsets(insetCdp, job.s.insets);
   const q = new URLSearchParams({ ...(side === 'before' && job.s.beforeQ ? job.s.beforeQ : job.s.q), ...(job.theme && !job.s.lands ? { theme: job.theme } : {}) }).toString();
   const url = `${SIDES[side]}/${job.locale}${job.s.path ? '/' + job.s.path : ''}${q ? '?' + q : ''}${job.s.hash ? '#' + job.s.hash : ''}`;
   const res = await tab.goto(url, { waitUntil: 'networkidle0', timeout: 90000 });
@@ -1482,6 +1513,10 @@ async function shoot(side, job) {
   // position (the long answer's first line at its top) for the shot. Judged on AFTER only.
   if (job.s.askw) await tab.evaluate(`window.askWidthMeasure = ${askWidthMeasure.toString()}`);
   const askw41 = job.s.askw ? await tab.evaluate(askWidthMeasure, job.s.askw, side === 'after' ? ASKW_SHARE : 0) : null;
+  // Checks 42 and 43 (askscroll.mjs), both sides, at the screen's own size with the insets on. Judged on AFTER only.
+  const asksWant = job.s.asks && side === 'after' ? { breath: ASKS_BREATH, insetTop: job.s.insets.top } : null;
+  if (job.s.asks) await tab.evaluate(`window.askScrollMeasure = ${askScrollMeasure.toString()}`);
+  const asks42 = job.s.asks ? await tab.evaluate(askScrollMeasure, job.s.asks, asksWant) : null;
   // The whole page as ONE tall viewport, not a stitched fullPage capture: a
   // stitched capture paints the fixed tab bar where the first viewport ended,
   // over the content (the first run of this step). With the viewport as tall
@@ -1493,10 +1528,31 @@ async function shoot(side, job) {
   // whole thread shows, the composer still at the bottom.
   const hidden = job.s.grow ? await tab.evaluate(() => { const t = document.querySelector('[data-kf-thread]') || document.querySelector('[data-kf-composer]')?.previousElementSibling; return t ? Math.max(0, t.scrollHeight - t.clientHeight) : 0; }) : 0;
   await tab.setViewport({ ...job.s.view, height: Math.max(job.s.view.height + hidden, tall) });
+  if (insetCdp) await setInsets(insetCdp, job.s.insets);
   await tab.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   const card = job.s.shot ? await tab.$(`[data-kf-shot="${job.s.shot}"]`) : null;
   if (card) await card.screenshot({ path: file });
   else await tab.screenshot({ path: file });
+  // CHECK 22, NATIVE BREATH (askscroll.mjs): BEFORE shot again with the change applied as CSS, the same way AFTER was
+  // sized (the tall viewport measured at the screen's own size), into check22/. Right after the shot, before any
+  // forced case of any check touches the page.
+  let shift22 = null;
+  if (side === 'before' && job.s.shift22) {
+    mkdirSync(join(out, 'check22'), { recursive: true });
+    await tab.setViewport(job.s.view);
+    const tag = await tab.addStyleTag({ content: SHIFT22_CSS });
+    await tab.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    const tall2 = await tab.evaluate(() => Math.ceil(document.documentElement.scrollHeight));
+    const hidden2 = job.s.grow ? await tab.evaluate(() => { const t = document.querySelector('[data-kf-thread]') || document.querySelector('[data-kf-composer]')?.previousElementSibling; return t ? Math.max(0, t.scrollHeight - t.clientHeight) : 0; }) : 0;
+    await tab.setViewport({ ...job.s.view, height: Math.max(job.s.view.height + hidden2, tall2) });
+    await tab.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    shift22 = join(out, 'check22', `${job.name}-main-plus-breath.png`);
+    if (card) await card.screenshot({ path: shift22 });
+    else await tab.screenshot({ path: shift22 });
+    await tag.evaluate((t) => t.remove());
+    await tab.setViewport({ ...job.s.view, height: Math.max(job.s.view.height + hidden, tall) });
+    await tab.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  }
   // CHECK 22, made deterministic (big item 10): checks 17 and 18's forced cases ran on AFTER alone BEFORE the
   // shot. On a desk they hid the ready question (display: none) and stretched the well, then put both back, so
   // AFTER's composer was laid out and painted again where BEFORE's never was. Of the 658 screens check 22 held in
@@ -1569,6 +1625,16 @@ async function shoot(side, job) {
   const markers = job.s.pr4 === 'ask' ? await tab.evaluate(markerPlant) : null;
   // Check 12's forced cases, after the shot (pr4.mjs, orphanPlant).
   const orphans = job.s.pr4 === 'ask' ? await tab.evaluate(orphanPlant) : null;
+  // Checks 42 and 43's forced cases (askscroll.mjs), after the shot, on AFTER, back at the screen's own size with the
+  // insets set again; nothing is shot after them.
+  let asks42Plant = null;
+  if (job.s.asks && side === 'after') {
+    await tab.setViewport(job.s.view);
+    await setInsets(insetCdp, job.s.insets);
+    await tab.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    await tab.evaluate(`window.askScrollMeasure = ${askScrollMeasure.toString()}`);
+    asks42Plant = await tab.evaluate(askScrollPlant, job.s.asks, asksWant);
+  }
   // Check 32's forced cases (AFTER), then check 33's presses: last, since they change the page.
   const skel32Plant = job.s.skel && side === 'after' ? await tab.evaluate(skelPlant, job.s.skel) : null;
   const tap33 = job.s.tap ? await tapAct(tab, job, tapState).catch((e) => ({ error: String(e).slice(0, 200) })) : null;
@@ -1585,7 +1651,7 @@ async function shoot(side, job) {
   }
   for (const h of held) h.abort().catch(() => {});
   await ctx.close();
-  return { url, landed, status: res.status(), fonts, anim, theme, a, home, lines, gate, tiles, pr3, picker, review, plant, acted, pr4, hidden, shotCard: job.s.shot ? !!card : undefined, phrases, ring, labelPlant, latin, markers, orphans, firstView, firstPlant, stepsView, stepsPlant, crossLink, askPath, askPlant, dzError, dzPlant, runs15, runs15Plant, auth16, auth16Plant, sample17, sample17Plant, whole18, whole18Plant, whole18Revert, stats19, stats19Plant, note20, note20Plant, term20Plant, chipCut, camera21, camera21Plant, iap24, iap24Plant, price25, price25Plant, split24Plant, adjacent24Plant, paywall26, keep26Plant, voice27, voice27Plant, voice28, voice28Plant, voice29, voice29Plant, apple30, apple30Plant, rate31, rate31Plant, terms34, terms34Plant, legal35, legal35Plant, pricing40, pricing40Plant, mistakes36, mistakes36Plant, ss37, ss37Plant, skel32, tap33, askw41, askw41Plant, same22 };
+  return { url, landed, status: res.status(), fonts, anim, theme, a, home, lines, gate, tiles, pr3, picker, review, plant, acted, pr4, hidden, shotCard: job.s.shot ? !!card : undefined, phrases, ring, labelPlant, latin, markers, orphans, firstView, firstPlant, stepsView, stepsPlant, crossLink, askPath, askPlant, dzError, dzPlant, runs15, runs15Plant, auth16, auth16Plant, sample17, sample17Plant, whole18, whole18Plant, whole18Revert, stats19, stats19Plant, note20, note20Plant, term20Plant, chipCut, camera21, camera21Plant, iap24, iap24Plant, price25, price25Plant, split24Plant, adjacent24Plant, paywall26, keep26Plant, voice27, voice27Plant, voice28, voice28Plant, voice29, voice29Plant, apple30, apple30Plant, rate31, rate31Plant, terms34, terms34Plant, legal35, legal35Plant, pricing40, pricing40Plant, mistakes36, mistakes36Plant, ss37, ss37Plant, skel32, tap33, askw41, askw41Plant, same22, asks42, asks42Plant, shift22 };
 }
 
 for (const job of JOBS) {
@@ -1709,6 +1775,9 @@ for (const job of JOBS) {
       // Check 41 (askwidth.mjs): the answer card's share of the conversation below md; and its forced case on AFTER.
       ...(r.askw41?.finding ? [`ask width: ${r.askw41.finding}`] : []),
       ...(r.askw41Plant?.finding ? [`ask width: ${r.askw41Plant.finding}`] : []),
+      // Checks 42 and 43 (askscroll.mjs): the page fits and stays still, the first line under the inset; forced cases.
+      ...(r.asks42?.finding ? [`ask still: ${r.asks42.finding}`] : []),
+      ...(r.asks42Plant || []).filter((x) => !x.caught).map((x) => `ask still: checks 42/43 are blind: the forced case "${x.kind}" was not flagged`),
       // Check 22's real change on ask-sample-desk must fail it.
       ...(r.same22 && r.same22.moved.same ? ['check 22 is blind: the ready question moved 1 px on ask-sample-desk was not flagged'] : []),
     ];
@@ -1725,6 +1794,7 @@ for (const job of JOBS) {
     if (side === 'after' && r.term20Plant?.caught) a360Forced.term++;
     if (side === 'after' && r.chipCut?.caught) a360Forced.chipCut++;
     if (side === 'after' && r.askw41Plant?.caught) askwForced++;
+    if (side === 'after') for (const x of r.asks42Plant || []) { const c = asksForced[x.kind] || (asksForced[x.kind] = { ran: 0, caught: 0 }); c.ran++; if (x.caught) c.caught++; }
     if (side === 'after' && r.same22) { same22Forced.ran++; if (!r.same22.moved.same) same22Forced.caught++; same22Forced.oldOrderWorst.push(`${job.name} ${r.same22.oldOrder.worst}/255 on ${r.same22.oldOrder.off} px`); }
     if (side === 'after' && r.camera21Plant?.caught) cameraForced++;
     if (side === 'after' && r.iap24Plant?.caught) iapForced++;
@@ -1792,11 +1862,13 @@ for (const job of JOBS) {
       ...(r.tap33 ? { tap: r.tap33 } : {}),
       ...(r.askw41 ? { askWidth: { ...r.askw41.measured, finding: r.askw41.finding, ...(r.askw41Plant ? { forcedCaught: r.askw41Plant.caught, forcedShare: r.askw41Plant.share } : {}) } } : {}),
       ...(r.same22 ? { check22Proof: r.same22 } : {}),
+      ...(r.asks42 ? { askStill: { ...r.asks42.measured, finding: r.asks42.finding, ...(r.asks42Plant ? { forced: r.asks42Plant.map((x) => ({ kind: x.kind, caught: x.caught })) } : {}) } } : {}),
     };
     console.log(`${side === 'after' && bad.length ? 'FAIL' : 'ok  '} ${side.padEnd(6)} ${job.name}: theme ${r.theme}, ${r.fonts.loaded.length} static faces, text worst ${tmin.toFixed(2)}:1, ${bad.length} finding(s)`);
     for (const b of bad) console.log(`       ${side}: ${b}`);
     for (const b of known) console.log(`       ${side}: known (not failed): ${b}`);
     if (r.askw41) console.log(`       check 41 ${side}: ${askWidthLine(r.askw41)}`);
+    if (r.asks42) console.log(`       checks 42/43 ${side}: ${askScrollLine(r.asks42)}`);
     if (r.same22) console.log(`       check 22 proof: old order vs this shot ${r.same22.oldOrder.worst}/255 on ${r.same22.oldOrder.off} px; ready question moved 1 px vs main: ${r.same22.moved.same ? 'NOT flagged' : r.same22.moved.why}`);
     for (const f of r.runs15.findings.filter((x) => !x.scope)) console.log(`       ${side}: latin runs, outside this change (not failed): ${f.text}`);
     // Check 11 on the glue undone (94195ab's shape), printed, not failed: the head this PR fixes.
@@ -1810,6 +1882,16 @@ for (const job of JOBS) {
     if (same.same) sameSeen.same++;
     else { failures++; console.log(`FAIL same   ${job.name}: check 22, shell 1 or the web changed: ${same.why}`); }
     row.same = { same: same.same, pixels: same.pixels, off: same.off, worst: same.worst, why: same.why };
+  }
+  // Check 22, native breath (askscroll.mjs): AFTER is main plus the breath, and (counted run-wide) main as it is differs.
+  if (job.s.shift22) {
+    const plus = await sameCheck(browser, join(out, 'check22', `${job.name}-main-plus-breath.png`), join(out, 'after', `${job.name}.png`));
+    const raw = await sameCheck(browser, join(out, 'before', `${job.name}.png`), join(out, 'after', `${job.name}.png`));
+    shift22Seen.compared++;
+    if (plus.same) shift22Seen.same++;
+    else { failures++; console.log(`FAIL same   ${job.name}: check 22 (native breath), AFTER is not main plus the 12 px breath: ${plus.why}`); }
+    if (!raw.same) shift22Seen.moved++;
+    row.shift22 = { plusBreath: { same: plus.same, off: plus.off, worst: plus.worst, why: plus.why }, mainAsIs: { same: raw.same, off: raw.off, worst: raw.worst, why: raw.why } };
   }
   results.push(row);
 }
@@ -1845,6 +1927,13 @@ for (const m of ['home', 'home-desk', 'ask']) {
 }
 if (!askwForced) never('check 41 was never forced: no AFTER phone render caught the answer card forced back to 85%');
 else console.log(`check 41 (the answer card at least ${ASKW_SHARE * 100}% of the conversation below md): forced case caught on ${askwForced} AFTER render(s)`);
+for (const k of ['taller', 'guard-off', 'overscroll', 'title-lower']) {
+  const c = asksForced[k] || { ran: 0, caught: 0 };
+  if (!c.ran || c.caught !== c.ran) never(`checks 42/43's forced case "${k}" was caught on ${c.caught} of ${c.ran} AFTER render(s), want all of at least one`);
+  else console.log(`checks 42/43's forced case "${k}" was caught on ${c.caught} of ${c.ran} AFTER render(s)`);
+}
+if (!shift22Seen.compared || !shift22Seen.moved) never(`check 22 (native breath): ${shift22Seen.compared} screen(s) compared, ${shift22Seen.moved} moved against main as it is: want at least one moved, or the comparison proves nothing`);
+else console.log(`check 22 (native breath): ${shift22Seen.same} of ${shift22Seen.compared} render(s) are main plus the breath; ${shift22Seen.moved} differ from main as it is`);
 if (!same22Forced.ran || same22Forced.caught !== same22Forced.ran) never(`check 22's real change on ask-sample-desk was caught on ${same22Forced.caught} of ${same22Forced.ran} AFTER render(s), want all of at least one`);
 else console.log(`check 22 (ask-sample-desk): a real change caught on ${same22Forced.caught} AFTER render(s); the old order drifted: ${same22Forced.oldOrderWorst.join('; ')}`);
 for (const [k, what] of [['stats', "check 19 (one bottom for a stat row's numbers)"], ['note', "check 20 (the sign-up note's last line)"], ['term', 'check 20 ("كلمة مرور" on one line, Arabic)'], ['chipCut', "check 17's cut ready question"]]) {
