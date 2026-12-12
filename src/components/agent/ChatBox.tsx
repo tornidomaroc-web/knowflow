@@ -333,7 +333,11 @@ export function ChatBox({ kbId, kbName, kbIcon = null, materials = [], initialCo
        side inset are paint only: the list keeps its height (the Ask fit of
        render-fix2.mjs reads it). */
     <div className={`flex min-h-0 flex-col bg-surface ${compact ? 'flex-none pb-2' : fit ? 'flex-none' : 'flex-1'}`}>
-      <div className="flex items-center gap-3 bg-surface px-4 py-3">
+      {/* Big item 10: on a phone, once there is an answer to read, this line
+          folds away and the answer takes its height; the chosen subject
+          stays named by the gold chip just above (SubjectChips keeps it in
+          view). The empty screen keeps it, with the subject's chosen icon. */}
+      <div data-kf-ask-subject="" className={`${messages.length > 0 ? 'hidden md:flex' : 'flex'} items-center gap-3 bg-surface px-4 py-3`}>
         {/* Subject settings PR 2: a chosen icon on its fixed tint; null keeps
             today's peach book on the plain tile. */}
         <span data-kf-subject-tile={subjectIconKey(kbIcon) ?? 'book'} className={`${subjectIconKey(kbIcon) ? `kf-tint-${subjectTint(kbIcon, 0)}` : 'kf-tile'} inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl`}>
@@ -345,7 +349,7 @@ export function ChatBox({ kbId, kbName, kbIcon = null, materials = [], initialCo
         </div>
       </div>
 
-      <div data-kf-thread="" data-kf-ask-fit={fit ? '' : undefined} className={`kf-well mx-2 ${fit || (compact && noMaterial && messages.length === 0) ? 'flex-none' : 'flex-1'} space-y-6 overflow-y-auto rounded-[1.25rem] p-4 md:p-6`} ref={scrollRef}>
+      <div data-kf-thread="" data-kf-ask-fit={fit ? '' : undefined} className={`kf-well mx-2 ${fit || (compact && noMaterial && messages.length === 0) ? 'flex-none' : 'flex-1'} space-y-6 overflow-y-auto rounded-[1.25rem] px-2 py-3 md:p-6`} ref={scrollRef}>
         {messages.map((m, i) => (
           <Fragment key={m.id}>
           <MessageBubble
@@ -433,7 +437,7 @@ export function ChatBox({ kbId, kbName, kbIcon = null, materials = [], initialCo
         </div>
       )}
       {!noMaterial && (
-      <div data-kf-composer="" className="sticky bottom-0 shrink-0 bg-surface p-3 pb-6 md:p-4">
+      <div data-kf-composer="" className="sticky bottom-0 shrink-0 bg-surface p-3 md:p-4">
         <div ref={voiceLineRef} />
         <div className="kf-composer flex items-end gap-2 rounded-2xl border border-control-border bg-background p-2 focus-within:border-primary">
           <textarea

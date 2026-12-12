@@ -333,6 +333,7 @@ import { appleScreens, appleExpect, appleStubSrc, appleCheck, applePlant, keepAp
 import { termsScreens, termsStubSrc, termsExpect, termsCheck, termsPlant, TERMS_KINDS } from './terms.mjs';
 import { legalScreens, legalExpect, legalCheck, legalPlant, LEGAL_KINDS } from './legal.mjs';
 import { pricingScreens, pricingData, pricingBlock, pricingExpect, pricingCheck, pricingPlant, PRICING_KINDS } from './pricing.mjs';
+import { askWidthScreens, askWidthMeasure, askWidthPlant, askWidthLine, SHARE as ASKW_SHARE } from './askwidth.mjs';
 import { rateScreens, rateExpect, rateStubSrc, rateCheck, ratePlant, rateHref, rateDesc, rateLineRules, rateBreakAt, RATE_LINE_KINDS, RATE_KINDS } from './review.mjs';
 import { tapScreens, realUrl, skelRead, realRead, skelVerdict, skelPlant, skelPlantCaught, tapHold, tapAct, tapVerdict } from './tap.mjs';
 import { mistakesScreens, mistakesExpect, mistakesMock, mistakesAct, mistakesCheck, mistakesPlant, MISTAKES_KINDS } from './mistakes.mjs';
@@ -482,6 +483,14 @@ for (const state of ['delete', 'deleting', 'deleteFailed']) {
 // Big item 8 (pricing.mjs): /pricing and its checkout error on the web, the app's request for it; check 40.
 // Registered after every marking of check 22, each screen same: false (main's /pricing is the old page).
 pricingScreens(add, { APP, SAFARI, DESK, DESKTOP });
+// Big item 10 (askwidth.mjs): below md the answer card takes the conversation's width, the subject line folds
+// away once there is an answer, the composer's bottom padding is 12 px. So every Ask screen below 768 px that
+// check 22 held leaves it on purpose (named in the log); every Ask screen at 1280 stays held to main's picture.
+// Then check 41's screens, each new (same: false). Registered after every marking of check 22.
+const ASKW_RELEASED = [];
+for (const s of SCREENS) if (s.path === 'preview/ask' && s.view.width < 768 && s.same) { s.same = false; ASKW_RELEASED.push(s.key); }
+console.log(`check 22, released on purpose (big item 10, Ask below md): ${ASKW_RELEASED.length} screen(s): ${ASKW_RELEASED.join(', ') || 'none'}`);
+askWidthScreens(add, { APP, SAFARI, DESK, DESKTOP, PHONE, ANDROID: ANDROID_UA, A360: A360_VIEW });
 const PRICING40 = pricingData(resolve('.'));
 // Check 37's expectations: the approved strings and the fixed tints, read from the app's own files.
 const SS37 = subjectSettingsData(resolve('.'));
@@ -1221,6 +1230,10 @@ const sampleForced = {};
 const wholeForced = {};
 // Checks 19, 20 and check 17's cut case (android360.mjs): the AFTER renders whose forced case was caught.
 const a360Forced = { stats: 0, note: 0, term: 0, chipCut: 0 };
+// Check 41 (askwidth.mjs): the AFTER phone renders whose forced narrow answer card was caught; check 22's real change
+// on ask-sample-desk (the ready question moved 1 px) caught, and the old order's drift measured.
+let askwForced = 0;
+const same22Forced = { ran: 0, caught: 0, oldOrderWorst: [] };
 // Check 21 (camera.mjs): the AFTER renders whose forced case was caught; check 22: the screens compared.
 let cameraForced = 0;
 // Check 24's forced case (iap.mjs): the shell-2 AFTER renders where a planted purchase word was caught.
@@ -1388,14 +1401,14 @@ async function shoot(side, job) {
   const mode17 = sampleMode(job);
   if (mode17) await tab.evaluate(`window.sampleCheck = ${sampleCheck.toString()}`);
   const sample17 = mode17 ? await tab.evaluate(sampleCheck, mode17, job.locale) : null;
-  const sample17Plant = mode17 && side === 'after' ? await tab.evaluate(samplePlant, mode17, job.locale) : null;
+  // Its forced cases (AFTER) now run after the shot: see check 22 below the screenshot.
+  let sample17Plant = null;
   // Check 18 (sample.mjs): protected phrases and short Latin runs whole in the sample block, the declined
   // sentence matching the description; the suggestions well fitting its cards. Its forced cases on AFTER.
   const mode18 = sampleWholeMode(job);
   if (mode18) await tab.evaluate(`window.sampleWholeCheck = ${sampleWholeCheck.toString()}`);
   const whole18 = mode18 ? await tab.evaluate(sampleWholeCheck, mode18, KEEP18) : null;
-  const whole18Plant = mode18 && side === 'after' ? await tab.evaluate(sampleWholePlant, mode18, KEEP18) : null;
-  const whole18Revert = mode18 && side === 'after' ? await tab.evaluate(sampleWholeRevert, mode18, KEEP18) : null;
+  let whole18Plant = null, whole18Revert = null;
   // Check 19 on every render, check 20 on sign-up, and check 17's cut case on the sample's Ask (android360.mjs).
   await tab.evaluate(`window.statRowCheck = ${statRowCheck.toString()}`);
   const stats19 = await tab.evaluate(statRowCheck);
@@ -1465,6 +1478,10 @@ async function shoot(side, job) {
   // Check 32 (tap.mjs): the skeleton read at the screen's own size, before the page is made one tall viewport.
   if (job.s.skel) await tab.evaluate(`window.skelRead = ${skelRead.toString()}`);
   const skelSk = job.s.skel ? await tab.evaluate(skelRead, job.s.skel) : null;
+  // Check 41 (askwidth.mjs), both sides, at the screen's own size: 'long' leaves the conversation at the reading
+  // position (the long answer's first line at its top) for the shot. Judged on AFTER only.
+  if (job.s.askw) await tab.evaluate(`window.askWidthMeasure = ${askWidthMeasure.toString()}`);
+  const askw41 = job.s.askw ? await tab.evaluate(askWidthMeasure, job.s.askw, side === 'after' ? ASKW_SHARE : 0) : null;
   // The whole page as ONE tall viewport, not a stitched fullPage capture: a
   // stitched capture paints the fixed tab bar where the first viewport ended,
   // over the content (the first run of this step). With the viewport as tall
@@ -1480,6 +1497,39 @@ async function shoot(side, job) {
   const card = job.s.shot ? await tab.$(`[data-kf-shot="${job.s.shot}"]`) : null;
   if (card) await card.screenshot({ path: file });
   else await tab.screenshot({ path: file });
+  // CHECK 22, made deterministic (big item 10): checks 17 and 18's forced cases ran on AFTER alone BEFORE the
+  // shot. On a desk they hid the ready question (display: none) and stretched the well, then put both back, so
+  // AFTER's composer was laid out and painted again where BEFORE's never was. Of the 658 screens check 22 held in
+  // design-c 48422109951, only the four ask-sample-desk renders differed at all (worst 4/255, inside the composer
+  // and the ready question). Now they run after the shot, at the screen's own size, and the grown size comes back.
+  if (side === 'after' && (mode17 || mode18)) {
+    const grown = tab.viewport();
+    await tab.setViewport(job.s.view);
+    sample17Plant = mode17 ? await tab.evaluate(samplePlant, mode17, job.locale) : null;
+    whole18Plant = mode18 ? await tab.evaluate(sampleWholePlant, mode18, KEEP18) : null;
+    whole18Revert = mode18 ? await tab.evaluate(sampleWholeRevert, mode18, KEEP18) : null;
+    await tab.setViewport(grown);
+    await tab.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  }
+  // Check 22's evidence and forced case on ask-sample-desk, AFTER: the old order (the forced cases, then a shot)
+  // drawn into check22/ and compared with the shot above at tolerance 0; then a real change of the screen (the
+  // ready question moved 1 px, no transition) drawn and held to BEFORE: check 22 must fail it.
+  let same22 = null;
+  if (side === 'after' && job.s.key === 'ask-sample-desk') {
+    mkdirSync(join(out, 'check22'), { recursive: true });
+    const oldOrder = join(out, 'check22', `${job.name}-old-order.png`);
+    await tab.screenshot({ path: oldOrder });
+    const moved = join(out, 'check22', `${job.name}-moved.png`);
+    const tag = await tab.addStyleTag({ content: '[data-kf-sample-question] { transform: translateX(1px) !important; transition: none !important; }' });
+    await tab.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    await tab.screenshot({ path: moved });
+    await tag.evaluate((t) => t.remove());
+    const drift = await sameCheck(browser, file, oldOrder, 0);
+    const real = await sameCheck(browser, join(out, 'before', `${job.name}.png`), moved);
+    same22 = { oldOrder: { same: drift.same, off: drift.off, worst: drift.worst }, moved: { same: real.same, off: real.off, worst: real.worst, why: real.why } };
+  }
+  // Check 41's forced case, after the shot, on an AFTER phone render: the answer card back to 85%.
+  const askw41Plant = job.s.askw === 'long' && side === 'after' && job.s.view.width < 768 ? await tab.evaluate(askWidthPlant, ASKW_SHARE) : null;
   const picker = job.s.pr3 && /preview\/subject$/.test(job.s.path) ? await tab.evaluate(pickerCheck) : null;
   // A subject with no file (`empty`, and `new`, activation fix 1) has no Delete to force.
   const plant = /preview\/subject$/.test(job.s.path) && !['empty', 'new'].includes(job.s.q.view) ? await tab.evaluate(deletePlant) : null;
@@ -1535,7 +1585,7 @@ async function shoot(side, job) {
   }
   for (const h of held) h.abort().catch(() => {});
   await ctx.close();
-  return { url, landed, status: res.status(), fonts, anim, theme, a, home, lines, gate, tiles, pr3, picker, review, plant, acted, pr4, hidden, shotCard: job.s.shot ? !!card : undefined, phrases, ring, labelPlant, latin, markers, orphans, firstView, firstPlant, stepsView, stepsPlant, crossLink, askPath, askPlant, dzError, dzPlant, runs15, runs15Plant, auth16, auth16Plant, sample17, sample17Plant, whole18, whole18Plant, whole18Revert, stats19, stats19Plant, note20, note20Plant, term20Plant, chipCut, camera21, camera21Plant, iap24, iap24Plant, price25, price25Plant, split24Plant, adjacent24Plant, paywall26, keep26Plant, voice27, voice27Plant, voice28, voice28Plant, voice29, voice29Plant, apple30, apple30Plant, rate31, rate31Plant, terms34, terms34Plant, legal35, legal35Plant, pricing40, pricing40Plant, mistakes36, mistakes36Plant, ss37, ss37Plant, skel32, tap33 };
+  return { url, landed, status: res.status(), fonts, anim, theme, a, home, lines, gate, tiles, pr3, picker, review, plant, acted, pr4, hidden, shotCard: job.s.shot ? !!card : undefined, phrases, ring, labelPlant, latin, markers, orphans, firstView, firstPlant, stepsView, stepsPlant, crossLink, askPath, askPlant, dzError, dzPlant, runs15, runs15Plant, auth16, auth16Plant, sample17, sample17Plant, whole18, whole18Plant, whole18Revert, stats19, stats19Plant, note20, note20Plant, term20Plant, chipCut, camera21, camera21Plant, iap24, iap24Plant, price25, price25Plant, split24Plant, adjacent24Plant, paywall26, keep26Plant, voice27, voice27Plant, voice28, voice28Plant, voice29, voice29Plant, apple30, apple30Plant, rate31, rate31Plant, terms34, terms34Plant, legal35, legal35Plant, pricing40, pricing40Plant, mistakes36, mistakes36Plant, ss37, ss37Plant, skel32, tap33, askw41, askw41Plant, same22 };
 }
 
 for (const job of JOBS) {
@@ -1656,6 +1706,11 @@ for (const job of JOBS) {
       ...(r.skel32?.forced && !r.skel32.forced.push ? [`skeleton: check 32 is blind: the first card pushed 40 px (moved ${r.skel32.moved}) was not flagged`] : []),
       // Check 33 (tap.mjs): one press, one request; its planted double must count two.
       ...(r.tap33 ? (r.tap33.error ? [`check 33: the presses failed: ${r.tap33.error}`] : tapVerdict(job, r.tap33)) : []),
+      // Check 41 (askwidth.mjs): the answer card's share of the conversation below md; and its forced case on AFTER.
+      ...(r.askw41?.finding ? [`ask width: ${r.askw41.finding}`] : []),
+      ...(r.askw41Plant?.finding ? [`ask width: ${r.askw41Plant.finding}`] : []),
+      // Check 22's real change on ask-sample-desk must fail it.
+      ...(r.same22 && r.same22.moved.same ? ['check 22 is blind: the ready question moved 1 px on ask-sample-desk was not flagged'] : []),
     ];
     fontSets.add(JSON.stringify(r.fonts.weightsLoaded));
     const known = bad.filter((b) => KNOWN.some((k) => k.screen.test(job.name) && k.finding.test(b)));
@@ -1669,6 +1724,8 @@ for (const job of JOBS) {
     if (side === 'after' && r.note20Plant?.caught) a360Forced.note++;
     if (side === 'after' && r.term20Plant?.caught) a360Forced.term++;
     if (side === 'after' && r.chipCut?.caught) a360Forced.chipCut++;
+    if (side === 'after' && r.askw41Plant?.caught) askwForced++;
+    if (side === 'after' && r.same22) { same22Forced.ran++; if (!r.same22.moved.same) same22Forced.caught++; same22Forced.oldOrderWorst.push(`${job.name} ${r.same22.oldOrder.worst}/255 on ${r.same22.oldOrder.off} px`); }
     if (side === 'after' && r.camera21Plant?.caught) cameraForced++;
     if (side === 'after' && r.iap24Plant?.caught) iapForced++;
     if (side === 'after' && r.price25Plant?.caught) priceForced++;
@@ -1733,10 +1790,14 @@ for (const job of JOBS) {
       ...(job.s.native ? { app: { appleButtons: r.gate.apple.length, googleButtons: r.gate.google.length, purchaseWords: words } } : {}),
       ...(r.skel32 ? { skeleton: { route: job.s.skel, findings: r.skel32.findings, deltas: r.skel32.deltas, skeleton: r.skel32.skeleton, real: r.skel32.real, ...(r.skel32.forced ? { forced: r.skel32.forced } : {}) } } : {}),
       ...(r.tap33 ? { tap: r.tap33 } : {}),
+      ...(r.askw41 ? { askWidth: { ...r.askw41.measured, finding: r.askw41.finding, ...(r.askw41Plant ? { forcedCaught: r.askw41Plant.caught, forcedShare: r.askw41Plant.share } : {}) } } : {}),
+      ...(r.same22 ? { check22Proof: r.same22 } : {}),
     };
     console.log(`${side === 'after' && bad.length ? 'FAIL' : 'ok  '} ${side.padEnd(6)} ${job.name}: theme ${r.theme}, ${r.fonts.loaded.length} static faces, text worst ${tmin.toFixed(2)}:1, ${bad.length} finding(s)`);
     for (const b of bad) console.log(`       ${side}: ${b}`);
     for (const b of known) console.log(`       ${side}: known (not failed): ${b}`);
+    if (r.askw41) console.log(`       check 41 ${side}: ${askWidthLine(r.askw41)}`);
+    if (r.same22) console.log(`       check 22 proof: old order vs this shot ${r.same22.oldOrder.worst}/255 on ${r.same22.oldOrder.off} px; ready question moved 1 px vs main: ${r.same22.moved.same ? 'NOT flagged' : r.same22.moved.why}`);
     for (const f of r.runs15.findings.filter((x) => !x.scope)) console.log(`       ${side}: latin runs, outside this change (not failed): ${f.text}`);
     // Check 11 on the glue undone (94195ab's shape), printed, not failed: the head this PR fixes.
     if (side === 'after' && r.markers?.unglued?.length) for (const u of r.markers.unglued) console.log(`       glue undone (94195ab): ${u}`);
@@ -1782,6 +1843,10 @@ for (const m of ['home', 'home-desk', 'ask']) {
   if (!wholeForced[m]) { never(`check 18 was never forced in mode ${m}: no AFTER render caught its wrong case`);}
   else console.log(`check 18's forced case (${m}) was caught on ${wholeForced[m]} AFTER render(s)`);
 }
+if (!askwForced) never('check 41 was never forced: no AFTER phone render caught the answer card forced back to 85%');
+else console.log(`check 41 (the answer card at least ${ASKW_SHARE * 100}% of the conversation below md): forced case caught on ${askwForced} AFTER render(s)`);
+if (!same22Forced.ran || same22Forced.caught !== same22Forced.ran) never(`check 22's real change on ask-sample-desk was caught on ${same22Forced.caught} of ${same22Forced.ran} AFTER render(s), want all of at least one`);
+else console.log(`check 22 (ask-sample-desk): a real change caught on ${same22Forced.caught} AFTER render(s); the old order drifted: ${same22Forced.oldOrderWorst.join('; ')}`);
 for (const [k, what] of [['stats', "check 19 (one bottom for a stat row's numbers)"], ['note', "check 20 (the sign-up note's last line)"], ['term', 'check 20 ("كلمة مرور" on one line, Arabic)'], ['chipCut', "check 17's cut ready question"]]) {
   if (!a360Forced[k]) never(`${what} was never forced: no AFTER render caught its wrong case`);
   else console.log(`${what}: forced case caught on ${a360Forced[k]} AFTER render(s)`);

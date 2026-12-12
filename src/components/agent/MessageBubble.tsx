@@ -118,7 +118,10 @@ export function MessageBubble({ role, content, isStreaming, citations, sourceHre
   const iso = isUser ? (c: ReactNode) => c : (c: ReactNode) => answerText(c, rtl);
   return (
     <div className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>
-      <div className={`flex max-w-[85%] flex-col gap-2 md:max-w-[75%] ${isUser ? 'items-end' : 'items-start'}`}>
+      {/* Big item 10: on a phone an answer is reading material, not a chat
+          line, so it takes the conversation's full width; the question keeps
+          85%. From md both keep 75% (the desk is unchanged). */}
+      <div data-kf-bubble-row={isUser ? 'question' : 'answer'} className={`flex flex-col gap-2 md:max-w-[75%] ${isUser ? 'max-w-[85%] items-end' : 'w-full max-w-full items-start md:w-auto'}`}>
         {/* Design "C", PR 4: the question a gold clay bubble at the end, the
             answer a clay card at the start, each with its tail corner on
             the side it speaks from (the landing's answer card, Landing.dc.html).
@@ -127,7 +130,7 @@ export function MessageBubble({ role, content, isStreaming, citations, sourceHre
         <div
           dir="auto"
           data-kf-bubble={isUser ? 'question' : 'answer'}
-          className={`rounded-[1.25rem] p-4 text-sm ${
+          className={`rounded-[1.25rem] p-4 text-sm ${isUser ? '' : 'w-full md:w-auto'} ${
             isUser ? 'whitespace-pre-wrap' : ''
           } ${
             isUser
