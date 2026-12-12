@@ -19,7 +19,9 @@
  * as the phone draws it:
  *   asks-long-<w>-s<n>   the long conversation (?open=c2), shell 1 and 2, at
  *                        360 x 800, 390 x 844, 393 x 852 and 430 x 932
- *   asks-empty-393-s<n>  the empty Ask, shell 1 and 2, at 393 x 852
+ *   asks-empty-393-s<n>  the empty Ask, shell 1 and 2, at 393 x 852 (its
+ *                        column 647 px: the picture gives its height), and
+ *                        shell 2 at 360 x 800 and 430 x 932 (727: kept)
  *   asks-title-<tab>-393 Settings, Subjects and the home, shell 2, 393 x 852:
  *                        the other tabs' first line, for check 43
  *
@@ -52,6 +54,7 @@ export function askScrollScreens(add, { APP, PHONE }) {
     for (const [width, height] of sizes) add(`asks-long-${width}-s${n}`, 'preview/ask', { platform: 'native', view: 'app', open: 'c2' }, ua, o('long', { width, height }, { pr4: 'ask' }));
     add(`asks-empty-393-s${n}`, 'preview/ask', { platform: 'native', view: 'app' }, ua, o('empty', { width: 393, height: 852 }, { pr4: 'ask' }));
   }
+  for (const [width, height] of [[360, 800], [430, 932]]) add(`asks-empty-${width}-s2`, 'preview/ask', { platform: 'native', view: 'app' }, APP2, o('empty', { width, height }, { pr4: 'ask' }));
   add('asks-title-settings-393', 'preview/settings', { platform: 'native' }, APP2, o('title', { width: 393, height: 852 }));
   add('asks-title-subjects-393', 'preview/subjects', { platform: 'native' }, APP2, o('title', { width: 393, height: 852 }));
   add('asks-title-home-393', 'preview/student-home', { platform: 'native', state: 'full' }, APP2, o('title', { width: 393, height: 852 }));
@@ -107,6 +110,16 @@ export function askScrollMeasure(mode, want) {
   measured.overscroll = ob;
   if (want && ob.thread !== 'contain') bad.push(`check 42: the conversation's overscroll-behavior-y is ${ob.thread}, want contain`);
   if (want && ob.page !== 'none') bad.push(`check 42: the page's overscroll-behavior-y is ${ob.page}, want none`);
+  // The empty Ask's picture: no height where the column is under 700 px, its 56 px from there up (globals.css).
+  // pr4's own rule then holds every suggestion whole inside the list.
+  const art = document.querySelector('[data-kf-ask-empty] [data-kf-clay-art="empty-ask"]');
+  const colEl = document.querySelector('[data-kf-ask-col]');
+  if (mode === 'empty' && art && colEl) {
+    const colH = colEl.getBoundingClientRect().height, artH = art.getBoundingClientRect().height;
+    measured.emptyArt = { column: Math.round(colH * 100) / 100, art: artH };
+    const wantArt = H <= 820 || colH < 700 ? 0 : 56;
+    if (want && Math.abs(artH - wantArt) > 0.5) bad.push(`check 42: the empty Ask's picture is ${artH} px tall in a ${colH.toFixed(1)} px column, want ${wantArt}`);
+  }
 
   // The guard, with synthetic one-finger drags (Touch and TouchEvent; the page has touch).
   const drag = (el, dx, dy, at) => {
@@ -179,6 +192,12 @@ export function askScrollPlant(mode, want) {
     run('guard-off', () => { if (lock) lock.remove(); }, () => { if (lock && parent) parent.insertBefore(lock, next); });
     const t = style('[data-kf-thread] { overscroll-behavior-y: auto !important; }');
     run('overscroll', () => document.head.appendChild(t), () => t.remove());
+  }
+  // The empty Ask's picture back at 56 px (main's rule) where the column is under 700 px.
+  const col = document.querySelector('[data-kf-ask-col]');
+  if (mode === 'empty' && col && col.getBoundingClientRect().height < 700 && window.innerHeight > 820) {
+    const art = style('[data-kf-ask-empty] [data-kf-clay-art="empty-ask"] { height: 56px !important; }');
+    run('picture', () => document.head.appendChild(art), () => art.remove());
   }
   const lower = style('[data-kf-shell] > main h1.kf-title, [data-kf-shell] > main > :first-child { margin-top: 1px !important; }');
   if (title || main) run('title-lower', () => document.head.appendChild(lower), () => lower.remove());

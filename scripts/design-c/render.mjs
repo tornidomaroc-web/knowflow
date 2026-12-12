@@ -1927,7 +1927,7 @@ for (const m of ['home', 'home-desk', 'ask']) {
 }
 if (!askwForced) never('check 41 was never forced: no AFTER phone render caught the answer card forced back to 85%');
 else console.log(`check 41 (the answer card at least ${ASKW_SHARE * 100}% of the conversation below md): forced case caught on ${askwForced} AFTER render(s)`);
-for (const k of ['taller', 'guard-off', 'overscroll', 'title-lower']) {
+for (const k of ['taller', 'guard-off', 'overscroll', 'title-lower', 'picture']) {
   const c = asksForced[k] || { ran: 0, caught: 0 };
   if (!c.ran || c.caught !== c.ran) never(`checks 42/43's forced case "${k}" was caught on ${c.caught} of ${c.ran} AFTER render(s), want all of at least one`);
   else console.log(`checks 42/43's forced case "${k}" was caught on ${c.caught} of ${c.ran} AFTER render(s)`);
