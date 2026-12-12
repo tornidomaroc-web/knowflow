@@ -50,7 +50,7 @@ function Line({ box, bone, ask = false }: { box: string; bone: string; ask?: boo
 
 function Region({ route, className, askCol, children }: { route: SkeletonRoute; className?: string; askCol?: 'native' | 'web'; children: ReactNode }) {
   return (
-    <div data-kf-skeleton={route} data-kf-ask-col={askCol} aria-busy="true" className={className}>
+    <div data-kf-skeleton={route} aria-busy="true" data-kf-ask-col={askCol} className={className}>
       {children}
     </div>
   );
