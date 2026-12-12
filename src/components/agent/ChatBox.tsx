@@ -380,8 +380,12 @@ export function ChatBox({ kbId, kbName, kbIcon = null, materials = [], initialCo
                 was cut by the well. The picture is 56 pt (was 96) and the
                 gaps tighter, so all three show whole above the composer;
                 design-c's render checks fail on a suggestion cut by its list. */}
+            {/* Big item 10: on a phone shorter than 820 px (Android's 360 x
+                800, with the web's top bar) the English third suggestion was
+                cut by the well; the picture, which says nothing a student
+                needs, gives its 64 px there. Desks and taller phones keep it. */}
             <div className="rise flex flex-col items-center text-center">
-              <ClayAskArt width={56} height={56} mark={safeLocale === 'ar' ? '؟' : '?'} data-kf-clay-art="empty-ask" />
+              <ClayAskArt className="[@media(max-width:767px)_and_(max-height:820px)]:hidden" width={56} height={56} mark={safeLocale === 'ar' ? '؟' : '?'} data-kf-clay-art="empty-ask" />
               <h3 className="mt-2 text-lg font-bold text-foreground [text-wrap:balance]">{t.dashboard.agent.emptyTitle}</h3>
               <p className="mt-1 text-sm text-muted-foreground">{t.dashboard.agent.startTyping}</p>
             </div>

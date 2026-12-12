@@ -67,6 +67,18 @@ export const keepMarkersWithBefore = (s: string) =>
   s.replace(SPACE_BEFORE, '\u00a0').replace(TOUCHING, '$1\u2060').replace(PUNCT_AFTER, '$1\u2060');
 
 /**
+ * Big item 10 (2026-12-12): the answer card is as wide as the conversation
+ * on a phone, and at 320 px text-wrap: pretty still left "word [1][3]."
+ * alone on a paragraph's last line (design-c check 12). The last word with
+ * markers in a block's text is kept with the word before it: the space
+ * between them becomes a no-break space. Applied to a block's LAST text only
+ * (after keepMarkersWithBefore), so a line can break there only where it
+ * would have made that orphan: every other wrap is unchanged.
+ */
+const LAST_CITED = new RegExp(`[ \\t]+([^\\s]+\\u00a0(?:${MARKER}\\u2060?)+(?:${PUNCT}\\u2060?)*\\s*)$`);
+export const keepLastCitedWord = (s: string) => s.replace(LAST_CITED, '\u00a0$1');
+
+/**
  * The markers (and their punctuation) that open `s`, after at most a space,
  * and the rest: for a marker right after a short Latin group, which the card
  * draws as one box with the group (src/lib/latin-groups.ts).

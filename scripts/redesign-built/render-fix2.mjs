@@ -74,6 +74,11 @@ const CARD_BORDER_GONE = 2;
 // composer's top edge (1 px each) are gone, so the list is 3 px TALLER again,
 // by design (first measured on scratch run 42100152380: 441 = 444 - 8 + 2 + 3).
 const ASK_HAIRLINES_GONE = 3;
+// Big item 10 (2026-12-12): below md the subject line folds once there is an
+// answer (60 px: check 41 in design-c reads it) and the composer loses its
+// extra 12 px of bottom padding, so the list is 72 px TALLER again, by design
+// (first measured on run 48904635319: 513 = 444 - 8 + 2 + 3 + 72).
+const ASK_SUBJECT_LINE_FOLDED = 60 + 12;
 const RE = /question top (-?\d+) of list (\d+); first source bottom (-?\d+|none); all sources bottom (-?\d+|none); list at end (yes|no)/;
 
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME || 'google-chrome', args: ['--no-sandbox', '--hide-scrollbars'] });
@@ -225,9 +230,9 @@ if (!PLANT) {
       fit[name] = { reading: r.reading, ...(r.m || {}), gap: r.m && r.m.firstSource !== null ? r.m.firstSource - r.m.list : null, sourcesRows: r.m && r.m.allSources !== null && r.m.firstSource !== null ? r.m.allSources - r.m.firstSource : null };
     }
     const okCal = Math.abs(calib.span - DEVICE_SPAN) <= 12;
-    const okList = fit.old.list === DEVICE.list - CHIP_BAR_GROWTH + CARD_BORDER_GONE + ASK_HAIRLINES_GONE;
+    const okList = fit.old.list === DEVICE.list - CHIP_BAR_GROWTH + CARD_BORDER_GONE + ASK_HAIRLINES_GONE + ASK_SUBJECT_LINE_FOLDED;
     console.log(`${okCal ? 'ok  ' : 'FAIL'} the old bubble reproduces the device: span ${calib.span} px vs ${DEVICE_SPAN} at tail ${calib.n} of ${words} words`);
-    console.log(`${okList ? 'ok  ' : 'FAIL'} the list is the device's height less the taller subject bar, plus the card border and the three hairlines design C removed: ${fit.old.list} vs ${DEVICE.list} - ${CHIP_BAR_GROWTH} + ${CARD_BORDER_GONE} + ${ASK_HAIRLINES_GONE}`);
+    console.log(`${okList ? 'ok  ' : 'FAIL'} the list is the device's height less the taller subject bar, plus the card border and the three hairlines design C removed, plus the folded subject line: ${fit.old.list} vs ${DEVICE.list} - ${CHIP_BAR_GROWTH} + ${CARD_BORDER_GONE} + ${ASK_HAIRLINES_GONE} + ${ASK_SUBJECT_LINE_FOLDED}`);
     console.log(`note the sources row: ${fit.old.sourcesRows} px from the first pill's bottom to the row's (device ${DEVICE.allSources - DEVICE.firstSource})`);
     console.log(`fit: old bubble gap ${fit.old.gap} px; new bubble gap ${fit.new.gap} px; new bubble and new question gap ${fit['new-question'].gap} px (positive: the first source is that far below the list)`);
     failures += (okCal ? 0 : 1) + (okList ? 0 : 1);

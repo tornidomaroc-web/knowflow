@@ -2,7 +2,7 @@ import { Children, type ReactNode } from 'react';
 import Link from 'next/link';
 import ReactMarkdown from 'react-markdown';
 import { readsRightToLeft, splitLatinGroups } from '@/lib/latin-groups';
-import { keepMarkersWithBefore, leadingMarkers } from '@/lib/separator';
+import { keepLastCitedWord, keepMarkersWithBefore, leadingMarkers } from '@/lib/separator';
 import { FileName } from '@/components/ui/FileName';
 import { ClayChipFile } from '@/components/clay/ClayIcons';
 import { isolatedPageLabel, pageLabelParts, type ChunkPages, type PageLabelStrings } from '@/lib/citation-pages';
@@ -73,9 +73,13 @@ interface MessageBubbleProps {
  */
 const SHORT_BOX = 'inline-block max-w-full whitespace-normal [overflow-wrap:anywhere]';
 
-function answerText(children: ReactNode, rtl: boolean): ReactNode {
-  return Children.map(children, (child) => {
-    if (typeof child !== 'string') return child;
+function answerText(children: ReactNode, rtl: boolean, block = false): ReactNode {
+  const last = Children.count(children) - 1;
+  return Children.map(children, (raw, at) => {
+    if (typeof raw !== 'string') return raw;
+    // A paragraph's or item's last text: its last cited word keeps the word
+    // before it (keepLastCitedWord, big item 10).
+    const child = block && at === last ? keepLastCitedWord(keepMarkersWithBefore(raw)) : raw;
     const pieces = rtl ? splitLatinGroups(child) : [child];
     if (pieces.length === 1 && typeof pieces[0] === 'string') return keepMarkersWithBefore(child);
     const out: ReactNode[] = [];
@@ -116,6 +120,7 @@ export function MessageBubble({ role, content, isStreaming, citations, sourceHre
   const isUser = role === 'user';
   const rtl = readsRightToLeft(content);
   const iso = isUser ? (c: ReactNode) => c : (c: ReactNode) => answerText(c, rtl);
+  const isoBlock = isUser ? (c: ReactNode) => c : (c: ReactNode) => answerText(c, rtl, true);
   return (
     <div className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>
       {/* Big item 10: on a phone an answer is reading material, not a chat
@@ -146,12 +151,12 @@ export function MessageBubble({ role, content, isStreaming, citations, sourceHre
               // and list item wrap with text-wrap: pretty, so the last line is
               // not one word and its citation alone under a full line (check
               // 12, scripts/design-c/pr4.mjs). Engines without it wrap as before.
-              p: ({ children }) => <p className={`mb-2 last:mb-0 ${isUser ? '' : 'whitespace-pre-line [text-wrap:pretty]'}`}>{iso(children)}</p>,
+              p: ({ children }) => <p className={`mb-2 last:mb-0 ${isUser ? '' : 'whitespace-pre-line [text-wrap:pretty]'}`}>{isoBlock(children)}</p>,
               strong: ({ children }) => <strong className="font-semibold">{iso(children)}</strong>,
               em: ({ children }) => <em>{iso(children)}</em>,
               ul: ({ children }) => <ul className="mb-2 list-inside list-disc space-y-1">{children}</ul>,
               ol: ({ children }) => <ol className="mb-2 list-inside list-decimal space-y-1">{children}</ol>,
-              li: ({ children }) => <li className={`text-sm ${isUser ? '' : '[text-wrap:pretty]'}`}>{iso(children)}</li>,
+              li: ({ children }) => <li className={`text-sm ${isUser ? '' : '[text-wrap:pretty]'}`}>{isoBlock(children)}</li>,
               // `font-mono` DROPPED, not remapped. Tailwind's stock mono stack is
               // Latin-only, and this span holds arbitrary model output — in an
               // Arabic-first product that is frequently Arabic, which would render
