@@ -679,14 +679,15 @@ body { background-color: var(--background); color: var(--foreground); }
    At the conversation's two ends a drag is not handed on to the page (scroll
    chaining moved the whole screen on the owner's iPhone), and the page itself
    never rubber-bands while the app's Ask column is open. iOS 16 and up; on
-   15, AskScrollLock does the same with touch events. Inside the app only: on
+   15, AskScrollLock does the same with touch events. The lock marks <html>
+   with data-kf-ask-locked while it is mounted. Inside the app only: on
    a desk the rule moved 8 anti-aliased pixels of the sidebar (design-c
    49004123310, ask-sample-desk), and the web keeps its own scrolling. */
-html:has([data-kf-ask-lock]) [data-kf-thread] { overscroll-behavior-y: contain; }
-html:has([data-kf-ask-lock]) { overscroll-behavior-y: none; }
+html[data-kf-ask-locked] [data-kf-thread] { overscroll-behavior-y: contain; }
+html[data-kf-ask-locked] { overscroll-behavior-y: none; }
 /* The subject chips scroll sideways only: a drag that starts on them never
    pans the page up or down (AskScrollLock leaves their sideways scroll free). */
-html:has([data-kf-ask-lock]) [data-kf-chips] { touch-action: pan-x; }
+html[data-kf-ask-locked] [data-kf-chips] { touch-action: pan-x; }
 /* Inside the app, below md, the empty Ask's picture gives its 56 px where the
    column is under 700 px tall (every 6.1 and 6.3 inch iPhone: 393 x 852 with
    its insets leaves 647, and the third suggestion was cut by 16 px on main,

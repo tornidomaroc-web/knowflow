@@ -39,6 +39,10 @@ import { useEffect } from 'react';
  * while a marker is in the document, so a remount is harmless.
  */
 const LOCK = 'data-kf-ask-lock';
+// On <html> while a lock is mounted: globals.css keys the app's Ask rules on it
+// (not on `html:has(...)`, which iOS 15.0 to 15.3 do not parse and which makes
+// the browser look again at the whole page on every change).
+const LOCKED = 'data-kf-ask-locked';
 let mounted = 0;
 let finger: number | null = null;
 let lastX = 0;
@@ -107,6 +111,7 @@ export function AskScrollLock() {
       document.addEventListener('touchmove', onTouchMove, { passive: false });
       document.addEventListener('touchend', onTouchEnd, { passive: true });
       document.addEventListener('touchcancel', onTouchEnd, { passive: true });
+      document.documentElement.setAttribute(LOCKED, '');
     }
     return () => {
       if (--mounted === 0) {
@@ -114,6 +119,7 @@ export function AskScrollLock() {
         document.removeEventListener('touchmove', onTouchMove);
         document.removeEventListener('touchend', onTouchEnd);
         document.removeEventListener('touchcancel', onTouchEnd);
+        document.documentElement.removeAttribute(LOCKED);
       }
     };
   }, []);
