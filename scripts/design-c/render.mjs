@@ -313,6 +313,17 @@
  * screen below md to main's picture with the change applied as CSS
  * (SHIFT22_CSS): the breath moved and nothing else.
  *
+ * BIG ITEM 10, ASK FOLLOW-UP 3 (askpills.mjs, CHECK 44): the owner's iPhone
+ * (393 pt) drew three of eight same-file source pills as "[n]" over "Book 3".
+ * A pill never shrinks now and its name is one line ("[n] " and the name, the
+ * name cut with an ellipsis where it ends when too long). Check 44, on every
+ * Ask screen: the number and the name's first letter on one line, the letter
+ * not cut off; one height per line of pills; no pill out of its row. New
+ * screens askp-8-360/390/393/430 (eight "Book 3" sources, no page); three
+ * forced cases, one of them main's rules with WebKit's half-pixel shortfall,
+ * the owner's picture. CHECK 22 then holds every Ask screen it still held (the
+ * desk) to main's picture with the pill rules applied as CSS (PILL22_CSS).
+ *
  * Usage: node scripts/design-c/render.mjs --out DIR
  * Env: BEFORE (default http://127.0.0.1:3001), AFTER (default
  *      http://127.0.0.1:3000), CHROME, PUPPETEER_DIR, FONT_DIR (the
@@ -347,6 +358,7 @@ import { legalScreens, legalExpect, legalCheck, legalPlant, LEGAL_KINDS } from '
 import { pricingScreens, pricingData, pricingBlock, pricingExpect, pricingCheck, pricingPlant, PRICING_KINDS } from './pricing.mjs';
 import { askWidthScreens, askWidthMeasure, askWidthPlant, askWidthLine, SHARE as ASKW_SHARE } from './askwidth.mjs';
 import { askScrollScreens, askScrollMeasure, askScrollPlant, askScrollLine, setInsets, SHIFT22_CSS, BREATH as ASKS_BREATH } from './askscroll.mjs';
+import { askPillsScreens, askPillsMeasure, askPillsPlant, askPillsLine, PILL22_CSS, MAIN_PILL_CSS } from './askpills.mjs';
 import { rateScreens, rateExpect, rateStubSrc, rateCheck, ratePlant, rateHref, rateDesc, rateLineRules, rateBreakAt, RATE_LINE_KINDS, RATE_KINDS } from './review.mjs';
 import { tapScreens, realUrl, skelRead, realRead, skelVerdict, skelPlant, skelPlantCaught, tapHold, tapAct, tapVerdict } from './tap.mjs';
 import { mistakesScreens, mistakesExpect, mistakesMock, mistakesAct, mistakesCheck, mistakesPlant, MISTAKES_KINDS } from './mistakes.mjs';
@@ -511,10 +523,21 @@ askWidthScreens(add, { APP, SAFARI, DESK, DESKTOP, PHONE, ANDROID: ANDROID_UA, A
 const SHIFT22 = [];
 // Chosen by the query AND by the app's user agent: preview/pro draws the native shell whatever its query says. On a
 // page without the native shell SHIFT22_CSS matches nothing, so the comparison is check 22's own.
-for (const s of SCREENS) if (s.same && s.view.width < 768 && ((s.q && s.q.platform === 'native') || /KnowFlowApp\//.test(s.ua))) { s.same = false; s.shift22 = true; SHIFT22.push(s.key); }
+// RETIRED by big item 10, Ask follow-up 3: #381 is on main (c5ac554), so main's own picture has the 8 px breath and
+// "main plus the breath" is main as it is. The hold could no longer move one screen, its rule below ("want at least
+// one moved") failed every later PR (49067720165), and these screens are held to main's picture as it is again.
+// The SHIFT22_CSS path stays, unused, for the next change that moves the native shell.
 console.log(`check 22, held to main plus the breath (big item 10, Ask follow-up 2): ${SHIFT22.length} screen(s): ${SHIFT22.join(', ') || 'none'}`);
 // Then checks 42 and 43's screens, each new (same: false), with the iPhone's safe areas emulated on both sides.
 askScrollScreens(add, { APP, PHONE });
+// Big item 10, Ask follow-up 3 (askpills.mjs): a source pill never shrinks and its name is one line. Every Ask screen
+// check 22 still holds (the desk) leaves the plain comparison and is held instead to main's picture WITH the pill
+// rules applied as CSS (PILL22_CSS, `pill22`): before an Arabic name "[n]" is now shaped as Latin, 0.34 px narrower.
+// Named in the log. Then check 44's screens, each new (same: false).
+const PILL22 = [];
+for (const s of SCREENS) if (s.same && s.path === 'preview/ask') { s.same = false; s.pill22 = true; PILL22.push(s.key); }
+console.log(`check 22, held to main plus the pill rules (big item 10, Ask follow-up 3): ${PILL22.length} screen(s): ${PILL22.join(', ') || 'none'}`);
+askPillsScreens(add, { APP, PHONE, ANDROID: ANDROID_UA, A360: A360_VIEW });
 const PRICING40 = pricingData(resolve('.'));
 // Check 37's expectations: the approved strings and the fixed tints, read from the app's own files.
 const SS37 = subjectSettingsData(resolve('.'));
@@ -1261,6 +1284,10 @@ let askwForced = 0;
 // native-breath comparison: screens compared, held, and moved against main as it is.
 const asksForced = {};
 const shift22Seen = { compared: 0, same: 0, moved: 0 };
+// Check 44 (askpills.mjs): per forced kind, the AFTER renders it ran on and those that caught it; check 22's pill-rules
+// comparison: screens compared, held, and moved against main as it is.
+const askpForced = {};
+const pill22Seen = { compared: 0, same: 0, moved: 0, movedNames: [] };
 const same22Forced = { ran: 0, caught: 0, oldOrderWorst: [] };
 // Check 21 (camera.mjs): the AFTER renders whose forced case was caught; check 22: the screens compared.
 let cameraForced = 0;
@@ -1553,6 +1580,28 @@ async function shoot(side, job) {
     await tab.setViewport({ ...job.s.view, height: Math.max(job.s.view.height + hidden, tall) });
     await tab.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   }
+  // CHECK 22, PILL RULES (askpills.mjs): BEFORE shot again with the pill rules applied as CSS, sized the way AFTER
+  // was, into check22/. Right after the shot, before any forced case touches the page.
+  let pill22 = null;
+  if (side === 'before' && job.s.pill22) {
+    mkdirSync(join(out, 'check22'), { recursive: true });
+    await tab.setViewport(job.s.view);
+    const tag = await tab.addStyleTag({ content: PILL22_CSS });
+    await tab.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    const tall3 = await tab.evaluate(() => Math.ceil(document.documentElement.scrollHeight));
+    const hidden3 = job.s.grow ? await tab.evaluate(() => { const t = document.querySelector('[data-kf-thread]') || document.querySelector('[data-kf-composer]')?.previousElementSibling; return t ? Math.max(0, t.scrollHeight - t.clientHeight) : 0; }) : 0;
+    await tab.setViewport({ ...job.s.view, height: Math.max(job.s.view.height + hidden3, tall3) });
+    await tab.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    pill22 = join(out, 'check22', `${job.name}-main-plus-pills.png`);
+    if (card) await card.screenshot({ path: pill22 });
+    else await tab.screenshot({ path: pill22 });
+    await tag.evaluate((t) => t.remove());
+    await tab.setViewport({ ...job.s.view, height: Math.max(job.s.view.height + hidden, tall) });
+    await tab.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  }
+  // Check 44 (askpills.mjs), both sides, every Ask screen, right after the shot (the pills' layout depends on the
+  // width only). Judged on AFTER only.
+  const askp44 = job.s.path === 'preview/ask' ? await tab.evaluate(`window.askPillsMeasure = ${askPillsMeasure.toString()}; window.askPillsMeasure()`) : null;
   // CHECK 22, made deterministic (big item 10): checks 17 and 18's forced cases ran on AFTER alone BEFORE the
   // shot. On a desk they hid the ready question (display: none) and stretched the well, then put both back, so
   // AFTER's composer was laid out and painted again where BEFORE's never was. Of the 658 screens check 22 held in
@@ -1625,6 +1674,9 @@ async function shoot(side, job) {
   const markers = job.s.pr4 === 'ask' ? await tab.evaluate(markerPlant) : null;
   // Check 12's forced cases, after the shot (pr4.mjs, orphanPlant).
   const orphans = job.s.pr4 === 'ask' ? await tab.evaluate(orphanPlant) : null;
+  // Check 44's forced cases (askpills.mjs), after the shot, on AFTER: 'owner' and 'height' on its own screens, 'side'
+  // wherever a name is cut with an ellipsis.
+  const askp44Plant = askp44 && side === 'after' && askp44.pills ? await tab.evaluate(askPillsPlant, MAIN_PILL_CSS, job.s.askp ? ['owner', 'height', 'side'] : ['side']) : null;
   // Checks 42 and 43's forced cases (askscroll.mjs), after the shot, on AFTER, back at the screen's own size with the
   // insets set again; nothing is shot after them.
   let asks42Plant = null;
@@ -1651,7 +1703,7 @@ async function shoot(side, job) {
   }
   for (const h of held) h.abort().catch(() => {});
   await ctx.close();
-  return { url, landed, status: res.status(), fonts, anim, theme, a, home, lines, gate, tiles, pr3, picker, review, plant, acted, pr4, hidden, shotCard: job.s.shot ? !!card : undefined, phrases, ring, labelPlant, latin, markers, orphans, firstView, firstPlant, stepsView, stepsPlant, crossLink, askPath, askPlant, dzError, dzPlant, runs15, runs15Plant, auth16, auth16Plant, sample17, sample17Plant, whole18, whole18Plant, whole18Revert, stats19, stats19Plant, note20, note20Plant, term20Plant, chipCut, camera21, camera21Plant, iap24, iap24Plant, price25, price25Plant, split24Plant, adjacent24Plant, paywall26, keep26Plant, voice27, voice27Plant, voice28, voice28Plant, voice29, voice29Plant, apple30, apple30Plant, rate31, rate31Plant, terms34, terms34Plant, legal35, legal35Plant, pricing40, pricing40Plant, mistakes36, mistakes36Plant, ss37, ss37Plant, skel32, tap33, askw41, askw41Plant, same22, asks42, asks42Plant, shift22 };
+  return { url, landed, status: res.status(), fonts, anim, theme, a, home, lines, gate, tiles, pr3, picker, review, plant, acted, pr4, hidden, shotCard: job.s.shot ? !!card : undefined, phrases, ring, labelPlant, latin, markers, orphans, firstView, firstPlant, stepsView, stepsPlant, crossLink, askPath, askPlant, dzError, dzPlant, runs15, runs15Plant, auth16, auth16Plant, sample17, sample17Plant, whole18, whole18Plant, whole18Revert, stats19, stats19Plant, note20, note20Plant, term20Plant, chipCut, camera21, camera21Plant, iap24, iap24Plant, price25, price25Plant, split24Plant, adjacent24Plant, paywall26, keep26Plant, voice27, voice27Plant, voice28, voice28Plant, voice29, voice29Plant, apple30, apple30Plant, rate31, rate31Plant, terms34, terms34Plant, legal35, legal35Plant, pricing40, pricing40Plant, mistakes36, mistakes36Plant, ss37, ss37Plant, skel32, tap33, askw41, askw41Plant, same22, asks42, asks42Plant, shift22, pill22, askp44, askp44Plant };
 }
 
 for (const job of JOBS) {
@@ -1778,6 +1830,9 @@ for (const job of JOBS) {
       // Checks 42 and 43 (askscroll.mjs): the page fits and stays still, the first line under the inset; forced cases.
       ...(r.asks42?.finding ? [`ask still: ${r.asks42.finding}`] : []),
       ...(r.asks42Plant || []).filter((x) => !x.caught).map((x) => `ask still: checks 42/43 are blind: the forced case "${x.kind}" was not flagged`),
+      // Check 44 (askpills.mjs): source pills, and its forced cases on AFTER.
+      ...(r.askp44?.finding ? [`ask pills: ${r.askp44.finding}`] : []),
+      ...(r.askp44Plant || []).filter((x) => !x.caught).map((x) => `ask pills: check 44 is blind: the forced case "${x.kind}" was flagged on ${x.flagged} of ${x.ran}`),
       // Check 22's real change on ask-sample-desk must fail it.
       ...(r.same22 && r.same22.moved.same ? ['check 22 is blind: the ready question moved 1 px on ask-sample-desk was not flagged'] : []),
     ];
@@ -1794,6 +1849,7 @@ for (const job of JOBS) {
     if (side === 'after' && r.term20Plant?.caught) a360Forced.term++;
     if (side === 'after' && r.chipCut?.caught) a360Forced.chipCut++;
     if (side === 'after' && r.askw41Plant?.caught) askwForced++;
+    if (side === 'after') for (const x of r.askp44Plant || []) { const c = askpForced[x.kind] || (askpForced[x.kind] = { ran: 0, caught: 0 }); c.ran++; if (x.caught) c.caught++; }
     if (side === 'after') for (const x of r.asks42Plant || []) { const c = asksForced[x.kind] || (asksForced[x.kind] = { ran: 0, caught: 0 }); c.ran++; if (x.caught) c.caught++; }
     if (side === 'after' && r.same22) { same22Forced.ran++; if (!r.same22.moved.same) same22Forced.caught++; same22Forced.oldOrderWorst.push(`${job.name} ${r.same22.oldOrder.worst}/255 on ${r.same22.oldOrder.off} px`); }
     if (side === 'after' && r.camera21Plant?.caught) cameraForced++;
@@ -1862,6 +1918,7 @@ for (const job of JOBS) {
       ...(r.tap33 ? { tap: r.tap33 } : {}),
       ...(r.askw41 ? { askWidth: { ...r.askw41.measured, finding: r.askw41.finding, ...(r.askw41Plant ? { forcedCaught: r.askw41Plant.caught, forcedShare: r.askw41Plant.share } : {}) } } : {}),
       ...(r.same22 ? { check22Proof: r.same22 } : {}),
+      ...(r.askp44 ? { askPills: { pills: r.askp44.pills, lines: r.askp44.lines, heights: r.askp44.heights, names: r.askp44.shown, finding: r.askp44.finding, ...(r.askp44Plant ? { forced: r.askp44Plant } : {}) } } : {}),
       ...(r.asks42 ? { askStill: { ...r.asks42.measured, finding: r.asks42.finding, ...(r.asks42Plant ? { forced: r.asks42Plant.map((x) => ({ kind: x.kind, caught: x.caught })) } : {}) } } : {}),
     };
     console.log(`${side === 'after' && bad.length ? 'FAIL' : 'ok  '} ${side.padEnd(6)} ${job.name}: theme ${r.theme}, ${r.fonts.loaded.length} static faces, text worst ${tmin.toFixed(2)}:1, ${bad.length} finding(s)`);
@@ -1869,6 +1926,7 @@ for (const job of JOBS) {
     for (const b of known) console.log(`       ${side}: known (not failed): ${b}`);
     if (r.askw41) console.log(`       check 41 ${side}: ${askWidthLine(r.askw41)}`);
     if (r.asks42) console.log(`       checks 42/43 ${side}: ${askScrollLine(r.asks42)}`);
+    if (r.askp44?.pills) console.log(`       check 44 ${side}: ${askPillsLine(r.askp44)}`);
     if (r.same22) console.log(`       check 22 proof: old order vs this shot ${r.same22.oldOrder.worst}/255 on ${r.same22.oldOrder.off} px; ready question moved 1 px vs main: ${r.same22.moved.same ? 'NOT flagged' : r.same22.moved.why}`);
     for (const f of r.runs15.findings.filter((x) => !x.scope)) console.log(`       ${side}: latin runs, outside this change (not failed): ${f.text}`);
     // Check 11 on the glue undone (94195ab's shape), printed, not failed: the head this PR fixes.
@@ -1892,6 +1950,16 @@ for (const job of JOBS) {
     else { failures++; console.log(`FAIL same   ${job.name}: check 22 (native breath), AFTER is not main plus the 12 px breath: ${plus.why}`); }
     if (!raw.same) shift22Seen.moved++;
     row.shift22 = { plusBreath: { same: plus.same, off: plus.off, worst: plus.worst, why: plus.why }, mainAsIs: { same: raw.same, off: raw.off, worst: raw.worst, why: raw.why } };
+  }
+  // Check 22, pill rules (askpills.mjs): AFTER is main plus the pill rules; main as it is may differ (counted, named).
+  if (job.s.pill22) {
+    const plus = await sameCheck(browser, join(out, 'check22', `${job.name}-main-plus-pills.png`), join(out, 'after', `${job.name}.png`));
+    const raw = await sameCheck(browser, join(out, 'before', `${job.name}.png`), join(out, 'after', `${job.name}.png`));
+    pill22Seen.compared++;
+    if (plus.same) pill22Seen.same++;
+    else { failures++; console.log(`FAIL same   ${job.name}: check 22 (pill rules), AFTER is not main plus the pill rules: ${plus.why}`); }
+    if (!raw.same) { pill22Seen.moved++; pill22Seen.movedNames.push(job.name); }
+    row.pill22 = { plusPills: { same: plus.same, off: plus.off, worst: plus.worst, why: plus.why }, mainAsIs: { same: raw.same, off: raw.off, worst: raw.worst, why: raw.why } };
   }
   results.push(row);
 }
@@ -1932,8 +2000,15 @@ for (const k of ['taller', 'guard-off', 'overscroll', 'title-lower', 'picture'])
   if (!c.ran || c.caught !== c.ran) never(`checks 42/43's forced case "${k}" was caught on ${c.caught} of ${c.ran} AFTER render(s), want all of at least one`);
   else console.log(`checks 42/43's forced case "${k}" was caught on ${c.caught} of ${c.ran} AFTER render(s)`);
 }
-if (!shift22Seen.compared || !shift22Seen.moved) never(`check 22 (native breath): ${shift22Seen.compared} screen(s) compared, ${shift22Seen.moved} moved against main as it is: want at least one moved, or the comparison proves nothing`);
-else console.log(`check 22 (native breath): ${shift22Seen.same} of ${shift22Seen.compared} render(s) are main plus the breath; ${shift22Seen.moved} differ from main as it is`);
+if (SHIFT22.length && (!shift22Seen.compared || !shift22Seen.moved)) never(`check 22 (native breath): ${shift22Seen.compared} screen(s) compared, ${shift22Seen.moved} moved against main as it is: want at least one moved, or the comparison proves nothing`);
+else if (SHIFT22.length) console.log(`check 22 (native breath): ${shift22Seen.same} of ${shift22Seen.compared} render(s) are main plus the breath; ${shift22Seen.moved} differ from main as it is`);
+for (const k of ['owner', 'height', 'side']) {
+  const c = askpForced[k] || { ran: 0, caught: 0 };
+  if (!c.ran || c.caught !== c.ran) never(`check 44's forced case "${k}" was caught on ${c.caught} of ${c.ran} AFTER render(s), want all of at least one`);
+  else console.log(`check 44's forced case "${k}" was caught on ${c.caught} of ${c.ran} AFTER render(s)`);
+}
+if (!pill22Seen.compared) never('check 22 (pill rules): no screen compared');
+else console.log(`check 22 (pill rules): ${pill22Seen.same} of ${pill22Seen.compared} render(s) are main plus the pill rules; ${pill22Seen.moved} differ from main as it is: ${pill22Seen.movedNames.join(', ') || 'none'}`);
 if (!same22Forced.ran || same22Forced.caught !== same22Forced.ran) never(`check 22's real change on ask-sample-desk was caught on ${same22Forced.caught} of ${same22Forced.ran} AFTER render(s), want all of at least one`);
 else console.log(`check 22 (ask-sample-desk): a real change caught on ${same22Forced.caught} AFTER render(s); the old order drifted: ${same22Forced.oldOrderWorst.join('; ')}`);
 for (const [k, what] of [['stats', "check 19 (one bottom for a stat row's numbers)"], ['note', "check 20 (the sign-up note's last line)"], ['term', 'check 20 ("كلمة مرور" on one line, Arabic)'], ['chipCut', "check 17's cut ready question"]]) {
