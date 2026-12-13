@@ -523,7 +523,10 @@ askWidthScreens(add, { APP, SAFARI, DESK, DESKTOP, PHONE, ANDROID: ANDROID_UA, A
 const SHIFT22 = [];
 // Chosen by the query AND by the app's user agent: preview/pro draws the native shell whatever its query says. On a
 // page without the native shell SHIFT22_CSS matches nothing, so the comparison is check 22's own.
-for (const s of SCREENS) if (s.same && s.view.width < 768 && ((s.q && s.q.platform === 'native') || /KnowFlowApp\//.test(s.ua))) { s.same = false; s.shift22 = true; SHIFT22.push(s.key); }
+// RETIRED by big item 10, Ask follow-up 3: #381 is on main (c5ac554), so main's own picture has the 8 px breath and
+// "main plus the breath" is main as it is. The hold could no longer move one screen, its rule below ("want at least
+// one moved") failed every later PR (49067720165), and these screens are held to main's picture as it is again.
+// The SHIFT22_CSS path stays, unused, for the next change that moves the native shell.
 console.log(`check 22, held to main plus the breath (big item 10, Ask follow-up 2): ${SHIFT22.length} screen(s): ${SHIFT22.join(', ') || 'none'}`);
 // Then checks 42 and 43's screens, each new (same: false), with the iPhone's safe areas emulated on both sides.
 askScrollScreens(add, { APP, PHONE });
@@ -1997,8 +2000,8 @@ for (const k of ['taller', 'guard-off', 'overscroll', 'title-lower', 'picture'])
   if (!c.ran || c.caught !== c.ran) never(`checks 42/43's forced case "${k}" was caught on ${c.caught} of ${c.ran} AFTER render(s), want all of at least one`);
   else console.log(`checks 42/43's forced case "${k}" was caught on ${c.caught} of ${c.ran} AFTER render(s)`);
 }
-if (!shift22Seen.compared || !shift22Seen.moved) never(`check 22 (native breath): ${shift22Seen.compared} screen(s) compared, ${shift22Seen.moved} moved against main as it is: want at least one moved, or the comparison proves nothing`);
-else console.log(`check 22 (native breath): ${shift22Seen.same} of ${shift22Seen.compared} render(s) are main plus the breath; ${shift22Seen.moved} differ from main as it is`);
+if (SHIFT22.length && (!shift22Seen.compared || !shift22Seen.moved)) never(`check 22 (native breath): ${shift22Seen.compared} screen(s) compared, ${shift22Seen.moved} moved against main as it is: want at least one moved, or the comparison proves nothing`);
+else if (SHIFT22.length) console.log(`check 22 (native breath): ${shift22Seen.same} of ${shift22Seen.compared} render(s) are main plus the breath; ${shift22Seen.moved} differ from main as it is`);
 for (const k of ['owner', 'height', 'side']) {
   const c = askpForced[k] || { ran: 0, caught: 0 };
   if (!c.ran || c.caught !== c.ran) never(`check 44's forced case "${k}" was caught on ${c.caught} of ${c.ran} AFTER render(s), want all of at least one`);
