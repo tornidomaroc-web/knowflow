@@ -441,7 +441,9 @@ export function pr4Checks(kind, act) {
       if (lines.length > 1) findings.push(`a page label wraps onto ${lines.length} lines: "${txt(l)}" in ${label(pill)}`);
       if (L.left < P.left - 1 || L.right > P.right + 1 || L.top < P.top - 1 || L.bottom > P.bottom + 1 || l.scrollWidth > l.clientWidth + 1) findings.push(`a page label is clipped by its pill: "${txt(l)}" (${L.left.toFixed(0)}-${L.right.toFixed(0)} in ${P.left.toFixed(0)}-${P.right.toFixed(0)})`);
     }
-    if (pills.length && !labels.length) findings.push(`${pills.length} source pill(s) and no page label on any (G2)`);
+    // Not on `?open=c7` (big item 10, Ask follow-up 3, askpills.mjs): that fixture is eight sources with NO page, on purpose.
+    const noPageFixture = new URLSearchParams(location.search).get('open') === 'c7';
+    if (pills.length && !labels.length && !noPageFixture) findings.push(`${pills.length} source pill(s) and no page label on any (G2)`);
     // (a)-(c): g2Rules(), defined in the page by render.mjs first (one copy, shared with pageLabelPlant()).
     const g2 = window.g2Rules();
     measured.ranges = g2.ranges;
