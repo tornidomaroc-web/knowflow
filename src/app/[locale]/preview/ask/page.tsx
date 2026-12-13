@@ -173,6 +173,9 @@ export default async function AskPreview({
     // processing one). Listed only when `?open=c6` opens it, so every other
     // Ask image keeps its history as it was.
     ...(sp.open === 'c6' ? [{ id: 'c6', kb_id: 'k3', created_at: new Date(Date.UTC(2026, 9, 20, 18, 0)).toISOString(), knowledge_bases: { name: kbs[2].name } }] : []),
+    // Big item 10, Ask follow-up 3 (the owner's iPhone, 2026-12-13): an answer whose eight sources all name the
+    // same file with no known page. Listed only when `?open=c7` opens it, so every other Ask image keeps its history.
+    ...(sp.open === 'c7' ? [{ id: 'c7', kb_id: 'k1', created_at: new Date(Date.UTC(2026, 9, 19, 18, 0)).toISOString(), knowledge_bases: { name: kbs[0].name } }] : []),
   ]
   // G2: a source's page, as the route sends it: [start, end, kind], or none.
   const chem = (i: number, id: string, f: string, sim: number, p?: [number, number, 'page' | 'slide']) => ({
@@ -199,6 +202,12 @@ export default async function AskPreview({
       { role: 'assistant', content: LONG[safeLocale].otherAnswer, citations: [chem(1, 'o1', summaryFile, 0.9, [12, 12, 'page']), chem(2, 'o2', 'reactions-cheatsheet-v3.pdf', 0.83, [3, 4, 'page'])] },
     ],
     c1: conversation,
+    // Ask follow-up 3: c1's first question and answer, with eight sources from one file and no page, as the
+    // route sends them (one per retrieved passage, MATCH_COUNT 8). design-c's check 44 reads it (askpills.mjs).
+    c7: [
+      conversation[0],
+      { ...conversation[1], citations: Array.from({ length: 8 }, (_, i) => chem(i + 1, 'b3', 'Book 3.docx', 0.9 - i * 0.02)) },
+    ],
     c6: [
       { role: 'user', content: ar ? 'ما الفرق بين الوسط الحسابي والوسيط؟' : 'What is the difference between the mean and the median?' },
       {

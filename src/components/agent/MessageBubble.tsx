@@ -185,22 +185,38 @@ export function MessageBubble({ role, content, isStreaming, citations, sourceHre
                 answer card draws them; 44 pt tall when it is a link. The row
                 stays dir="ltr" (register #124): "[1]" sits left of the name in
                 both languages, and FileName keeps the name one unit. */}
-            <div className="flex flex-wrap gap-2 px-1" dir="ltr">
+            {/* max-w-full: a name that does not wrap must not widen the row past
+                the answer's column (it ends with an ellipsis instead). */}
+            <div className="max-w-full flex flex-wrap gap-2 px-1" dir="ltr">
               {citations.map((c, i) => {
                 // G2: the page or slide, only when it is known (never a guess).
-                // #307 review (2026-11-06): the name takes line 1 at the pill's
-                // full width, balanced so no line is a lone word; the label sits
-                // on line 2 under it, smaller and muted, at the edge where the
-                // locale's reading starts (right in Arabic, left in English),
-                // with no separator. Its own run (dir="auto": "ص 12" reads right
-                // to left) with the range in a left-to-right isolate, so "3-4"
-                // never shows as "4-3" after an Arabic word. A source with no
-                // page keeps the one-line pill as before. design-c's check 9
-                // reads all of it (pr4.mjs).
+                // The label sits on line 2 under the name, smaller and muted, at
+                // the edge where the locale's reading starts (right in Arabic,
+                // left in English), with no separator. Its own run (dir="auto":
+                // "ص 12" reads right to left) with the range in a left-to-right
+                // isolate, so "3-4" never shows as "4-3" after an Arabic word.
+                // design-c's check 9 reads all of it (pr4.mjs).
+                //
+                // Big item 10, Ask follow-up 3 (the owner's iPhone, 393 pt, eight
+                // "[n] Book 3" pills): the name is ONE line, "[n] " and the name
+                // side by side. "[n] " never shrinks (`pre`: its space is kept);
+                // a name too long for the pill's widest width (the row's) ends
+                // with an ellipsis on that line, on the side where it ends: the
+                // name's isolate is its own box in the name's direction (left in
+                // Arabic, right in English), so its first letter stays in view.
+                // The isolate is laid out as before, so a name that fits draws
+                // the same glyphs at the same places as before. Before, the name
+                // wrapped with text-wrap: balance and the pill could shrink: on
+                // the iPhone the three narrowest pills ("1" is the narrowest
+                // figure) shared a line they only just fit, were given a hair
+                // less than their text (inferred: Chromium does not do it), and
+                // each broke into "[n]" over "Book 3". The pill never shrinks now (`shrink-0`,
+                // capped at the row's width), and a name never wraps. design-c's
+                // check 44 reads it (askpills.mjs).
                 const page = pageLabels ? pageLabelParts(c, pageLabels) : null;
                 const name = (
-                  <span data-kf-source-name="" className="[text-wrap:balance]">
-                    [{c.index}] <FileName name={c.filename} inline withoutExtension />
+                  <span data-kf-source-name="" className="flex min-w-0 max-w-full whitespace-pre">
+                    [{c.index}] <FileName name={c.filename} inline withoutExtension className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap" />
                   </span>
                 );
                 const body = (
@@ -230,11 +246,11 @@ export function MessageBubble({ role, content, isStreaming, citations, sourceHre
                 const title = `${c.filename}${pageText ? ` · ${pageText}` : ''} · ${(c.similarity * 100).toFixed(0)}% match`;
                 // With a destination the pill is a link to the material.
                 return sourceHref ? (
-                  <Link key={c.chunk_id} href={sourceHref(c)} title={title} data-kf-source="" className="kf-pill inline-flex min-h-[2.75rem] items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-foreground transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                  <Link key={c.chunk_id} href={sourceHref(c)} title={title} data-kf-source="" className="kf-pill inline-flex min-h-[2.75rem] max-w-full shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-foreground transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                     {body}
                   </Link>
                 ) : (
-                  <span key={c.chunk_id} title={title} className="kf-pill inline-flex min-h-8 items-center gap-1.5 rounded-full px-2.5 text-[11px] font-semibold text-muted-foreground">
+                  <span key={c.chunk_id} title={title} className="kf-pill inline-flex min-h-8 max-w-full shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[11px] font-semibold text-muted-foreground">
                     {body}
                   </span>
                 );

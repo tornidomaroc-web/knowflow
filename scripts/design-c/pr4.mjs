@@ -535,9 +535,10 @@ export function pageLabelPlant() {
   for (const l of ranges) { l.setAttribute('dir', 'auto'); l.textContent = `ص ${l.dataset.kfPageFrom}-${l.dataset.kfPageTo}`; }
   let order;
   try { order = window.g2Rules(); } finally { for (const [l, kids, dir] of saved) { l.replaceChildren(...kids); if (dir === null) l.removeAttribute('dir'); else l.setAttribute('dir', dir); } }
-  // (b) every name forced to its narrowest box: each word on a line of its own.
+  // (b) every name forced to its narrowest box: each word on a line of its own. Big item 10, Ask follow-up 3: a
+  //     name is one line now (white-space: pre and nowrap), so the plant lets it wrap again before narrowing it.
   const tag = document.createElement('style');
-  tag.textContent = '[data-kf-source-name] { width: min-content !important; }';
+  tag.textContent = '[data-kf-source-name], [data-kf-source-name] * { white-space: normal !important; } [data-kf-source-name] { width: min-content !important; }';
   document.head.appendChild(tag);
   let narrow;
   try { narrow = window.g2Rules(); } finally { tag.remove(); }
