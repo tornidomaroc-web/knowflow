@@ -27,8 +27,8 @@
  *       back at the first step: (b) must flag every fitting pill of BEFORE,
  *       or the check is blind and the run fails;
  *   (c) a name truly too long for the pill's widest width still ends with an
- *       ellipsis inside the pill (the row's padding edge), its first letter
- *       next to the number: planted on AFTER by renaming the first pill's
+ *       ellipsis inside the pill (the row's padding edge), its first word
+ *       inside the pill, next to the number: planted on AFTER by renaming the first pill's
  *       file to a long one (Arabic and Latin).
  *
  * Usage: node scripts/design-c/askpills-webkit.mjs --out <dir>
@@ -130,7 +130,7 @@ async function shortfall(page, d) {
 }
 
 /** (c): the first pill's file renamed to a name too long for any phone, Arabic or Latin. */
-async function longName(page, locale) {
+async function longName(page, locale, shot) {
   const long = locale === 'ar'
     ? 'ملخص شامل لمحاضرات الكيمياء العضوية والتفاعلات الأساسية مع التمارين المحلولة'
     : 'A complete summary of the organic chemistry lectures with the solved exercises';
@@ -139,28 +139,39 @@ async function longName(page, locale) {
     const f = p && p.querySelector('[data-filename]');
     if (!f) return;
     window.__kfLong = [f, [...f.childNodes].map((n) => n.cloneNode(true)), f.getAttribute('dir')];
-    // The innermost element that holds the name's text keeps its classes; only the text changes.
-    let leaf = f;
-    while (leaf.firstElementChild) leaf = leaf.firstElementChild;
-    leaf.textContent = long;
-    f.setAttribute('dir', /[؀-ۿ]/.test(long) ? 'rtl' : 'ltr');
+    // The shape FileName gives a name with no Latin tail: the text straight in the isolate.
+    f.replaceChildren(document.createTextNode(long));
+    f.setAttribute('dir', /[\u0600-\u06ff]/.test(long) ? 'rtl' : 'ltr');
   }, long);
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   const m = (await page.evaluate(`(${measure})()`))[0];
-  // The first letter in reading order stays inside the pill's padding edge, next to the number.
+  // The name is in view from its first word: the clipping box lies inside the
+  // pill's padding edge, and the first word starts at the box's start edge
+  // (right in Arabic, left in English), where the ellipsis never falls. 1.5 px:
+  // WebKit's rect of an Arabic word reaches about 1 px past its own box on the
+  // start side (glyph overhang; run 49175953130 and the review's local runs),
+  // where the picture shows it inside.
   const edge = await page.evaluate(() => {
     const p = document.querySelector('[data-kf-bubble-row] > .flex.flex-wrap[dir="ltr"] > .kf-pill');
     const f = p.querySelector('[data-filename]');
-    const tw = document.createTreeWalker(f, NodeFilter.SHOW_TEXT);
-    const n = tw.nextNode();
+    const n = document.createTreeWalker(f, NodeFilter.SHOW_TEXT).nextNode();
     const r = document.createRange();
+    const end = n.data.search(/\s/);
     r.setStart(n, 0);
-    r.setEnd(n, 1);
-    const L = [...r.getClientRects()].find((x) => x.width > 0);
+    r.setEnd(n, end > 0 ? end : n.data.length);
+    const L = [...r.getClientRects()].filter((x) => x.width > 0);
     const P = p.getBoundingClientRect();
+    const B = f.getBoundingClientRect();
     const cs = getComputedStyle(p);
-    return { inside: !!L && L.left >= P.left + parseFloat(cs.paddingLeft) - 0.5 && L.right <= P.right - parseFloat(cs.paddingRight) + 0.5 };
+    const lo = P.left + parseFloat(cs.paddingLeft) - 0.5;
+    const hi = P.right - parseFloat(cs.paddingRight) + 0.5;
+    const rtl = getComputedStyle(f).direction === 'rtl';
+    const word = L.length ? [Math.min(...L.map((x) => x.left)), Math.max(...L.map((x) => x.right))] : null;
+    const atStart = !!word && (rtl ? Math.abs(word[1] - B.right) <= 1.5 : Math.abs(word[0] - B.left) <= 1.5);
+    const boxIn = B.left >= lo && B.right <= hi;
+    return { inside: atStart && boxIn, word: word && word.map((v) => +v.toFixed(2)), box: [+B.left.toFixed(2), +B.right.toFixed(2)], room: [+lo.toFixed(2), +hi.toFixed(2)] };
   });
+  await page.locator('[data-kf-bubble-row] > .flex.flex-wrap[dir="ltr"] > .kf-pill').first().screenshot({ path: shot });
   await page.evaluate(() => {
     if (!window.__kfLong) return;
     const [f, nodes, dir] = window.__kfLong;
@@ -168,7 +179,7 @@ async function longName(page, locale) {
     if (dir === null) f.removeAttribute('dir'); else f.setAttribute('dir', dir);
     delete window.__kfLong;
   });
-  return { ...m, firstLetterInside: edge.inside };
+  return { ...m, firstWordInside: edge.inside, firstWord: edge.word, box: edge.box, room: edge.room };
 }
 
 mkdirSync(out, { recursive: true });
@@ -210,11 +221,11 @@ for (const side of ['before', 'after']) {
             if (side === 'before') { plantedB += s.length; if (hit.length < s.filter((m) => m.fitsAtWidest).length) blind++; }
           }
           if (side === 'after') {
-            const c = await longName(page, locale);
+            const c = await longName(page, locale, join(out, side, `${key}-long.png`));
             entry.long = c;
             if (!c.ellipsis) findings.after.push(`46(c) ${key}: a name too long for the pill shows no ellipsis`);
             if (!c.inRow) findings.after.push(`46(c) ${key}: a name too long for the pill pushes it out of its row`);
-            if (!c.firstLetterInside) findings.after.push(`46(c) ${key}: a long name's first letter is not inside the pill`);
+            if (!c.firstWordInside) findings.after.push(`46(c) ${key}: a long name's first word is not at its box's start, or the box is not inside the pill (word ${JSON.stringify(c.firstWord)}, box ${JSON.stringify(c.box)}, room ${JSON.stringify(c.room)})`);
           }
         }
         report.screens.push(entry);

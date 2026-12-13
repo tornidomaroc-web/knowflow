@@ -1,4 +1,4 @@
-import { Children, Fragment, type ReactNode } from 'react';
+import { Children, Fragment, useCallback, type ReactNode } from 'react';
 import Link from 'next/link';
 import ReactMarkdown from 'react-markdown';
 import { readsRightToLeft, splitLatinGroups } from '@/lib/latin-groups';
@@ -133,6 +133,11 @@ export function MessageBubble({ role, content, isStreaming, citations, sourceHre
   // an answer that cites nothing.
   const files = isUser || isStreaming || endsWithRefusal(content, refusal) ? [] : citedFiles(content, citations);
   const rtl = readsRightToLeft(content);
+  // Follow-up 5: the pill row's ref, the same function while the pills stay the same, so
+  // the re-render every streamed chunk causes does not read every pill again.
+  const pillsKey = files.map((f) => `${f.first.chunk_id}:${f.first.filename}:${f.markers.join(',')}`).join('|');
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the pills, not on the files array (a new array every render)
+  const fitRef = useCallback((row: HTMLDivElement | null) => fitPillNames(row), [pillsKey]);
   const iso = isUser ? (c: ReactNode) => c : (c: ReactNode) => answerText(c, rtl);
   const isoBlock = isUser ? (c: ReactNode) => c : (c: ReactNode) => answerText(c, rtl, true);
   return (
@@ -204,7 +209,7 @@ export function MessageBubble({ role, content, isStreaming, citations, sourceHre
                 Follow-up 5: fitPillNames (pill-name-fit.ts) keeps a name whole
                 when the engine gave its box a hair less than its text, as
                 WebKit on the owner's iPhone did ("[1] Book..."). */}
-            <div className="max-w-full flex flex-wrap gap-2 px-1" dir="ltr" ref={(row) => fitPillNames(row)}>
+            <div className="max-w-full flex flex-wrap gap-2 px-1" dir="ltr" ref={fitRef}>
               {files.map((f, i) => {
                 // Follow-up 4: the pill is the file's; its link, name and chip
                 // are those of the source the answer cites first. Its markers

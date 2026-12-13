@@ -24,8 +24,8 @@
  * (English) or in the space after "[n]" (Arabic, about 3.4 px at 12 px). A
  * name longer than that is too long for the pill's widest width and keeps its
  * ellipsis, exactly as before. No box changes size, so the reading cannot feed
- * itself; it is taken again whenever a name's box changes size (a font
- * arriving, the row reflowing).
+ * itself; it is taken again whenever a name's box changes size (the row
+ * reflowing) or a font finishes loading.
  *
  * The overflow is read with the clip lifted for the reading: the text's own
  * laid-out width (a Range over it) against its box, not its max-content, so a
@@ -62,12 +62,23 @@ function check(row: HTMLElement) {
 
 /**
  * The pill row's ref (React 19 runs the returned cleanup): reads every name
- * now and whenever one of their boxes changes size. Never runs on the server.
+ * now, whenever one of their boxes changes size, and whenever fonts finish
+ * loading (a name capped at the row's width keeps its box when a font swaps
+ * in, so the observer alone would not see its text change). Never runs on the
+ * server. MessageBubble passes it through a callback keyed on its pills, so a
+ * re-render (every streamed chunk re-renders the whole thread) does not read
+ * again.
  */
 export function fitPillNames(row: HTMLElement | null): (() => void) | undefined {
   if (!row || typeof ResizeObserver === 'undefined') return undefined;
-  const ro = new ResizeObserver(() => check(row));
+  const again = () => check(row);
+  const ro = new ResizeObserver(again);
   for (const box of row.querySelectorAll<HTMLElement>(NAME)) ro.observe(box);
+  const fonts = typeof document !== 'undefined' ? document.fonts : undefined;
+  fonts?.addEventListener('loadingdone', again);
   check(row);
-  return () => ro.disconnect();
+  return () => {
+    ro.disconnect();
+    fonts?.removeEventListener('loadingdone', again);
+  };
 }
