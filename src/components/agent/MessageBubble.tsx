@@ -1,4 +1,4 @@
-import { Children, type ReactNode } from 'react';
+import { Children, Fragment, type ReactNode } from 'react';
 import Link from 'next/link';
 import ReactMarkdown from 'react-markdown';
 import { readsRightToLeft, splitLatinGroups } from '@/lib/latin-groups';
@@ -243,7 +243,10 @@ export function MessageBubble({ role, content, isStreaming, citations, sourceHre
                 const runsAttr = runs.map((p) => `${p.from}-${p.to}`).join(' ');
                 const name = (
                   <span data-kf-source-name="" className="flex min-w-0 max-w-full whitespace-pre">
-                    {`${f.markers.map((n) => `[${n}]`).join(' ')} `}<FileName name={c.filename} inline withoutExtension className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap" />
+                    {/* The same text nodes as before ("[", n, "] "), so a pill with one
+                        marker draws exactly as main did: one node "[1] " moves Latin
+                        names by a sub-pixel (design-c check 22, ask-latin-desk). */}
+                    {f.markers.map((n, k) => <Fragment key={n}>{k ? ' [' : '['}{n}{k === f.markers.length - 1 ? '] ' : ']'}</Fragment>)}<FileName name={c.filename} inline withoutExtension className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap" />
                   </span>
                 );
                 const page = runs.length === 1 ? runs[0] : null;
