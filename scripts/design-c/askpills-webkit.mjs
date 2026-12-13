@@ -19,11 +19,13 @@
  *   (a) natural: no pill's name is drawn with an ellipsis while the whole pill
  *       would fit at its widest (the row's width, the bubble column's less
  *       the row's padding);
- *   (b) the iPhone's shortfall: each pill given 0.5 px, then 1 px, less than
- *       its own laid-out width (what WebKit gave the owner's pills, #382 and
- *       now this) must still show its whole name. On main the ellipsis comes
- *       back at the first fraction of a pixel, so (b) must flag every pill of
- *       BEFORE, or the check is blind and the run fails;
+ *   (b) the iPhone's shortfall: each pill given 1/64 px (one LayoutUnit),
+ *       0.5 px and 1 px less than its own laid-out width (what WebKit gave
+ *       the owner's pills, #382 and now this) must still show its whole name.
+ *       WebKit draws an ellipsis at ANY overflow, and its name box is only
+ *       0.0006 to 0.013 px wider than its text, so on main the ellipsis comes
+ *       back at the first step: (b) must flag every fitting pill of BEFORE,
+ *       or the check is blind and the run fails;
  *   (c) a name truly too long for the pill's widest width still ends with an
  *       ellipsis inside the pill (the row's padding edge), its first letter
  *       next to the number: planted on AFTER by renaming the first pill's
@@ -77,6 +79,10 @@ function measure() {
     const pillMax = natural(p);
     // The box that clips the name, and whether it draws an ellipsis now: the
     // text wider than that box while the box clips with an ellipsis.
+    // WebKit's own rule (InlineDisplayLineBuilder.cpp: content wider than the
+    // line box, a plain float comparison): ANY overflow draws the ellipsis,
+    // so the laid-out text (a Range over it, the clip lifted for the reading)
+    // is compared with its box with no tolerance.
     const clip = file ? [file, ...file.querySelectorAll('*')].find((e) => getComputedStyle(e).textOverflow === 'ellipsis' && getComputedStyle(e).overflowX !== 'visible') : null;
     let ellipsis = false;
     let text = 0;
@@ -84,8 +90,15 @@ function measure() {
     if (clip) {
       const cs = getComputedStyle(clip);
       box = clip.getBoundingClientRect().width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-      text = natural(clip, 'white-space:nowrap;padding:0;');
-      ellipsis = text > box + 0.01;
+      const { overflow, textOverflow } = clip.style;
+      clip.style.overflow = 'visible';
+      clip.style.textOverflow = 'clip';
+      const r = document.createRange();
+      r.selectNodeContents(clip);
+      text = r.getBoundingClientRect().width;
+      clip.style.overflow = overflow;
+      clip.style.textOverflow = textOverflow;
+      ellipsis = text > box;
     }
     const pr = p.getBoundingClientRect();
     const R = row.getBoundingClientRect();
@@ -189,7 +202,7 @@ for (const side of ['before', 'after']) {
             if (!m.inRow) findings[side].push(`46(a) ${key}: "${m.label}" runs out of its row`);
           }
           entry.shortfall = {};
-          for (const d of [0.5, 1]) {
+          for (const d of [1 / 64, 0.5, 1]) {
             const s = await shortfall(page, d);
             entry.shortfall[d] = s.map((m) => ({ label: m.label, ellipsis: m.ellipsis, text: m.text, box: m.box }));
             const hit = s.filter((m) => m.ellipsis && m.fitsAtWidest);
