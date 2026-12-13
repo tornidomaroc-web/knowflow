@@ -155,7 +155,7 @@ for (const job of JOBS) {
   const want = [];
   want.push([insetError === null && facts.inset === INSET.top, `the iPhone's top inset is emulated: ${facts.inset}px${insetError ? ` (${insetError})` : ''}`]);
   want.push([facts.shell === 'native', `the app's shell (data-kf-shell=${facts.shell})`]);
-  want.push([!!facts.scrim && facts.scrim.top === 0 && facts.scrim.height === INSET.top + 12, `the status-bar scrim covers the inset and its fade: ${JSON.stringify(facts.scrim && { top: facts.scrim.top, height: facts.scrim.height })}`]);
+  want.push([!!facts.scrim && facts.scrim.top === 0 && facts.scrim.height === INSET.top + 8, `the status-bar scrim covers the inset and its fade: ${JSON.stringify(facts.scrim && { top: facts.scrim.top, height: facts.scrim.height })}`]);
   if (k === 'material') {
     want.push([facts.cardTitles.length > 0 && facts.cardTitles.every((t) => !EXT.test(t)), `card titles without their extension: ${facts.cardTitles.join(' | ')}`]);
     want.push([facts.typeLabels.length === facts.cardTitles.length, `each card keeps its type badge: ${facts.typeLabels.join(', ')}`]);

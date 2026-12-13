@@ -154,7 +154,9 @@ jobs:
       - name: Side by side
         if: ${{ !cancelled() }}
         # 20, not 10: run 44474505384 composed all 998 side-by-sides and hit 10:00 as it finished.
-        timeout-minutes: 20
+        # 30, not 20: 12.7 to 17.5 minutes on runs of 2026-12-12, and run 49028611696 (1518 screens, every
+        # check green) hit 20:00 composing.
+        timeout-minutes: 30
         working-directory: after
         env:
           BEFORE_LABEL: ${{ github.event.pull_request && 'main' || steps.before.outputs.ref }}

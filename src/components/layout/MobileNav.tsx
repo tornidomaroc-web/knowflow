@@ -86,8 +86,10 @@ export function MobileNav({
           status bar and its text ran into the clock (ios-signed-in run
           38397283151, ar-settings-bottom). A scrim the height of the top inset,
           the ground fading out below it, as iOS does under a large title.
-          Paint only; zero tall where there is no inset (the web, a desktop). */}
-      {native && <div aria-hidden="true" className="kf-topfade pointer-events-none fixed inset-x-0 top-0 z-30 h-[calc(env(safe-area-inset-top)+0.75rem)] md:hidden" />}
+          Paint only; zero tall where there is no inset (the web, a desktop).
+          Big item 10, Ask follow-up 2: the fade is 0.5rem, the breath main now
+          leaves under the inset, so it ends where a screen's first line starts. */}
+      {native && <div aria-hidden="true" className="kf-topfade pointer-events-none fixed inset-x-0 top-0 z-30 h-[calc(env(safe-area-inset-top)+0.5rem)] md:hidden" />}
       {/* The ground fades in under the floating bar, so rows do not show
           through around it. Paint only, under the bar's layer. */}
       <div aria-hidden="true" className="kf-tabfade pointer-events-none fixed inset-x-0 bottom-0 z-20 h-[calc(7rem+env(safe-area-inset-bottom))] md:hidden" />

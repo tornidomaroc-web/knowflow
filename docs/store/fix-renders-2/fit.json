@@ -8,55 +8,55 @@
   },
   "tailWords": 65,
   "calibration": {
-    "n": 32,
+    "n": 43,
     "span": 593,
     "m": {
-      "questionTop": 16,
-      "list": 441,
-      "firstSource": 609,
-      "allSources": 661,
+      "questionTop": 12,
+      "list": 525,
+      "firstSource": 605,
+      "allSources": 605,
       "atEnd": false
     },
-    "reading": "answer shown; sources: yes; question top 16 of list 441; first source bottom 609; all sources bottom 661; list at end no",
+    "reading": "answer shown; sources: yes; question top 12 of list 525; first source bottom 605; all sources bottom 605; list at end no; mic none",
     "neighbours": {
       "below": {
-        "n": 32,
+        "n": 43,
         "span": 593
       },
       "above": {
-        "n": 33,
+        "n": 44,
         "span": 613
       }
     }
   },
   "old": {
-    "reading": "answer shown; sources: yes; question top 16 of list 441; first source bottom 609; all sources bottom 661; list at end no",
-    "questionTop": 16,
-    "list": 441,
-    "firstSource": 609,
-    "allSources": 661,
+    "reading": "answer shown; sources: yes; question top 12 of list 525; first source bottom 605; all sources bottom 605; list at end no; mic none",
+    "questionTop": 12,
+    "list": 525,
+    "firstSource": 605,
+    "allSources": 605,
     "atEnd": false,
-    "gap": 168,
-    "sourcesRows": 52
+    "gap": 80,
+    "sourcesRows": 0
   },
   "new": {
-    "reading": "answer shown; sources: yes; question top 16 of list 441; first source bottom 529; all sources bottom 581; list at end no",
-    "questionTop": 16,
-    "list": 441,
-    "firstSource": 529,
-    "allSources": 581,
+    "reading": "answer shown; sources: yes; question top 12 of list 525; first source bottom 525; all sources bottom 525; list at end no; mic none",
+    "questionTop": 12,
+    "list": 525,
+    "firstSource": 525,
+    "allSources": 525,
     "atEnd": false,
-    "gap": 88,
-    "sourcesRows": 52
+    "gap": 0,
+    "sourcesRows": 0
   },
   "new-question": {
-    "reading": "answer shown; sources: yes; question top 16 of list 441; first source bottom 529; all sources bottom 581; list at end no",
-    "questionTop": 16,
-    "list": 441,
-    "firstSource": 529,
-    "allSources": 581,
+    "reading": "answer shown; sources: yes; question top 12 of list 525; first source bottom 525; all sources bottom 525; list at end no; mic none",
+    "questionTop": 12,
+    "list": 525,
+    "firstSource": 525,
+    "allSources": 525,
     "atEnd": false,
-    "gap": 88,
-    "sourcesRows": 52
+    "gap": 0,
+    "sourcesRows": 0
   }
 }

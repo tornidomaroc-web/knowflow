@@ -52,8 +52,15 @@ const read = (p) => readFileSync(resolvePath(ROOT, p), 'utf8');
   const mainTag = shell.match(/<main[\s\S]*?>/)?.[0] ?? '';
   check(/safe-area-inset-top/.test(mainTag) && /safe-area-inset-bottom/.test(mainTag), 'the dashboard canvas does not clear both insets');
 
+  // Big item 10, Ask follow-up 2: the Ask height lives in one module the page,
+  // the design previews and the loading skeleton share.
+  const askCol = read('src/components/agent/ask-column.ts');
+  for (const shell of ['native', 'web']) {
+    const line = askCol.match(new RegExp(`${shell}: '([^']*)'`))?.[1] ?? '';
+    check(/safe-area-inset-top/.test(line) && /safe-area-inset-bottom/.test(line), `the Ask screen height (${shell}) does not subtract both insets`);
+  }
   const ask = read('src/app/[locale]/dashboard/agent/page.tsx');
-  check(/safe-area-inset-top/.test(ask) && /safe-area-inset-bottom/.test(ask), 'the Ask screen height does not subtract both insets');
+  check(/ASK_COLUMN_CLASS\[platform\]/.test(ask), 'the Ask screen does not take its height from ask-column.ts');
 
   const site = read('src/components/layout/SiteHeader.tsx');
   const siteHeader = site.match(/<header[\s\S]*?>/)?.[0] ?? '';

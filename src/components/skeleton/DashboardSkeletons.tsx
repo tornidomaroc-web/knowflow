@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 import { usePlatform } from '@/components/platform/PlatformProvider';
 import type { SkeletonRoute } from './routes';
+import { ASK_COLUMN_CLASS } from '@/components/agent/ask-column';
 
 /**
  * ITEM 4J: THE SCREEN ANSWERS THE TAP AT ONCE.
@@ -47,9 +48,9 @@ function Line({ box, bone, ask = false }: { box: string; bone: string; ask?: boo
   );
 }
 
-function Region({ route, className, children }: { route: SkeletonRoute; className?: string; children: ReactNode }) {
+function Region({ route, className, askCol, children }: { route: SkeletonRoute; className?: string; askCol?: 'native' | 'web'; children: ReactNode }) {
   return (
-    <div data-kf-skeleton={route} aria-busy="true" className={className}>
+    <div data-kf-skeleton={route} aria-busy="true" data-kf-ask-col={askCol} className={className}>
       {children}
     </div>
   );
@@ -268,9 +269,8 @@ export function AskSkeleton() {
   return (
     <Region
       route="ask"
-      className={native
-        ? 'flex flex-col h-[calc(100dvh-1.25rem-6.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] md:h-[calc(100dvh-4rem)]'
-        : 'flex flex-col h-[calc(100dvh-4.5rem-6.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] md:h-[calc(100dvh-4rem)]'}
+      askCol={native ? 'native' : 'web'}
+      className={ASK_COLUMN_CLASS[native ? 'native' : 'web']}
     >
       {native && <Line box="mb-3 h-[2.5625rem] shrink-0" bone="h-8 w-24" />}
       <div className="kf-card flex min-h-0 flex-1 overflow-hidden rounded-xl">
