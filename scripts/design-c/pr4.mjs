@@ -442,7 +442,8 @@ export function pr4Checks(kind, act) {
       if (L.left < P.left - 1 || L.right > P.right + 1 || L.top < P.top - 1 || L.bottom > P.bottom + 1 || l.scrollWidth > l.clientWidth + 1) findings.push(`a page label is clipped by its pill: "${txt(l)}" (${L.left.toFixed(0)}-${L.right.toFixed(0)} in ${P.left.toFixed(0)}-${P.right.toFixed(0)})`);
     }
     // Not on `?open=c7` (big item 10, Ask follow-up 3, askpills.mjs): that fixture is eight sources with NO page, on purpose.
-    const noPageFixture = new URLSearchParams(location.search).get('open') === 'c7';
+    // Nor on follow-up 4's `?open=c8` (eight files, no page) and check 45's same-file answer (askcited.mjs), for the same reason.
+    const noPageFixture = ['c7', 'c8'].includes(new URLSearchParams(location.search).get('open')) || act === 'askc-same-file';
     if (pills.length && !labels.length && !noPageFixture) findings.push(`${pills.length} source pill(s) and no page label on any (G2)`);
     // (a)-(c): g2Rules(), defined in the page by render.mjs first (one copy, shared with pageLabelPlant()).
     const g2 = window.g2Rules();

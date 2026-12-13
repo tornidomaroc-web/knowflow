@@ -179,10 +179,11 @@ for (const name of [AR_CH3, 'Solved-Exercises-Ch3.pdf', 'ملخص Chapter 3.pdf'
 
 console.log('');
 console.log('MessageBubble (citation pills, without the extension):');
+// Big item 10, Ask follow-up 4: a pill is drawn only for a source the answer cites, so the answer cites [1].
 const { MessageBubble } = await load('src/components/agent/MessageBubble.tsx');
 for (const name of [AR_CH3, 'Solved exercises - Chapter 3.pdf', 'Summary الفصل 3 (1).pdf']) {
   const html = renderToStaticMarkup(React.createElement(MessageBubble, {
-    role: 'assistant', content: 'x', citations: [{ index: 1, document_id: 'd', chunk_id: 'c', filename: name, similarity: 0.9 }],
+    role: 'assistant', content: 'x [1]', citations: [{ index: 1, document_id: 'd', chunk_id: 'c', filename: name, similarity: 0.9 }],
   }));
   assertRendered('MessageBubble', html, name, { inline: true, shown: stemOf(name) });
   check('MessageBubble: the pill row stays dir="ltr" (the [1] index left of the name)', /<div class="[^"]*flex flex-wrap gap-2 px-1" dir="ltr">/.test(html));

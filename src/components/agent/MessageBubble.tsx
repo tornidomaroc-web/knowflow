@@ -6,6 +6,7 @@ import { keepLastCitedWord, keepMarkersWithBefore, leadingMarkers } from '@/lib/
 import { FileName } from '@/components/ui/FileName';
 import { ClayChipFile } from '@/components/clay/ClayIcons';
 import { isolatedPageLabel, pageLabelParts, type ChunkPages, type PageLabelStrings } from '@/lib/citation-pages';
+import { citedFiles, endsWithRefusal } from '@/lib/cited-sources';
 
 export interface Citation extends ChunkPages {
   index: number;
@@ -36,6 +37,12 @@ interface MessageBubbleProps {
    * name's right edge in Arabic, its left edge in English.
    */
   readingDir?: 'ltr' | 'rtl';
+  /**
+   * The route's refusal line (dashboard.agent.refused). An answer that ends
+   * with it was declined, and shows no source pill (big item 10, Ask
+   * follow-up 4).
+   */
+  refusal?: string;
 }
 
 /**
@@ -116,8 +123,14 @@ function answerText(children: ReactNode, rtl: boolean, block = false): ReactNode
   });
 }
 
-export function MessageBubble({ role, content, isStreaming, citations, sourceHref, sourcesLabel, pageLabels, readingDir = 'ltr' }: MessageBubbleProps) {
+export function MessageBubble({ role, content, isStreaming, citations, sourceHref, sourcesLabel, pageLabels, readingDir = 'ltr', refusal }: MessageBubbleProps) {
   const isUser = role === 'user';
+  // Big item 10, Ask follow-up 4: one pill per file the answer cites, with the
+  // markers it cites, once the answer is complete (src/lib/cited-sources.ts).
+  // None while it streams (the markers are still arriving and the refusal
+  // line comes last), none for a declined answer, and no "Sources" line over
+  // an answer that cites nothing.
+  const files = isUser || isStreaming || endsWithRefusal(content, refusal) ? [] : citedFiles(content, citations);
   const rtl = readsRightToLeft(content);
   const iso = isUser ? (c: ReactNode) => c : (c: ReactNode) => answerText(c, rtl);
   const isoBlock = isUser ? (c: ReactNode) => c : (c: ReactNode) => answerText(c, rtl, true);
@@ -178,7 +191,7 @@ export function MessageBubble({ role, content, isStreaming, citations, sourceHre
             <span className="mt-2 inline-block animate-pulse font-bold text-primary">▋</span>
           )}
         </div>
-        {!isUser && !isStreaming && citations && citations.length > 0 && (
+        {files.length > 0 && (
           <>
             {sourcesLabel && <p className="px-1 text-[11px] font-semibold text-muted-foreground">{sourcesLabel}</p>}
             {/* Each source a clay pill with a small file chip, as the landing's
@@ -188,7 +201,12 @@ export function MessageBubble({ role, content, isStreaming, citations, sourceHre
             {/* max-w-full: a name that does not wrap must not widen the row past
                 the answer's column (it ends with an ellipsis instead). */}
             <div className="max-w-full flex flex-wrap gap-2 px-1" dir="ltr">
-              {citations.map((c, i) => {
+              {files.map((f, i) => {
+                // Follow-up 4: the pill is the file's; its link, name and chip
+                // are those of the source the answer cites first. Its markers
+                // are the answer's own numbers ("[1] [3] [5]"), ascending; its
+                // pages are the cited sources' known pages, merged.
+                const c = f.first;
                 // G2: the page or slide, only when it is known (never a guess).
                 // The label sits on line 2 under the name, smaller and muted, at
                 // the edge where the locale's reading starts (right in Arabic,
@@ -213,37 +231,67 @@ export function MessageBubble({ role, content, isStreaming, citations, sourceHre
                 // each broke into "[n]" over "Book 3". The pill never shrinks now (`shrink-0`,
                 // capped at the row's width), and a name never wraps. design-c's
                 // check 44 reads it (askpills.mjs).
-                const page = pageLabels ? pageLabelParts(c, pageLabels) : null;
+                //
+                // Follow-up 4: several known pages are several labels on that
+                // line ("p. 3 p. 9", "pp. 3-5"), each one its own unbroken
+                // run, a space between them: no new word and no separator
+                // (check 9 (c) refuses a dot in a pill). A list too long for
+                // the pill wraps between runs, never inside one. One page or
+                // range is drawn exactly as before (data-kf-page-runs aside).
+                const asChunk = (p: (typeof f.pages)[number]): ChunkPages => ({ page_start: p.start, page_end: p.end, page_kind: p.kind });
+                const runs = pageLabels ? f.pages.map((p) => pageLabelParts(asChunk(p), pageLabels)).filter((p): p is NonNullable<typeof p> => !!p) : [];
+                const runsAttr = runs.map((p) => `${p.from}-${p.to}`).join(' ');
                 const name = (
                   <span data-kf-source-name="" className="flex min-w-0 max-w-full whitespace-pre">
-                    [{c.index}] <FileName name={c.filename} inline withoutExtension className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap" />
+                    {`${f.markers.map((n) => `[${n}]`).join(' ')} `}<FileName name={c.filename} inline withoutExtension className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap" />
                   </span>
                 );
+                const page = runs.length === 1 ? runs[0] : null;
                 const body = (
                   <>
                     <ClayChipFile tone={i % 2 ? 'blue' : 'peach'} />
-                    {page ? (
+                    {runs.length ? (
                       <span className={`flex min-w-0 flex-col ${readingDir === 'rtl' ? 'items-end' : 'items-start'} py-1.5 leading-tight`}>
                         {name}
-                        <span
-                          data-kf-source-page=""
-                          data-kf-page-from={page.range ? page.from : undefined}
-                          data-kf-page-to={page.range ? page.to : undefined}
-                          dir="auto"
-                          className="whitespace-nowrap text-[0.917em] font-medium text-muted-foreground"
-                        >
-                          {page.before}
-                          {page.range && <bdi dir="ltr">{page.range}</bdi>}
-                          {page.after}
-                        </span>
+                        {page ? (
+                          <span
+                            data-kf-source-page=""
+                            data-kf-page-runs={runsAttr}
+                            data-kf-page-from={page.range ? page.from : undefined}
+                            data-kf-page-to={page.range ? page.to : undefined}
+                            dir="auto"
+                            className="whitespace-nowrap text-[0.917em] font-medium text-muted-foreground"
+                          >
+                            {page.before}
+                            {page.range && <bdi dir="ltr">{page.range}</bdi>}
+                            {page.after}
+                          </span>
+                        ) : (
+                          <span data-kf-source-page="" data-kf-page-runs={runsAttr} dir="auto" className="text-[0.917em] font-medium text-muted-foreground">
+                            {runs.map((p, k) => (
+                              <span key={`${p.from}-${p.to}`}>
+                                {k > 0 && ' '}
+                                <span
+                                  data-kf-page-from={p.range ? p.from : undefined}
+                                  data-kf-page-to={p.range ? p.to : undefined}
+                                  className="whitespace-nowrap"
+                                >
+                                  {p.before}
+                                  {p.range && <bdi dir="ltr">{p.range}</bdi>}
+                                  {p.after}
+                                </span>
+                              </span>
+                            ))}
+                          </span>
+                        )}
                       </span>
                     ) : (
                       name
                     )}
                   </>
                 );
-                const pageText = pageLabels ? isolatedPageLabel(c, pageLabels) : null;
-                const title = `${c.filename}${pageText ? ` · ${pageText}` : ''} · ${(c.similarity * 100).toFixed(0)}% match`;
+                const pageTexts = pageLabels ? f.pages.map((p) => isolatedPageLabel(asChunk(p), pageLabels)).filter(Boolean) : [];
+                const title = `${c.filename}${pageTexts.length ? ` · ${pageTexts.join(' · ')}` : ''} · ${(f.similarity * 100).toFixed(0)}% match`;
                 // With a destination the pill is a link to the material.
                 return sourceHref ? (
                   <Link key={c.chunk_id} href={sourceHref(c)} title={title} data-kf-source="" className="kf-pill inline-flex min-h-[2.75rem] max-w-full shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-foreground transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">

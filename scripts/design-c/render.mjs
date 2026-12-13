@@ -324,6 +324,16 @@
  * the owner's picture. CHECK 22 then holds every Ask screen it still held (the
  * desk) to main's picture with the pill rules applied as CSS (PILL22_CSS).
  *
+ * BIG ITEM 10, ASK FOLLOW-UP 4 (askcited.mjs, CHECK 45): one source pill per
+ * file the answer cites, carrying the answer's own markers ("[1] [3] [5] Book
+ * 3"); no pill for a file never cited, none under a declined answer, no
+ * "Sources" line over an answer that cites nothing. Check 45 types five
+ * answers into the real ChatBox (answered in the page) and reads the reopened
+ * c7; every fixture must fail on main. The preview's answers now cite their
+ * sources, so every Ask screen with an answer changes; askp-8-* move to c8
+ * (eight files); #382's pill-rules hold is retired (main has the rules) and
+ * ask-history-desk leaves check 22 on purpose.
+ *
  * Usage: node scripts/design-c/render.mjs --out DIR
  * Env: BEFORE (default http://127.0.0.1:3001), AFTER (default
  *      http://127.0.0.1:3000), CHROME, PUPPETEER_DIR, FONT_DIR (the
@@ -359,6 +369,7 @@ import { pricingScreens, pricingData, pricingBlock, pricingExpect, pricingCheck,
 import { askWidthScreens, askWidthMeasure, askWidthPlant, askWidthLine, SHARE as ASKW_SHARE } from './askwidth.mjs';
 import { askScrollScreens, askScrollMeasure, askScrollPlant, askScrollLine, setInsets, SHIFT22_CSS, BREATH as ASKS_BREATH } from './askscroll.mjs';
 import { askPillsScreens, askPillsMeasure, askPillsPlant, askPillsLine, PILL22_CSS, MAIN_PILL_CSS } from './askpills.mjs';
+import { askCitedScreens, askCitedMock, askCitedAct, askCitedMeasure, askCitedLine, refusalLines, FIXTURES as ASKC_FIXTURES, REOPEN as ASKC_REOPEN } from './askcited.mjs';
 import { rateScreens, rateExpect, rateStubSrc, rateCheck, ratePlant, rateHref, rateDesc, rateLineRules, rateBreakAt, RATE_LINE_KINDS, RATE_KINDS } from './review.mjs';
 import { tapScreens, realUrl, skelRead, realRead, skelVerdict, skelPlant, skelPlantCaught, tapHold, tapAct, tapVerdict } from './tap.mjs';
 import { mistakesScreens, mistakesExpect, mistakesMock, mistakesAct, mistakesCheck, mistakesPlant, MISTAKES_KINDS } from './mistakes.mjs';
@@ -534,10 +545,26 @@ askScrollScreens(add, { APP, PHONE });
 // check 22 still holds (the desk) leaves the plain comparison and is held instead to main's picture WITH the pill
 // rules applied as CSS (PILL22_CSS, `pill22`): before an Arabic name "[n]" is now shaped as Latin, 0.34 px narrower.
 // Named in the log. Then check 44's screens, each new (same: false).
+// RETIRED by big item 10, Ask follow-up 4: #382 is on main (37aa8ec), so main's own picture has the pill rules and
+// "main plus the pill rules" is main as it is. Its five desk screens are held to main's picture as it is again, but
+// one (below). The PILL22_CSS path stays, unused, for the next change that moves the pills.
 const PILL22 = [];
-for (const s of SCREENS) if (s.same && s.path === 'preview/ask') { s.same = false; s.pill22 = true; PILL22.push(s.key); }
 console.log(`check 22, held to main plus the pill rules (big item 10, Ask follow-up 3): ${PILL22.length} screen(s): ${PILL22.join(', ') || 'none'}`);
+// Big item 10, Ask follow-up 4 (askcited.mjs): a pill is drawn only for a file the answer cites, so the preview's
+// answers now cite their sources (long.json, page.tsx). Of the desk Ask screens check 22 holds, ask-history-desk
+// opens c2, whose two answers gained their markers: it leaves check 22 on purpose (named in the log). ask-latin-desk
+// already cited each of its two files once, so its pills are main's; the other three show no answer.
+const ASKC_RELEASED = [];
+for (const s of SCREENS) if (s.same && s.key === 'ask-history-desk') { s.same = false; ASKC_RELEASED.push(s.key); }
+console.log(`check 22, released on purpose (big item 10, Ask follow-up 4): ${ASKC_RELEASED.length} screen(s): ${ASKC_RELEASED.join(', ') || 'none'}`);
 askPillsScreens(add, { APP, PHONE, ANDROID: ANDROID_UA, A360: A360_VIEW });
+// Then check 45's screens, each new (same: false): five answers typed into the real ChatBox and answered in the page,
+// and the reopened conversation c7 (the owner's case).
+askCitedScreens(add, { APP });
+// Check 45's refusal line, both locales, read from the dictionaries (askcited.mjs).
+const REFUSED45 = refusalLines(resolve('.'), readFileSync, join);
+// Check 45 (askcited.mjs): per fixture, the BEFORE renders it ran on and those where main failed it (it must, every one).
+const askcMain = {};
 const PRICING40 = pricingData(resolve('.'));
 // Check 37's expectations: the approved strings and the fixed tints, read from the app's own files.
 const SS37 = subjectSettingsData(resolve('.'));
@@ -1344,6 +1371,8 @@ async function shoot(side, job) {
     if (job.s.voice && voiceMock(job, r)) return;
     // G3 PR 2: the review screen's grading route, answered in the page (mistakes.mjs).
     if (job.s.mistakes && mistakesMock(job, r)) return;
+    // Check 45 (askcited.mjs): its fixtures' questions answered in the page, both sides, before PR 4's answers.
+    if (job.s.askc && askCitedMock(job, r, REFUSED45)) return;
     if (job.s.pr4 && pr4Mock(job, LONG, r, held)) return;
     // Big item 8: Paddle's script refused on the pricing screens (pricing.mjs), both sides.
     if (pricingBlock(job, r)) return;
@@ -1387,7 +1416,8 @@ async function shoot(side, job) {
   }, FAMILY, WEIGHTS);
   // PR 4: the interaction through the real controls, before the animations
   // are ended (a new bubble rises in, the drawer slides).
-  const acted = job.s.act ? await pr4Act(tab, job, LONG).catch((e) => ({ act: job.s.act, error: String(e).slice(0, 200) }))
+  const acted = job.s.askc && job.s.askc !== 'reopen' ? await askCitedAct(tab, job).catch((e) => ({ act: `askc-${job.s.askc}`, error: String(e).slice(0, 200) }))
+    : job.s.act ? await pr4Act(tab, job, LONG).catch((e) => ({ act: job.s.act, error: String(e).slice(0, 200) }))
     : job.s.a5 ? await a5Act(tab, job).catch((e) => ({ act: job.s.a5, error: String(e).slice(0, 200) }))
     : job.s.authErr ? await authAct(tab, job).catch((e) => ({ act: `auth-${job.s.authErr.form}-${job.s.authErr.id}`, error: String(e).slice(0, 200) }))
     : job.s.refusal ? await refusalAct(tab, job, side).catch((e) => ({ act: `refusal-${job.s.refusal.surface}`, error: String(e).slice(0, 200) }))
@@ -1429,7 +1459,7 @@ async function shoot(side, job) {
   // Check 12 (the deferred "ATP [1]." case): pr4Checks() and orphanPlant() call orphanLines() in the page.
   await tab.evaluate(`window.orphanLines = ${orphanLines.toString()}`);
   const review = await tab.evaluate(reviewChecks);
-  const pr4 = job.s.pr4 ? await tab.evaluate(pr4Checks, job.s.pr4, job.s.act || null) : null;
+  const pr4 = job.s.pr4 ? await tab.evaluate(pr4Checks, job.s.pr4, job.s.act || (job.s.askc ? `askc-${job.s.askc}` : null)) : null;
   const phrases = await tab.evaluate(phraseChecks, KEEP);
   // Activation fix 1: measured at the screen's own size, before it is grown.
   const firstView = job.s.firstView ? await tab.evaluate(firstViewCheck) : null;
@@ -1602,6 +1632,9 @@ async function shoot(side, job) {
   // Check 44 (askpills.mjs), both sides, every Ask screen, right after the shot (the pills' layout depends on the
   // width only). Judged on AFTER only.
   const askp44 = job.s.path === 'preview/ask' ? await tab.evaluate(`window.askPillsMeasure = ${askPillsMeasure.toString()}; window.askPillsMeasure()`) : null;
+  // Check 45 (askcited.mjs), both sides: the last answer's pills against its fixture's `want`.
+  const askc45Want = job.s.askc ? (job.s.askc === 'reopen' ? ASKC_REOPEN : ASKC_FIXTURES.find((x) => x.key === job.s.askc)).want : null;
+  const askc45 = askc45Want ? await tab.evaluate(askCitedMeasure, askc45Want) : null;
   // CHECK 22, made deterministic (big item 10): checks 17 and 18's forced cases ran on AFTER alone BEFORE the
   // shot. On a desk they hid the ready question (display: none) and stretched the well, then put both back, so
   // AFTER's composer was laid out and painted again where BEFORE's never was. Of the 658 screens check 22 held in
@@ -1703,7 +1736,7 @@ async function shoot(side, job) {
   }
   for (const h of held) h.abort().catch(() => {});
   await ctx.close();
-  return { url, landed, status: res.status(), fonts, anim, theme, a, home, lines, gate, tiles, pr3, picker, review, plant, acted, pr4, hidden, shotCard: job.s.shot ? !!card : undefined, phrases, ring, labelPlant, latin, markers, orphans, firstView, firstPlant, stepsView, stepsPlant, crossLink, askPath, askPlant, dzError, dzPlant, runs15, runs15Plant, auth16, auth16Plant, sample17, sample17Plant, whole18, whole18Plant, whole18Revert, stats19, stats19Plant, note20, note20Plant, term20Plant, chipCut, camera21, camera21Plant, iap24, iap24Plant, price25, price25Plant, split24Plant, adjacent24Plant, paywall26, keep26Plant, voice27, voice27Plant, voice28, voice28Plant, voice29, voice29Plant, apple30, apple30Plant, rate31, rate31Plant, terms34, terms34Plant, legal35, legal35Plant, pricing40, pricing40Plant, mistakes36, mistakes36Plant, ss37, ss37Plant, skel32, tap33, askw41, askw41Plant, same22, asks42, asks42Plant, shift22, pill22, askp44, askp44Plant };
+  return { url, landed, status: res.status(), fonts, anim, theme, a, home, lines, gate, tiles, pr3, picker, review, plant, acted, pr4, hidden, shotCard: job.s.shot ? !!card : undefined, phrases, ring, labelPlant, latin, markers, orphans, firstView, firstPlant, stepsView, stepsPlant, crossLink, askPath, askPlant, dzError, dzPlant, runs15, runs15Plant, auth16, auth16Plant, sample17, sample17Plant, whole18, whole18Plant, whole18Revert, stats19, stats19Plant, note20, note20Plant, term20Plant, chipCut, camera21, camera21Plant, iap24, iap24Plant, price25, price25Plant, split24Plant, adjacent24Plant, paywall26, keep26Plant, voice27, voice27Plant, voice28, voice28Plant, voice29, voice29Plant, apple30, apple30Plant, rate31, rate31Plant, terms34, terms34Plant, legal35, legal35Plant, pricing40, pricing40Plant, mistakes36, mistakes36Plant, ss37, ss37Plant, skel32, tap33, askw41, askw41Plant, same22, asks42, asks42Plant, shift22, pill22, askp44, askp44Plant, askc45 };
 }
 
 for (const job of JOBS) {
@@ -1833,6 +1866,8 @@ for (const job of JOBS) {
       // Check 44 (askpills.mjs): source pills, and its forced cases on AFTER.
       ...(r.askp44?.finding ? [`ask pills: ${r.askp44.finding}`] : []),
       ...(r.askp44Plant || []).filter((x) => !x.caught).map((x) => `ask pills: check 44 is blind: the forced case "${x.kind}" was flagged on ${x.flagged} of ${x.ran}`),
+      // Check 45 (askcited.mjs): one pill per cited file, the answer's own markers; judged on AFTER (main must fail it).
+      ...(side === 'after' && r.askc45?.finding ? [`ask cited: ${r.askc45.finding}`] : []),
       // Check 22's real change on ask-sample-desk must fail it.
       ...(r.same22 && r.same22.moved.same ? ['check 22 is blind: the ready question moved 1 px on ask-sample-desk was not flagged'] : []),
     ];
@@ -1849,6 +1884,7 @@ for (const job of JOBS) {
     if (side === 'after' && r.term20Plant?.caught) a360Forced.term++;
     if (side === 'after' && r.chipCut?.caught) a360Forced.chipCut++;
     if (side === 'after' && r.askw41Plant?.caught) askwForced++;
+    if (side === 'before' && r.askc45) { const c = askcMain[job.s.askc] || (askcMain[job.s.askc] = { ran: 0, failed: 0 }); c.ran++; if (r.askc45.finding) c.failed++; }
     if (side === 'after') for (const x of r.askp44Plant || []) { const c = askpForced[x.kind] || (askpForced[x.kind] = { ran: 0, caught: 0 }); c.ran++; if (x.caught) c.caught++; }
     if (side === 'after') for (const x of r.asks42Plant || []) { const c = asksForced[x.kind] || (asksForced[x.kind] = { ran: 0, caught: 0 }); c.ran++; if (x.caught) c.caught++; }
     if (side === 'after' && r.same22) { same22Forced.ran++; if (!r.same22.moved.same) same22Forced.caught++; same22Forced.oldOrderWorst.push(`${job.name} ${r.same22.oldOrder.worst}/255 on ${r.same22.oldOrder.off} px`); }
@@ -1918,6 +1954,7 @@ for (const job of JOBS) {
       ...(r.tap33 ? { tap: r.tap33 } : {}),
       ...(r.askw41 ? { askWidth: { ...r.askw41.measured, finding: r.askw41.finding, ...(r.askw41Plant ? { forcedCaught: r.askw41Plant.caught, forcedShare: r.askw41Plant.share } : {}) } } : {}),
       ...(r.same22 ? { check22Proof: r.same22 } : {}),
+      ...(r.askc45 ? { askCited: { names: r.askc45.names, runs: r.askc45.runs, docs: r.askc45.docs, heading: r.askc45.heading, finding: r.askc45.finding } } : {}),
       ...(r.askp44 ? { askPills: { pills: r.askp44.pills, lines: r.askp44.lines, heights: r.askp44.heights, names: r.askp44.shown, finding: r.askp44.finding, ...(r.askp44Plant ? { forced: r.askp44Plant } : {}) } } : {}),
       ...(r.asks42 ? { askStill: { ...r.asks42.measured, finding: r.asks42.finding, ...(r.asks42Plant ? { forced: r.asks42Plant.map((x) => ({ kind: x.kind, caught: x.caught })) } : {}) } } : {}),
     };
@@ -1927,6 +1964,7 @@ for (const job of JOBS) {
     if (r.askw41) console.log(`       check 41 ${side}: ${askWidthLine(r.askw41)}`);
     if (r.asks42) console.log(`       checks 42/43 ${side}: ${askScrollLine(r.asks42)}`);
     if (r.askp44?.pills) console.log(`       check 44 ${side}: ${askPillsLine(r.askp44)}`);
+    if (r.askc45) console.log(`       check 45 ${side}: ${askCitedLine(r.askc45)}${r.askc45.finding ? ` (${side === 'before' ? 'main fails it, as it must' : 'FAIL'}: ${r.askc45.findings.join('; ')})` : ''}`);
     if (r.same22) console.log(`       check 22 proof: old order vs this shot ${r.same22.oldOrder.worst}/255 on ${r.same22.oldOrder.off} px; ready question moved 1 px vs main: ${r.same22.moved.same ? 'NOT flagged' : r.same22.moved.why}`);
     for (const f of r.runs15.findings.filter((x) => !x.scope)) console.log(`       ${side}: latin runs, outside this change (not failed): ${f.text}`);
     // Check 11 on the glue undone (94195ab's shape), printed, not failed: the head this PR fixes.
@@ -2007,8 +2045,14 @@ for (const k of ['owner', 'height', 'side']) {
   if (!c.ran || c.caught !== c.ran) never(`check 44's forced case "${k}" was caught on ${c.caught} of ${c.ran} AFTER render(s), want all of at least one`);
   else console.log(`check 44's forced case "${k}" was caught on ${c.caught} of ${c.ran} AFTER render(s)`);
 }
-if (!pill22Seen.compared) never('check 22 (pill rules): no screen compared');
-else console.log(`check 22 (pill rules): ${pill22Seen.same} of ${pill22Seen.compared} render(s) are main plus the pill rules; ${pill22Seen.moved} differ from main as it is: ${pill22Seen.movedNames.join(', ') || 'none'}`);
+// Check 45: every fixture must fail on main (BEFORE), or it proves nothing.
+for (const k of [...ASKC_FIXTURES.map((x) => x.key), 'reopen']) {
+  const c = askcMain[k] || { ran: 0, failed: 0 };
+  if (!c.ran || c.failed !== c.ran) never(`check 45's fixture "${k}" failed on main in ${c.failed} of ${c.ran} BEFORE render(s), want all of at least one (it would prove nothing)`);
+  else console.log(`check 45's fixture "${k}" fails on main in ${c.failed} of ${c.ran} BEFORE render(s), as it must`);
+}
+if (PILL22.length && !pill22Seen.compared) never('check 22 (pill rules): no screen compared');
+else if (PILL22.length) console.log(`check 22 (pill rules): ${pill22Seen.same} of ${pill22Seen.compared} render(s) are main plus the pill rules; ${pill22Seen.moved} differ from main as it is: ${pill22Seen.movedNames.join(', ') || 'none'}`);
 if (!same22Forced.ran || same22Forced.caught !== same22Forced.ran) never(`check 22's real change on ask-sample-desk was caught on ${same22Forced.caught} of ${same22Forced.ran} AFTER render(s), want all of at least one`);
 else console.log(`check 22 (ask-sample-desk): a real change caught on ${same22Forced.caught} AFTER render(s); the old order drifted: ${same22Forced.oldOrderWorst.join('; ')}`);
 for (const [k, what] of [['stats', "check 19 (one bottom for a stat row's numbers)"], ['note', "check 20 (the sign-up note's last line)"], ['term', 'check 20 ("كلمة مرور" on one line, Arabic)'], ['chipCut', "check 17's cut ready question"]]) {
