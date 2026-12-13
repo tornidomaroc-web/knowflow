@@ -131,11 +131,15 @@ export default async function AskPreview({
 
   // #124 and Step Redesign-3: the citation names mix an Arabic name with a
   // chapter number, a Latin name, and a mixed one.
+  // Big item 10, Ask follow-up 4: a pill is drawn only for a source the answer cites, so every fixture answer cites
+  // its sources, as the route's answers do: the markers go before the answer's last full stop, its words unchanged.
+  const cite = (s: string, m: string) => { const k = /[.!?\u061F\u06D4]$/.test(s) ? s.length - 1 : s.length; return `${s.slice(0, k)} ${m}${s.slice(k)}` }
+  const ANSWER_1 = ar ? 'مرونة الطلب هي مدى تغيّر الكمية المطلوبة عند تغيّر أحد العوامل المؤثرة فيها، مثل الدخل.' : 'Elasticity of demand is how much the quantity demanded changes when one of its factors changes, such as income.'
   const conversation = [
     { role: 'user', content: ar ? 'ما هي مرونة الطلب؟' : 'What is elasticity of demand?' },
     {
       role: 'assistant',
-      content: ar ? 'مرونة الطلب هي مدى تغيّر الكمية المطلوبة عند تغيّر أحد العوامل المؤثرة فيها، مثل الدخل.' : 'Elasticity of demand is how much the quantity demanded changes when one of its factors changes, such as income.',
+      content: cite(ANSWER_1, '[1][2]'),
       citations: [
         { index: 1, document_id: 'd2', chunk_id: 'c1', filename: ar ? 'تمارين محلولة - الفصل 3.pdf' : 'Solved exercises - Chapter 3.pdf', similarity: 0.91 },
         { index: 2, document_id: 'd1', chunk_id: 'c2', filename: 'xilvaroth-n11-20260810.pdf', similarity: 0.84 },
@@ -144,7 +148,7 @@ export default async function AskPreview({
     { role: 'user', content: ar ? 'أعطني مثالًا من التمارين.' : 'Give me an example from the exercises.' },
     {
       role: 'assistant',
-      content: ar ? 'في التمرين الثاني ارتفع الدخل بنسبة 10% فارتفعت الكمية المطلوبة بنسبة 20%، فمرونة الطلب الدخلية تساوي 2.' : 'In exercise 2 income rose by 10% and the quantity demanded rose by 20%, so the income elasticity of demand is 2.',
+      content: cite(ar ? 'في التمرين الثاني ارتفع الدخل بنسبة 10% فارتفعت الكمية المطلوبة بنسبة 20%، فمرونة الطلب الدخلية تساوي 2.' : 'In exercise 2 income rose by 10% and the quantity demanded rose by 20%, so the income elasticity of demand is 2.', '[1][2]'),
       citations: [
         { index: 1, document_id: 'd2', chunk_id: 'c4', filename: ar ? 'تمارين محلولة - الفصل 3.pdf' : 'Solved exercises - Chapter 3.pdf', similarity: 0.93 },
         { index: 2, document_id: 'd6', chunk_id: 'c3', filename: ar ? 'ملخص Chapter 3 (1).pdf' : 'Summary الفصل 3 (1).pdf', similarity: 0.8 },
@@ -176,6 +180,9 @@ export default async function AskPreview({
     // Big item 10, Ask follow-up 3 (the owner's iPhone, 2026-12-13): an answer whose eight sources all name the
     // same file with no known page. Listed only when `?open=c7` opens it, so every other Ask image keeps its history.
     ...(sp.open === 'c7' ? [{ id: 'c7', kb_id: 'k1', created_at: new Date(Date.UTC(2026, 9, 19, 18, 0)).toISOString(), knowledge_bases: { name: kbs[0].name } }] : []),
+    // Big item 10, Ask follow-up 4: c7's answer now cites [1], [3] and [5] of its eight "Book 3" sources, one pill. Check 44's
+    // eight narrow pills on one row move to c8: eight short files, each cited once. Listed only when `?open=c8` opens it.
+    ...(sp.open === 'c8' ? [{ id: 'c8', kb_id: 'k1', created_at: new Date(Date.UTC(2026, 9, 18, 18, 0)).toISOString(), knowledge_bases: { name: kbs[0].name } }] : []),
   ]
   // G2: a source's page, as the route sends it: [start, end, kind], or none.
   const chem = (i: number, id: string, f: string, sim: number, p?: [number, number, 'page' | 'slide']) => ({
@@ -203,10 +210,16 @@ export default async function AskPreview({
     ],
     c1: conversation,
     // Ask follow-up 3: c1's first question and answer, with eight sources from one file and no page, as the
-    // route sends them (one per retrieved passage, MATCH_COUNT 8). design-c's check 44 reads it (askpills.mjs).
+    // route sends them (one per retrieved passage, MATCH_COUNT 8). Follow-up 4: its answer cites [1], [3] and [5], one
+    // pill "[1] [3] [5] Book 3" (the owner's own example); design-c's check 45 reads it (askcited.mjs, askc-reopen).
     c7: [
       conversation[0],
-      { ...conversation[1], citations: Array.from({ length: 8 }, (_, i) => chem(i + 1, 'b3', 'Book 3.docx', 0.9 - i * 0.02)) },
+      { ...conversation[1], content: cite(ANSWER_1, '[1][3][5]'), citations: Array.from({ length: 8 }, (_, i) => chem(i + 1, 'b3', 'Book 3.docx', 0.9 - i * 0.02)) },
+    ],
+    // Ask follow-up 4: eight files "Book 1" to "Book 8", no page, each cited once: eight narrow pills (check 44, askpills.mjs).
+    c8: [
+      conversation[0],
+      { ...conversation[1], content: cite(ANSWER_1, '[1][2][3][4][5][6][7][8]'), citations: Array.from({ length: 8 }, (_, i) => chem(i + 1, `b${i + 1}`, `Book ${i + 1}.docx`, 0.9 - i * 0.02)) },
     ],
     c6: [
       { role: 'user', content: ar ? 'ما الفرق بين الوسط الحسابي والوسيط؟' : 'What is the difference between the mean and the median?' },

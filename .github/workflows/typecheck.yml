@@ -444,6 +444,12 @@ jobs:
       - name: Verify a file name with a chapter number reads in order, on every site that shows one (register #124)
         run: node --experimental-strip-types scripts/verify-filename-display.mjs
 
+      # Big item 10, Ask follow-up 4: one source pill per file the answer cites, with
+      # its own markers; no pill for an uncited file or a declined answer, no
+      # "Sources" line over an answer citing nothing. Red on main (44 failures).
+      - name: Verify Ask's source pills are the cited files only, one per file (big item 10, Ask follow-up 4)
+        run: node --experimental-strip-types scripts/verify-ask-cited.mjs
+
       # 2026-11-03 phone test: a subject name is shown in its own direction (a
       # Latin name truncates at its own end) and stays one piece in a sentence.
       - name: Verify a subject name reads in its own direction wherever it is shown (UserName)

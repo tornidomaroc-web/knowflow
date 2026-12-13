@@ -25,13 +25,17 @@
  * the number.
  *
  * Screens (ar and en, light and dark; render.mjs makes the four jobs), the
- * conversation `?view=app&open=c7` (eight "Book 3" sources, no page):
+ * conversation `?view=app&open=c8` (eight short files "Book 1" to "Book 8",
+ * each cited once, no page). Until big item 10's Ask follow-up 4 they opened
+ * c7, eight "Book 3" sources: a pill is now one per cited file, so c7 shows
+ * ONE pill "[1] [3] [5] Book 3" (check 45, askcited.mjs) and the eight
+ * narrow pills of the owner's iPhone need eight files:
  *   askp-8-360   the web at 360 x 800 (Android Chrome)
  *   askp-8-390   shell 2 at 390 x 844
  *   askp-8-393   shell 1 (build 8) at 393 x 852, the owner's size
  *   askp-8-430   shell 2 at 430 x 932
  * Every one is new (same: false); BEFORE is main's picture of the same URL,
- * which has no c7 (main opens no conversation there).
+ * which has no c8 (main opens no conversation there).
  *
  * CHECK 44 (askPillsMeasure, both sides, every Ask screen; judged on AFTER):
  *   (a) in every source pill, the "[n]" and the first letter of the name share
@@ -76,7 +80,7 @@ export const MAIN_PILL_CSS = [
 
 export function askPillsScreens(add, { APP, PHONE, ANDROID, A360 }) {
   const APP2 = APP.replace(/KnowFlowApp\/1$/, 'KnowFlowApp/2');
-  const q = (platform) => ({ platform, view: 'app', open: 'c7' });
+  const q = (platform) => ({ platform, view: 'app', open: 'c8' });
   const o = (more) => ({ askp: true, pr4: 'ask', same: false, grow: true, ...more });
   add('askp-8-360', 'preview/ask', q('web'), ANDROID, o({ view: A360 }));
   add('askp-8-390', 'preview/ask', q('native'), APP2, o({ native: true }));

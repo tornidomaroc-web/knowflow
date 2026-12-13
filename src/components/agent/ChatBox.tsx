@@ -360,6 +360,7 @@ export function ChatBox({ kbId, kbName, kbIcon = null, materials = [], initialCo
             sourcesLabel={t.dashboard.agent.sources}
             pageLabels={t.dashboard.agent}
             readingDir={safeLocale === 'ar' ? 'rtl' : 'ltr'}
+            refusal={t.dashboard.agent.refused}
             isStreaming={isLoading && m.role === 'assistant' && i === messages.length - 1}
           />
           {m.offer && <ProOfferButton />}
