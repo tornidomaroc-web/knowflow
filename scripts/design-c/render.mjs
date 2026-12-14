@@ -519,6 +519,16 @@ for (const state of ['delete', 'deleting', 'deleteFailed']) {
 // Big item 8 (pricing.mjs): /pricing and its checkout error on the web, the app's request for it; check 40.
 // Registered after every marking of check 22, each screen same: false (main's /pricing is the old page).
 pricingScreens(add, { APP, SAFARI, DESK, DESKTOP });
+// /app, the Meta campaign's destination (2026-12-14): new screens (same: false; main has no such page), for
+// every generic check (contrast, 44 pt targets, line breaks, Arabic shaping, Latin runs), at 390, at the owner's
+// 393 x 852, at 360 and at a desk; and the app's request for it, which must land on /login (the dashboard's
+// bounce), as the landing's and /pricing's do. Its own rules (the response per user agent, the exact link, no
+// redirect, WebKit) are scripts/app-page/check.mjs, in app-page.yml.
+add('apppage-web', 'app', {}, SAFARI, { same: false });
+add('apppage-web-393', 'app', {}, SAFARI, { view: { ...PHONE, width: 393, height: 852, deviceScaleFactor: 3 }, same: false });
+add('apppage-web-360', 'app', {}, SAFARI, { view: A360_VIEW, same: false });
+add('apppage-desk', 'app', {}, DESK, { view: DESKTOP, targets: false, same: false });
+add('apppage-app', 'app', {}, APP, { lands: 'login', same: false });
 // Big item 10 (askwidth.mjs): below md the answer card takes the conversation's width, the subject line folds
 // away once there is an answer, the composer's bottom padding is 12 px. So every Ask screen below 768 px that
 // check 22 held leaves it on purpose (named in the log); every Ask screen at 1280 stays held to main's picture.

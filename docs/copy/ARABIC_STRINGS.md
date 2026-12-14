@@ -1,7 +1,7 @@
 # Every Arabic UI string, by screen
 
-Generated 2026-12-11 by `scripts/export-arabic-strings.mjs` from
-`src/lib/i18n/locales/ar.ts` and `en.ts`. **572 Arabic strings.**
+Generated 2026-12-14 by `scripts/export-arabic-strings.mjs` from
+`src/lib/i18n/locales/ar.ts` and `en.ts`. **578 Arabic strings.**
 
 How to use it: rewrite the Arabic column in a friendly voice for young
 students; keep every `{placeholder}` exactly as it is (it is filled by the
@@ -95,6 +95,17 @@ file is not read by the app.
 | `cta.title` | جاهز لمذاكرة أذكى؟ | Ready to study smarter? |
 | `cta.button` | ابدأ مجانًا | Start free |
 | `cta.note` | باقة مجانية · بلا بطاقة بنكية | Free plan · No credit card |
+
+## appPage (`appPage`)
+
+| Key | العربية | English |
+|---|---|---|
+| `appPage.eyebrow` | KnowFlow على iPhone | KnowFlow for iPhone |
+| `appPage.button` | حمّله من App Store | Download on the App Store |
+| `appPage.webTitle` | لا تستخدم iPhone؟ | Not on iPhone? |
+| `appPage.webDesc` | KnowFlow يعمل في المتصفح أيضًا، على أندرويد وعلى الكمبيوتر. | KnowFlow also works in the browser, on Android and on a computer. |
+| `appPage.webCta` | افتحه في المتصفح | Open it in the browser |
+| `appPage.credit` | iPhone علامة تجارية و App Store علامة خدمة لشركة Apple Inc. | iPhone is a trademark and App Store is a service mark of Apple Inc. |
 
 ## Footer (`footer`)
 

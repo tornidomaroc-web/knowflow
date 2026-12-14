@@ -78,6 +78,17 @@ export const ar: Translation = {
     button: "ابدأ مجانًا",
     note: "باقة مجانية · بلا بطاقة بنكية"
   },
+  // `/app`, the Meta campaign's destination (public v6, PROPOSED, awaiting the
+  // owner's review). The title and the line under it are hero.title and
+  // howItWorks.steps[2].desc; only these six are new.
+  appPage: {
+    eyebrow: "KnowFlow على iPhone",
+    button: "حمّله من App Store",
+    webTitle: "لا تستخدم iPhone؟",
+    webDesc: "KnowFlow يعمل في المتصفح أيضًا، على أندرويد وعلى الكمبيوتر.",
+    webCta: "افتحه في المتصفح",
+    credit: "iPhone علامة تجارية و App Store علامة خدمة لشركة Apple Inc."
+  },
   footer: {
     privacy: "الخصوصية",
     terms: "الشروط",
