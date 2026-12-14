@@ -45,8 +45,11 @@ concurrency:
 jobs:
   probe:
     name: iOS inset probe, contentInset automatic vs never (no secrets)
-    # Standard label only: the repository is public, so it is free.
-    runs-on: macos-26
+    # Standard label only: the repository is public, so it is free. macos-15,
+    # not macos-26: four attempts on macos-26 (run 49356124645) never got a
+    # runner (capacity). The job uses the newest Xcode this image ships and
+    # prints it, the runtime, the device and the measured top inset first.
+    runs-on: macos-15
     timeout-minutes: 60
     env:
       NEXT_TELEMETRY_DISABLED: '1'
@@ -58,6 +61,21 @@ jobs:
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
           persist-credentials: false
+
+      - name: Toolchain this image provides (printed and saved before any reading)
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/out"
+          ls -d /Applications/Xcode*.app || true
+          x=$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -E 'Xcode_[0-9.]+\.app$' | sort -V | tail -n 1 || true)
+          if [ -n "$x" ]; then sudo xcode-select -s "$x/Contents/Developer"; fi
+          {
+            echo "image: ${ImageOS:-?} ${ImageVersion:-?}"
+            echo "xcode-select: $(xcode-select -p)"
+            xcodebuild -version | tr '\n' ' '; echo
+            echo "iOS simulator runtimes:"
+            xcrun simctl list runtimes | grep -i ios || echo "(none)"
+          } | tee "$RUNNER_TEMP/out/env.txt"
 
       # The owner's phone is 393 x 852 with a 59 pt top inset. Pick that class
       # by name (never the newest-sorted device: ios-smoke landed on a Pro Max),
@@ -82,7 +100,7 @@ jobs:
           fi
           udid=${pick%%|*}
           echo "UDID=$udid" >> "$GITHUB_ENV"
-          echo "device: $pick"
+          echo "device: $pick" | tee -a "$RUNNER_TEMP/out/env.txt"
           defaults write com.apple.iphonesimulator "DevicePreferences.$udid.ConnectHardwareKeyboard" -bool false || true
           nohup xcrun simctl boot "$udid" > "$RUNNER_TEMP/boot.log" 2>&1 &
 
@@ -306,6 +324,9 @@ jobs:
                   seen=$n
                   name=$(tail -n 1 "$f" | python3 -c 'import json,sys; print(json.loads(sys.stdin.readline())["step"])')
                   xcrun simctl io "$UDID" screenshot "$RUNNER_TEMP/out/shots/$tag-$(printf %02d "$seen")-$name.png" >/dev/null 2>&1 || true
+                  if [ "$tag" = A-c1 ] && [ "$seen" = 1 ]; then
+                    tail -n 1 "$f" | python3 -c 'import json,sys; l=json.loads(sys.stdin.readline()); r=json.loads(l["result"]); n=l.get("native") or {}; print("measured safe-area top: env(safe-area-inset-top)=%s css px, webView.safeAreaInsets.top=%s pt, window=%s pt, screen.height=%s, innerHeight=%s" % (r.get("envTop"), n.get("safeTop"), n.get("winSafeTop"), r.get("screenH"), r.get("innerH")))' | tee -a "$RUNNER_TEMP/out/env.txt" || true
+                  fi
                   echo "$tag step $seen ($name): $(tail -n 1 "$f" | python3 -c 'import json,sys; l=json.loads(sys.stdin.readline()); print(json.dumps({"r": l["result"][:600], "native": l.get("native")}))')"
                   touch "$(dirname "$f")/ack-$seen"
                 fi
