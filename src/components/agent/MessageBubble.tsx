@@ -1,4 +1,4 @@
-import { Children, Fragment, type ReactNode } from 'react';
+import { Children, Fragment, useCallback, type ReactNode } from 'react';
 import Link from 'next/link';
 import ReactMarkdown from 'react-markdown';
 import { readsRightToLeft, splitLatinGroups } from '@/lib/latin-groups';
@@ -7,6 +7,7 @@ import { FileName } from '@/components/ui/FileName';
 import { ClayChipFile } from '@/components/clay/ClayIcons';
 import { isolatedPageLabel, pageLabelParts, type ChunkPages, type PageLabelStrings } from '@/lib/citation-pages';
 import { citedFiles, endsWithRefusal } from '@/lib/cited-sources';
+import { fitPillNames } from '@/components/agent/pill-name-fit';
 
 export interface Citation extends ChunkPages {
   index: number;
@@ -132,6 +133,11 @@ export function MessageBubble({ role, content, isStreaming, citations, sourceHre
   // an answer that cites nothing.
   const files = isUser || isStreaming || endsWithRefusal(content, refusal) ? [] : citedFiles(content, citations);
   const rtl = readsRightToLeft(content);
+  // Follow-up 5: the pill row's ref, the same function while the pills stay the same, so
+  // the re-render every streamed chunk causes does not read every pill again.
+  const pillsKey = files.map((f) => `${f.first.chunk_id}:${f.first.filename}:${f.markers.join(',')}`).join('|');
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the pills, not on the files array (a new array every render)
+  const fitRef = useCallback((row: HTMLDivElement | null) => fitPillNames(row), [pillsKey]);
   const iso = isUser ? (c: ReactNode) => c : (c: ReactNode) => answerText(c, rtl);
   const isoBlock = isUser ? (c: ReactNode) => c : (c: ReactNode) => answerText(c, rtl, true);
   return (
@@ -199,8 +205,11 @@ export function MessageBubble({ role, content, isStreaming, citations, sourceHre
                 stays dir="ltr" (register #124): "[1]" sits left of the name in
                 both languages, and FileName keeps the name one unit. */}
             {/* max-w-full: a name that does not wrap must not widen the row past
-                the answer's column (it ends with an ellipsis instead). */}
-            <div className="max-w-full flex flex-wrap gap-2 px-1" dir="ltr">
+                the answer's column (it ends with an ellipsis instead).
+                Follow-up 5: fitPillNames (pill-name-fit.ts) keeps a name whole
+                when the engine gave its box a hair less than its text, as
+                WebKit on the owner's iPhone did ("[1] Book..."). */}
+            <div className="max-w-full flex flex-wrap gap-2 px-1" dir="ltr" ref={fitRef}>
               {files.map((f, i) => {
                 // Follow-up 4: the pill is the file's; its link, name and chip
                 // are those of the source the answer cites first. Its markers
@@ -246,7 +255,7 @@ export function MessageBubble({ role, content, isStreaming, citations, sourceHre
                     {/* The same text nodes as before ("[", n, "] "), so a pill with one
                         marker draws exactly as main did: one node "[1] " moves Latin
                         names by a sub-pixel (design-c check 22, ask-latin-desk). */}
-                    {f.markers.map((n, k) => <Fragment key={n}>{k ? ' [' : '['}{n}{k === f.markers.length - 1 ? '] ' : ']'}</Fragment>)}<FileName name={c.filename} inline withoutExtension className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap" />
+                    {f.markers.map((n, k) => <Fragment key={n}>{k ? ' [' : '['}{n}{k === f.markers.length - 1 ? '] ' : ']'}</Fragment>)}<FileName name={c.filename} inline withoutExtension className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap data-[kf-fits]:overflow-visible data-[kf-fits]:[text-overflow:clip]" />
                   </span>
                 );
                 const page = runs.length === 1 ? runs[0] : null;

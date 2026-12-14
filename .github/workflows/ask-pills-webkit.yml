@@ -1,0 +1,127 @@
+name: ask-pills-webkit
+
+# CHECK 46 (big item 10, Ask follow-up 5): the Ask source pills in WEBKIT.
+# design-c draws every screen in Chrome with static per-weight Rubik files
+# pinned; the iPhone draws them in WebKit with the site's variable Rubik. The
+# owner's iPhone showed "[1] Book..." on a pill with room for "[1] Book 3",
+# and neither the engine nor the font of the phone is in design-c. This job
+# builds main (BEFORE) and this commit (AFTER), serves both on the runner,
+# and scripts/design-c/askpills-webkit.mjs opens the real Ask screen
+# (`preview/ask?view=app&open=c7|c8|c9`) in Playwright's WebKit, Arabic and
+# English, at 360, 393 and 430 pt, DPR 3, with the fonts the app serves. It
+# fails on any AFTER finding, and when its shortfall case does not flag
+# main's pills (a blind check). A small separate job: design-c already runs
+# for more than an hour.
+#
+# NO SECRET. The Supabase values are placeholders pointing at a closed local
+# port: the preview routes make no Supabase call. Nothing is deployed and no
+# production data is read. Linux only.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/components/agent/**'
+      - 'src/components/ui/FileName.tsx'
+      - 'src/lib/file-name-display.ts'
+      - 'src/lib/cited-sources.ts'
+      - 'src/app/*/preview/ask/**'
+      - 'src/app/globals.css'
+      - 'tailwind.config.ts'
+      - 'scripts/design-c/askpills-webkit.mjs'
+      - '.github/workflows/ask-pills-webkit.yml'
+  workflow_dispatch:
+    inputs:
+      before_ref:
+        description: 'what BEFORE is built from (default main)'
+        type: string
+        required: false
+        default: 'main'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ask-pills-webkit-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  webkit:
+    name: Ask pills in WebKit, before and after (no secrets)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder-not-a-key
+      NEXT_PUBLIC_SITE_URL: http://127.0.0.1:3000
+    steps:
+      - name: Check out this commit
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+          path: after
+
+      # The same validation design-c uses: only a plain branch, tag or SHA
+      # reaches the next checkout, through env, never the input as shell text.
+      - name: The BEFORE ref is a plain branch, tag or commit (never shell text)
+        id: before
+        env:
+          BEFORE_REF: ${{ github.event.pull_request.base.sha || inputs.before_ref || 'main' }}
+        run: node after/scripts/design-c/check-before-ref.mjs
+
+      - name: Check out the base (main)
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+          path: before
+          ref: ${{ steps.before.outputs.ref }}
+
+      - name: Install both, locked
+        run: |
+          node --version
+          (cd after && npm ci --no-audit --no-fund)
+          (cd before && npm ci --no-audit --no-fund)
+
+      - name: Build both
+        run: |
+          (cd after && npx next build)
+          (cd before && npx next build)
+
+      - name: Serve both and wait until each preview route answers
+        run: |
+          set -eu
+          (cd after && nohup npx next start -p 3000 > "$RUNNER_TEMP/after.log" 2>&1 &)
+          (cd before && NEXT_PUBLIC_SITE_URL=http://127.0.0.1:3001 nohup npx next start -p 3001 > "$RUNNER_TEMP/before.log" 2>&1 &)
+          for port in 3000 3001; do
+            for i in $(seq 1 60); do
+              code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/en/preview/ask?platform=native&view=app" || true)
+              if [ "$code" = "200" ]; then echo "$port up after $i tries"; break; fi
+              if [ "$i" = "60" ]; then cat "$RUNNER_TEMP/after.log" "$RUNNER_TEMP/before.log"; exit 1; fi
+              sleep 1
+            done
+          done
+
+      - name: Playwright and its WebKit, pinned, outside the apps
+        run: |
+          npm install --prefix "$RUNNER_TEMP/pw" --no-audit --no-fund --ignore-scripts playwright@1.63.0
+          (cd "$RUNNER_TEMP/pw" && npx playwright install --with-deps webkit)
+
+      - name: Check 46 on both sides
+        working-directory: after
+        env:
+          PW_DIR: ${{ runner.temp }}/pw
+        run: node scripts/design-c/askpills-webkit.mjs --out "$RUNNER_TEMP/ask-pills-webkit"
+
+      - name: Keep the report and the pill rows
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ask-pills-webkit
+          path: ${{ runner.temp }}/ask-pills-webkit
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Server logs
+        if: always()
+        run: tail -n 30 "$RUNNER_TEMP/after.log" "$RUNNER_TEMP/before.log" || true

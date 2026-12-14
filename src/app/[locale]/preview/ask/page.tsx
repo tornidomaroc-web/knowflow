@@ -183,6 +183,9 @@ export default async function AskPreview({
     // Big item 10, Ask follow-up 4: c7's answer now cites [1], [3] and [5] of its eight "Book 3" sources, one pill. Check 44's
     // eight narrow pills on one row move to c8: eight short files, each cited once. Listed only when `?open=c8` opens it.
     ...(sp.open === 'c8' ? [{ id: 'c8', kb_id: 'k1', created_at: new Date(Date.UTC(2026, 9, 18, 18, 0)).toISOString(), knowledge_bases: { name: kbs[0].name } }] : []),
+    // Ask follow-up 5 (the owner's iPhone, 2026-12-13 22:09): ONE file cited once, no page, so ONE pill "[1] Book 3",
+    // which WebKit drew as "[1] Book..." (check 46, askpills-webkit.mjs). Listed only when `?open=c9` opens it.
+    ...(sp.open === 'c9' ? [{ id: 'c9', kb_id: 'k1', created_at: new Date(Date.UTC(2026, 9, 17, 18, 0)).toISOString(), knowledge_bases: { name: kbs[0].name } }] : []),
   ]
   // G2: a source's page, as the route sends it: [start, end, kind], or none.
   const chem = (i: number, id: string, f: string, sim: number, p?: [number, number, 'page' | 'slide']) => ({
@@ -220,6 +223,11 @@ export default async function AskPreview({
     c8: [
       conversation[0],
       { ...conversation[1], content: cite(ANSWER_1, '[1][2][3][4][5][6][7][8]'), citations: Array.from({ length: 8 }, (_, i) => chem(i + 1, `b${i + 1}`, `Book ${i + 1}.docx`, 0.9 - i * 0.02)) },
+    ],
+    // Ask follow-up 5: the owner's answer, one source "Book 3" cited once, no page: one pill.
+    c9: [
+      conversation[0],
+      { ...conversation[1], content: cite(ANSWER_1, '[1]'), citations: [chem(1, 'b3', 'Book 3.docx', 0.9)] },
     ],
     c6: [
       { role: 'user', content: ar ? 'ما الفرق بين الوسط الحسابي والوسيط؟' : 'What is the difference between the mean and the median?' },
