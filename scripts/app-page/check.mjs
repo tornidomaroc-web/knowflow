@@ -31,7 +31,8 @@
  * PART 2, THE DRAWING, in WebKit (Playwright's, the engine of the iPhone and
  * of Instagram's browser there) and in Chrome, signed out, at 393 x 852
  * (DPR 3, a phone's user agent) and 1280 x 800, /app and /en/app:
- *   - the page stays where it was opened for 4 s: one document, the same
+ *   - the page stays where it was opened for 4 s: one document request,
+ *     the same document (a mark set on it is still there), the same
  *     address, and no request left the origin;
  *   - the button is whole inside the first screen, at least 44 pt tall, and
  *     its DOM href is the link, byte for byte; the web link is 44 pt too;
@@ -215,9 +216,13 @@ if (!process.env.PW_DIR) {
           const offOrigin = [];
           const docs = [];
           page.on('request', (q) => { const u = q.url(); if (!u.startsWith(BASE + '/') && !u.startsWith('data:') && !u.startsWith('blob:')) offOrigin.push(u); });
-          page.on('framenavigated', (fr) => { if (fr === page.mainFrame()) docs.push(fr.url()); });
+          // A document is a navigation REQUEST of the main frame. `framenavigated` also fires for the router's own
+          // history.replaceState at hydration (same document, same address), which the first run of this check counted.
+          page.on('request', (q) => { if (q.isNavigationRequest() && q.frame() === page.mainFrame()) docs.push(q.url()); });
           const res = await page.goto(BASE + path, { waitUntil: 'load' });
           await page.evaluate(() => document.fonts.ready.then(() => true));
+          // A mark on this document: gone after 4 s only if another document took its place.
+          await page.evaluate(() => { window.__kfSameDocument = true; });
           await page.waitForTimeout(4000);
           const m = await page.evaluate(() => {
             const box = (e) => { if (!e) return null; const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, width: r.width, height: r.height }; };
@@ -231,11 +236,12 @@ if (!process.env.PW_DIR) {
               dir: root ? getComputedStyle(root).direction : null, theme: document.documentElement.getAttribute('data-theme'),
               h1: (document.querySelector('main h1') || {}).innerText || null,
               refresh: !!document.querySelector('meta[http-equiv="refresh" i]'),
+              sameDocument: window.__kfSameDocument === true,
             };
           });
           const f = [];
           if (!res || res.status() !== 200) f.push(`HTTP ${res ? res.status() : 'none'}`);
-          if (m.href !== BASE + path || docs.length !== 1) f.push(`the page moved: now ${m.href}, ${docs.length} document(s) ${JSON.stringify(docs)}`);
+          if (m.href !== BASE + path || docs.length !== 1 || !m.sameDocument) f.push(`the page moved: now ${m.href}, ${docs.length} document(s) ${JSON.stringify(docs)}`);
           if (offOrigin.length) f.push(`requests left the origin: ${offOrigin.slice(0, 5).join(', ')}`);
           if (m.refresh) f.push('a meta refresh in the DOM');
           if (m.buttonHref !== LINK) f.push(`the button's DOM href is ${JSON.stringify(m.buttonHref)}`);
