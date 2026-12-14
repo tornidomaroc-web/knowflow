@@ -23,8 +23,9 @@
  * ("[1] [3] [5] Book 3"), their page runs (data-kf-page-runs), the materials
  * they link to, and whether the "Sources" line is drawn, against FIXTURES'
  * `want`. Main draws one pill per retrieved passage and a pill under a
- * declined answer, so every fixture must FAIL on BEFORE: a fixture that
- * passes there would prove nothing, and fails the run (render.mjs).
+ * declined answer, so every fixture had to FAIL on BEFORE while #383 was open.
+ * That hold is retired now #383 is on main (Ask follow-up 5, render.mjs): main
+ * passes them, and check 45 judges AFTER only.
  *
  * The same FIXTURES are rendered with react-dom/server by
  * scripts/verify-ask-cited.mjs (tier 0, the typecheck job).

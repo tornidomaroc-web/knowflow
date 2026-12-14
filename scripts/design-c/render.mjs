@@ -2045,11 +2045,13 @@ for (const k of ['owner', 'height', 'side']) {
   if (!c.ran || c.caught !== c.ran) never(`check 44's forced case "${k}" was caught on ${c.caught} of ${c.ran} AFTER render(s), want all of at least one`);
   else console.log(`check 44's forced case "${k}" was caught on ${c.caught} of ${c.ran} AFTER render(s)`);
 }
-// Check 45: every fixture must fail on main (BEFORE), or it proves nothing.
+// Check 45: its fixtures had to fail on main (BEFORE) while #383 was open, or they proved nothing.
+// RETIRED by big item 10, Ask follow-up 5: #383 is on main (acf063f), so main's own pills are one per
+// cited file and every fixture now passes there (run 49177269757: 0 of 4 failed, each). Check 45 itself
+// still judges AFTER; only the must-fail-on-main hold is gone, as #382 retired #381's shift22 hold.
 for (const k of [...ASKC_FIXTURES.map((x) => x.key), 'reopen']) {
   const c = askcMain[k] || { ran: 0, failed: 0 };
-  if (!c.ran || c.failed !== c.ran) never(`check 45's fixture "${k}" failed on main in ${c.failed} of ${c.ran} BEFORE render(s), want all of at least one (it would prove nothing)`);
-  else console.log(`check 45's fixture "${k}" fails on main in ${c.failed} of ${c.ran} BEFORE render(s), as it must`);
+  console.log(`check 45's fixture "${k}" fails on main in ${c.failed} of ${c.ran} BEFORE render(s) (retired hold, information only)`);
 }
 if (PILL22.length && !pill22Seen.compared) never('check 22 (pill rules): no screen compared');
 else if (PILL22.length) console.log(`check 22 (pill rules): ${pill22Seen.same} of ${pill22Seen.compared} render(s) are main plus the pill rules; ${pill22Seen.moved} differ from main as it is: ${pill22Seen.movedNames.join(', ') || 'none'}`);
