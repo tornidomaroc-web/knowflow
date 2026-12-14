@@ -87,6 +87,16 @@ export const en = {
     button: "Start free",
     note: "Free plan · No credit card"
   },
+  // `/app`, the Meta campaign's destination. The title and the line under it
+  // are hero.title and howItWorks.steps[2].desc; only these six are new.
+  appPage: {
+    eyebrow: "KnowFlow for iPhone",
+    button: "Download on the App Store",
+    webTitle: "Not on iPhone?",
+    webDesc: "KnowFlow also works in the browser, on Android and on a computer.",
+    webCta: "Open it in the browser",
+    credit: "iPhone is a trademark and App Store is a service mark of Apple Inc."
+  },
   footer: {
     privacy: "Privacy",
     terms: "Terms",

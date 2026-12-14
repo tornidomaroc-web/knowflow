@@ -80,6 +80,28 @@ export async function middleware(request: NextRequest) {
 
   const locale = pathLocale(pathname);
 
+  // 0. `/app`, THE ONE ADDRESS WITHOUT A LOCALE THAT IS A PAGE (2026-12-14).
+  //    A Meta ad points at tryknowflow.com/app and its reviewer and crawler
+  //    (facebookexternalhit) must be answered 200 at that address, with no
+  //    hop: so it is REWRITTEN to the Arabic page (the campaign is Arabic;
+  //    /en/app is the English one), never redirected by language. Nothing
+  //    else runs for it: no session read (the page is public and static, and
+  //    an ad's traffic should not wait on the auth server) and no language
+  //    cookie (opening an ad is not choosing a language).
+  //    The app's own shell is sent to the dashboard, as for the landing and
+  //    /pricing below: the page invites to the App Store and to the web
+  //    sign-up, and neither belongs inside the app (Apple 3.1.1(a)).
+  if (pathname === '/app') {
+    const url = request.nextUrl.clone();
+    if (platformFromHeaders((name) => request.headers.get(name)) === 'native') {
+      url.pathname = `/${getLocale(request)}/dashboard`;
+      url.search = '';
+      return NextResponse.redirect(url, 307);
+    }
+    url.pathname = '/ar/app';
+    return NextResponse.rewrite(url);
+  }
+
   // 1. i18n redirect first if no locale
   if (!locale) {
     const target = getLocale(request);
@@ -93,8 +115,9 @@ export async function middleware(request: NextRequest) {
   //    `KnowFlowApp/<n>` in its user agent. Three things follow, and each only
   //    TAKES something away, so a forged marker in a browser costs that
   //    browser the same and grants nothing:
-  //    - the marketing root and /pricing, calls to action toward a purchase
-  //      outside in-app purchase (Apple 3.1.1(a)), are sent to the dashboard,
+  //    - the marketing root, /pricing and /app, calls to action toward a
+  //      purchase outside in-app purchase (Apple 3.1.1(a)) or toward the App
+  //      Store the student is already in, are sent to the dashboard,
   //      which `updateSession` bounces to /login without a session;
   //    - the prerendered pages a signed-out student meets (login, signup, the
   //      legal and marketing pages) are REWRITTEN to their `/native/` twin, a
@@ -111,7 +134,7 @@ export async function middleware(request: NextRequest) {
   //    they are rendered per request already, so nothing is cached there.
   const native = platformFromHeaders((name) => request.headers.get(name)) === 'native';
   const rest = pathname.slice(`/${locale}`.length).replace(/\/$/, '');
-  if (native && (rest === '' || rest === '/pricing')) {
+  if (native && (rest === '' || rest === '/pricing' || rest === '/app')) {
     const url = request.nextUrl.clone();
     url.pathname = `/${locale}/dashboard`;
     url.search = '';

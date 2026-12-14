@@ -44,6 +44,7 @@ const NEXT_SERVER = `
 export class NextResponse {
   constructor() { this.kind = 'next'; this.jar = new Map(); this.cookies = { set: (n, v, o) => this.jar.set(n, { value: v, ...o }) }; }
   static redirect(url, status) { return { kind: 'redirect', location: String(url), status }; }
+  static rewrite(url) { return { kind: 'rewrite', to: String(url) }; }
   static next() { return new NextResponse(); }
 }`;
 const SUPABASE_MW = `
@@ -238,6 +239,41 @@ for (const [path, have, want] of [['/en', 'ar', 'en'], ['/ar', 'en', 'ar'], ['/e
   }
   console.error(`#136 language-crossing links found: ${crossings}`);
   check(crossings >= 7, `#136 expected at least 7 language-crossing links (header x2, sidebar, mobile nav, settings, 404 x2), found ${crossings}`);
+}
+
+// `/app`, the Meta campaign's destination (2026-12-14): the one address without a
+// language that is answered in place. Whatever the browser asks for and whatever
+// it remembers, the web gets the Arabic page by a REWRITE (200 at /app, no hop, no
+// cookie written, no session read); only the app's own shell is redirected, to the
+// dashboard, as for the landing. Its neighbours are still sent to their language.
+{
+  const COOKIE = i18n.LOCALE_COOKIE ?? 'kf-locale';
+  const META = { 'user-agent': 'facebookexternalhit/1.1', accept: '*/*' };
+  const APP = { 'user-agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 KnowFlowApp/2' };
+  for (const [name, init] of [
+    ["Meta's crawler", { headers: META }],
+    ['an English browser', { acceptLanguage: 'en-US,en;q=0.9' }],
+    ['a remembered English', { acceptLanguage: 'en-US', cookie: { [COOKIE]: 'en' } }],
+    ['an Arabic browser', { acceptLanguage: 'ar-SA,ar;q=0.9' }],
+  ]) {
+    const r = await middleware(request('/app?fbclid=x', init));
+    console.error(`/app + ${name} -> ${r.kind} ${r.to ?? r.location ?? ''}`);
+    check(r.kind === 'rewrite' && new URL(r.to).pathname === '/ar/app', `/app for ${name} was not rewritten to /ar/app: ${r.kind} ${r.to ?? r.location ?? ''}`);
+    check(r.kind !== 'rewrite' || new URL(r.to).search === '?fbclid=x', `/app for ${name} lost its query`);
+    check(!r.jar, `/app for ${name} carries a cookie jar: nothing may be written for an ad's visit`);
+  }
+  for (const [path, cookie, want] of [['/app', {}, '/ar/dashboard'], ['/app', { [COOKIE]: 'en' }, '/en/dashboard'], ['/ar/app', {}, '/ar/dashboard'], ['/en/app', {}, '/en/dashboard']]) {
+    const r = await middleware(request(path, { headers: { ...PAGE_LOAD, ...APP }, cookie }));
+    check(r.kind === 'redirect' && r.status === 307 && new URL(r.location).pathname === want, `${path} from the app's shell went to ${r.kind} ${r.location ?? r.to ?? ''}, expected 307 ${want}`);
+  }
+  for (const path of ['/ar/app', '/en/app']) {
+    const r = await middleware(request(path, { cookie: { [COOKIE]: path.slice(1, 3) } }));
+    check(r.kind === 'next', `${path} on the web is not served as it is: ${r.kind}`);
+  }
+  for (const [path, want] of [['/apps', '/ar/apps'], ['/app/x', '/ar/app/x'], ['/application', '/ar/application']]) {
+    const r = await middleware(request(path, { headers: META }));
+    check(r.kind === 'redirect' && new URL(r.location).pathname === want, `${path} went to ${r.kind} ${r.location ?? r.to ?? ''}, expected a redirect to ${want}`);
+  }
 }
 
 // No fallback restates 'en' anywhere a locale is resolved.
