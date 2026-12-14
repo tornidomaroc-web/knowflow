@@ -208,7 +208,9 @@ const reset = ({ tier = 'free', spent = 0, consent = true, ledgerDown = false } 
   state.embeds = 0;
   state.modelCalls = 0;
   state.ledgerDown = ledgerDown;
-  state.ledger = spent > 0 ? [{ user_id: USER, kind: 'answer', usd: spent, estimated: false, at: new Date(Date.UTC(2026, 10, 14)).toISOString() }] : [];
+  state.ledger = spent > 0 ? [{ user_id: USER, kind: 'answer', usd: spent, estimated: false, at: new Date(new Date().getTime() - 3600e3).toISOString() }] : [];
+  // ^ an hour before the real clock (the route's window runs on it), never a fixed date: a row dated
+  //   2026-11-14 left the 30-day window on 2026-12-14 and failed 12 checks on every branch (Ask follow-up 5).
   // A row from before the window and one of another user never count.
   state.ledger.push({ user_id: USER, kind: 'answer', usd: 9, estimated: false, at: '2020-01-01T00:00:00.000Z' });
   state.ledger.push({ user_id: 'someone-else', kind: 'answer', usd: 9, estimated: false, at: new Date().toISOString() });
