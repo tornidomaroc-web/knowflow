@@ -567,6 +567,12 @@ console.log(`check 22, held to main plus the pill rules (big item 10, Ask follow
 const ASKC_RELEASED = [];
 for (const s of SCREENS) if (s.same && s.key === 'ask-history-desk') { s.same = false; ASKC_RELEASED.push(s.key); }
 console.log(`check 22, released on purpose (big item 10, Ask follow-up 4): ${ASKC_RELEASED.length} screen(s): ${ASKC_RELEASED.join(', ') || 'none'}`);
+// Public v7 (2026-12-15): the demo card's Arabic body lost its currency, one line shorter at 390. The ARABIC
+// landing leaves check 22 on purpose (named in the log); the English landing, whose card did not change, stays
+// held to main's picture. `sameExcept` releases a screen for the locales it names and no other.
+const DEMO_RELEASED = [];
+for (const s of SCREENS) if (s.same !== false && (s.key === 'landing' || s.key === 'landing-desk')) { s.sameExcept = ['ar']; DEMO_RELEASED.push(`ar ${s.key}`); }
+console.log(`check 22, released on purpose (public v7, the demo card without a currency): ${DEMO_RELEASED.length} screen(s): ${DEMO_RELEASED.join(', ') || 'none'}`);
 askPillsScreens(add, { APP, PHONE, ANDROID: ANDROID_UA, A360: A360_VIEW });
 // Then check 45's screens, each new (same: false): five answers typed into the real ChatBox and answered in the page,
 // and the reopened conversation c7 (the owner's case).
@@ -1982,7 +1988,7 @@ for (const job of JOBS) {
     if (side === 'after' && r.orphans?.unpretty?.length) for (const u of r.orphans.unpretty) console.log(`       text-wrap: pretty undone (main's rule): ${u}`);
   }
   // Check 22 (camera.mjs): a drop-zone screen drawn with shell 1 or the web is the same picture on both sides.
-  if (job.s.same) {
+  if (job.s.same && !(job.s.sameExcept || []).includes(job.locale)) {
     const same = await sameCheck(browser, join(out, 'before', `${job.name}.png`), join(out, 'after', `${job.name}.png`));
     sameSeen.compared++;
     if (same.same) sameSeen.same++;
