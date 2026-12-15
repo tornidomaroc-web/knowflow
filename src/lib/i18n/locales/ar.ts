@@ -59,10 +59,14 @@ export const ar: Translation = {
     two files it actually read. Do not "improve" the wording: it would stop
     being true. File-level provenance on his ruling — the chips name the file,
     never the page; register #16 stays out of this pass.
+    Public v7 (2026-12-15, owner-approved): the currency is gone from the
+    body, so the card fits a student in Saudi Arabia, the Gulf or Morocco
+    alike. The numbers and the reasoning are unchanged; the English never
+    named a currency.
   */
   answer: {
     question: "كم كمّية التعادل في التمرين الثاني؟",
-    body: "40 وحدة. نقسم التكاليف الثابتة (600 درهم) على هامش المساهمة (15 درهمًا للوحدة). عند هذا العدد لا ربح ولا خسارة.",
+    body: "40 وحدة. نقسم التكاليف الثابتة (600) على هامش المساهمة (15 للوحدة). عند هذا العدد لا ربح ولا خسارة.",
     files: ["مبادئ الاقتصاد الجزئي.pdf", "تمارين محلولة - الفصل 3.pdf"]
   },
   howItWorks: {
@@ -87,7 +91,7 @@ export const ar: Translation = {
     webTitle: "لا تستخدم iPhone؟",
     webDesc: "KnowFlow يعمل في المتصفح أيضًا، على أندرويد وعلى الكمبيوتر.",
     webCta: "افتحه في المتصفح",
-    credit: "iPhone علامة تجارية و App Store علامة خدمة لشركة Apple Inc."
+    credit: "iPhone علامة تجارية وApp Store علامة خدمة لشركة Apple Inc."
   },
   footer: {
     privacy: "الخصوصية",

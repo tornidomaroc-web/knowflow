@@ -1,6 +1,6 @@
 # Every Arabic UI string, by screen
 
-Generated 2026-12-14 by `scripts/export-arabic-strings.mjs` from
+Generated 2026-12-15 by `scripts/export-arabic-strings.mjs` from
 `src/lib/i18n/locales/ar.ts` and `en.ts`. **578 Arabic strings.**
 
 How to use it: rewrite the Arabic column in a friendly voice for young
@@ -69,7 +69,7 @@ file is not read by the app.
 | Key | العربية | English |
 |---|---|---|
 | `answer.question` | كم كمّية التعادل في التمرين الثاني؟ | What is the break-even quantity in exercise two? |
-| `answer.body` | 40 وحدة. نقسم التكاليف الثابتة (600 درهم) على هامش المساهمة (15 درهمًا للوحدة). عند هذا العدد لا ربح ولا خسارة. | 40 units. Fixed costs of 600 divided by a margin of 15 per unit. At that point there is no profit and no loss. |
+| `answer.body` | 40 وحدة. نقسم التكاليف الثابتة (600) على هامش المساهمة (15 للوحدة). عند هذا العدد لا ربح ولا خسارة. | 40 units. Fixed costs of 600 divided by a margin of 15 per unit. At that point there is no profit and no loss. |
 | `answer.files[0]` | مبادئ الاقتصاد الجزئي.pdf | Microeconomics-Principles.pdf |
 | `answer.files[1]` | تمارين محلولة - الفصل 3.pdf | Solved-Exercises-Ch3.pdf |
 
@@ -105,7 +105,7 @@ file is not read by the app.
 | `appPage.webTitle` | لا تستخدم iPhone؟ | Not on iPhone? |
 | `appPage.webDesc` | KnowFlow يعمل في المتصفح أيضًا، على أندرويد وعلى الكمبيوتر. | KnowFlow also works in the browser, on Android and on a computer. |
 | `appPage.webCta` | افتحه في المتصفح | Open it in the browser |
-| `appPage.credit` | iPhone علامة تجارية و App Store علامة خدمة لشركة Apple Inc. | iPhone is a trademark and App Store is a service mark of Apple Inc. |
+| `appPage.credit` | iPhone علامة تجارية وApp Store علامة خدمة لشركة Apple Inc. | iPhone is a trademark and App Store is a service mark of Apple Inc. |
 
 ## Footer (`footer`)
 

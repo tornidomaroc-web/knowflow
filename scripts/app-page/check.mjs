@@ -38,6 +38,11 @@
  *     its DOM href is the link, byte for byte; the web link is 44 pt too;
  *   - nothing overflows sideways; Arabic is laid out right to left;
  *   - a full-page screenshot of each.
+ * The landing, /ar and /en, which shares the demo card (answer.*), is drawn in
+ * the same engines, widths and themes: 200 where it was opened, the card
+ * whole inside the window's width, no sideways overflow, the right direction,
+ * a full-page screenshot. On both pages the card names no currency (public
+ * v7, 2026-12-15), with the old dirham card as its forced case.
  * FORCED CASES, so the checks are not blind: on one render a meta refresh, a
  * changed href (one byte), and a third-party script are planted in the
  * served HTML (in memory) and each must be flagged.
@@ -191,6 +196,17 @@ if (arHtml) {
   }
 }
 
+// ── The demo card names no currency (public v7, 2026-12-15) ─────────────────
+// The ad's audience is in Saudi Arabia, the Gulf and Morocco; the card's worked
+// answer (answer.*, shared by /app and the landing) must fit all of them.
+const CURRENCY = /درهم|دراهم|ريال|دينار|جنيه|ليرة|ر\.س|د\.إ|\b(MAD|SAR|AED|KWD|QAR|BHD|OMR|USD|EUR|dirhams?|riyals?|dinars?|dollars?|euros?)\b|[$€£¥]/i;
+function cardFindings(text) {
+  const hit = text.match(CURRENCY);
+  return hit ? [`the demo card names a currency: "${hit[0]}"`] : [];
+}
+// Forced case: the card as it read before v7 must be flagged.
+need(cardFindings('40 وحدة. نقسم التكاليف الثابتة (600 درهم) على هامش المساهمة (15 درهمًا للوحدة).').length > 0, 'forced case "the dirham card": flagged');
+
 // ── PART 2 ───────────────────────────────────────────────────────────────────
 if (!process.env.PW_DIR) {
   need(httpOnly, 'PW_DIR is not set: the WebKit and Chrome renders did not run (pass --http-only to allow)');
@@ -226,6 +242,7 @@ if (!process.env.PW_DIR) {
           await page.waitForTimeout(4000);
           const m = await page.evaluate(() => {
             const box = (e) => { if (!e) return null; const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, width: r.width, height: r.height }; };
+            const card = document.querySelector('.hero-card');
             const b = document.querySelector('a[data-kf-app-store]');
             const w = document.querySelector('[data-kf-app-web] a');
             const root = document.querySelector('[data-kf-app-page]');
@@ -237,9 +254,11 @@ if (!process.env.PW_DIR) {
               h1: (document.querySelector('main h1') || {}).innerText || null,
               refresh: !!document.querySelector('meta[http-equiv="refresh" i]'),
               sameDocument: window.__kfSameDocument === true,
+              card: box(card), cardText: card ? card.textContent : null,
             };
           });
-          const f = [];
+          const f = [...cardFindings(m.cardText || '')];
+          if (!m.card) f.push('no demo card');
           if (!res || res.status() !== 200) f.push(`HTTP ${res ? res.status() : 'none'}`);
           if (m.href !== BASE + path || docs.length !== 1 || !m.sameDocument) f.push(`the page moved: now ${m.href}, ${docs.length} document(s) ${JSON.stringify(docs)}`);
           if (offOrigin.length) f.push(`requests left the origin: ${offOrigin.slice(0, 5).join(', ')}`);
@@ -255,6 +274,42 @@ if (!process.env.PW_DIR) {
           await page.screenshot({ path: join(out, `${key}.png`), fullPage: true });
           report.renders.push({ key, path, ...m, offOrigin, docs, findings: f });
           need(f.length === 0, `${key} (${path}): stays put, the button whole in the first screen with the exact link, no overflow${f.length ? ' -> ' + f.join('; ') : ''}`);
+          await ctx.close();
+        }
+      }
+      // The landing shares the demo card (answer.*): drawn here too, so WebKit sees it.
+      for (const [path, expect] of [['/ar', AR], ['/en', EN]]) {
+        for (const theme of ['light', 'dark']) {
+          const key = `${engine}-${width}-landing-${expect.lang}-${theme}`;
+          const opts = { ...view, locale: 'ar-SA' };
+          if (engine === 'chrome') delete opts.isMobile;
+          const ctx = await browser.newContext(opts);
+          if (theme === 'dark') await ctx.addCookies([{ name: 'kf-theme', value: 'dark', url: BASE }]);
+          const page = await ctx.newPage();
+          const res = await page.goto(BASE + path, { waitUntil: 'load' });
+          await page.evaluate(() => document.fonts.ready.then(() => true));
+          await page.waitForTimeout(1500); // the card's reveal beats end inside this
+          const m = await page.evaluate(() => {
+            const c = document.querySelector('.hero-card');
+            const r = c && c.getBoundingClientRect();
+            return {
+              href: location.href, innerW: innerWidth, scrollW: document.documentElement.scrollWidth,
+              dir: getComputedStyle(document.querySelector('main') || document.body).direction,
+              card: r ? { top: r.top, bottom: r.bottom, left: r.left, right: r.right, height: r.height } : null,
+              cardText: c ? c.textContent : null,
+            };
+          });
+          const f = [];
+          if (!res || res.status() !== 200) f.push(`HTTP ${res ? res.status() : 'none'}`);
+          if (m.href !== BASE + path) f.push(`the page moved: now ${m.href}`);
+          if (!m.card) f.push('no demo card');
+          else if (m.card.left < 0 || m.card.right > m.innerW) f.push(`the demo card leaves the window: ${JSON.stringify(m.card)}`);
+          f.push(...cardFindings(m.cardText || ''));
+          if (m.scrollW > m.innerW) f.push(`the page is ${m.scrollW} wide in a ${m.innerW} window`);
+          if (m.dir !== expect.dir) f.push(`laid out ${m.dir}, want ${expect.dir}`);
+          await page.screenshot({ path: join(out, `${key}.png`), fullPage: true });
+          report.renders.push({ key, path, ...m, findings: f });
+          need(f.length === 0, `${key} (${path}): the landing's demo card drawn whole, no currency, no overflow${f.length ? ' -> ' + f.join('; ') : ''}`);
           await ctx.close();
         }
       }
