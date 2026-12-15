@@ -551,6 +551,14 @@ jobs:
       - name: Verify the session cookies' flags on the real success 307 and every writer (register #135)
         run: node --experimental-strip-types scripts/verify-session-cookies.mjs
 
+      # The REAL middleware through the REAL @supabase/ssr and auth-js, GoTrue's
+      # answers stubbed: a signed-out dashboard request whose session read
+      # cleared a dead session (or rotated one) is redirected to the same login
+      # page carrying those Set-Cookie headers with the library's own options,
+      # and nothing about who is redirected or where changes.
+      - name: Verify the signed-out dashboard redirect carries the cookies the session read wrote
+        run: node --experimental-strip-types scripts/verify-middleware-cookies.mjs
+
       # Apple 5.1.2(i), STORE_PATH.md S4: the REAL four AI routes refuse an
       # account without the permission before any counter, storage, ingestion,
       # embedding or model call, let one with it through, still serve a stored

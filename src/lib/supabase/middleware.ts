@@ -37,7 +37,16 @@ export async function updateSession(request: NextRequest) {
     const locale = dashboardMatch[1];
     const url = request.nextUrl.clone();
     url.pathname = `/${locale}/login`;
-    return NextResponse.redirect(url);
+    // The redirect is a NEW response, so it must carry what `getUser()` just
+    // wrote through `setAll`: for a dead refresh token or a session GoTrue no
+    // longer knows, the clearing of every session chunk (value '', Max-Age=0);
+    // after a refresh whose user read then failed, the rotated session. Without
+    // them the browser sends the dead token again to /login, which asks GoTrue
+    // once more and logs "Invalid Refresh Token" a second time. Held by
+    // scripts/verify-middleware-cookies.mjs.
+    const redirect = NextResponse.redirect(url);
+    for (const c of supabaseResponse.cookies.getAll()) redirect.cookies.set(c);
+    return redirect;
   }
 
   return supabaseResponse;
