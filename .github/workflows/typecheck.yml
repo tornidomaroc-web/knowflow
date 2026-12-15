@@ -263,6 +263,14 @@ jobs:
       - name: Verify the iPhone safe areas are declared and used (register #96)
         run: node --experimental-strip-types scripts/verify-safe-areas.mjs
 
+      # iOS 1.1.1, Ask follow-up 7: the shell's web view adds no scroll-view inset
+      # (capacitor.config.ts contentInset 'never', the committed iOS copy too), and
+      # ios-smoke and ios-signed-in assert one web-keyboard open and close leaves
+      # the page where it was; scripts/ios/keyboard_proof.py --self-test feeds the
+      # #385 readings ('automatic' must fail, 'never' must pass).
+      - name: Verify the iOS content inset is never and the keyboard cycle is asserted
+        run: node --experimental-strip-types scripts/verify-content-inset.mjs
+
       # Sign in with Apple, item 4f PR 1 (native, app only, no web OAuth): the plugin
       # gate, the nonce, signInWithIdToken and the first-sign-in name, the ES256 client
       # secret, the code exchange and revoke against stubs (wrong sub, expired code,
