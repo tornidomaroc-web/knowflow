@@ -92,6 +92,16 @@ name: ios-smoke
 #      before the notification prompt (proof 6) can sit over the app. The
 #      assertions are scripts/ios/review_proof.py, whose --self-test plants
 #      a wrong reading for each (verify-apple-native.mjs runs it).
+#   15. The web keyboard leaves the page where it was (iOS 1.1.1, Ask
+#      follow-up 7): the built shell's capacitor.config.json says
+#      contentInset "never", and on the sign-up twin one open and close of a
+#      software keyboard raised by focus() on a field planted where the Ask
+#      composer sits leaves innerHeight, a fixed bottom:0 marker and (the
+#      page fitting) scrollTop and the title's top as they were. With
+#      'automatic' the page stayed scrolled by the 34 pt bottom inset
+#      (probe #385, run 49377373697). scripts/ios/keyboard_proof.py holds the
+#      steps and the assertions; its --self-test feeds the #385 readings
+#      (verify-content-inset.mjs runs it).
 # A screenshot is taken at every new line of smoke.jsonl, and the app's log
 # is kept, so the record is pictures and text, not a green tick alone.
 #
@@ -264,6 +274,11 @@ jobs:
             test "$d" = "applinks:tryknowflow.com webcredentials:tryknowflow.com " || { echo "FAIL: $c com.apple.developer.associated-domains is [$d], not applinks:tryknowflow.com webcredentials:tryknowflow.com"; exit 1; }
             echo "12. $c: CODE_SIGN_ENTITLEMENTS = $ent, com.apple.developer.associated-domains = [$d]"
           done
+          # Proof 15: the shell reads contentInset from the copy of the config
+          # inside the app (Capacitor 8.5.2, CAPInstanceDescriptor.swift).
+          inset=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["ios"].get("contentInset"))' "$app/capacitor.config.json")
+          test "$inset" = "never" || { echo "FAIL: the built shell's contentInset is [$inset], not never"; exit 1; }
+          echo "15. the built shell's capacitor.config.json: contentInset = $inset"
           echo "info simulator binary __entitlements section: $(otool -s __TEXT __entitlements "$app/App" 2>/dev/null | grep -c . || true) line(s) (unsigned build; informational)"
 
       # Proof 7. What Apple scans is a device binary, so the check reads an
@@ -328,6 +343,11 @@ jobs:
           udid=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; c=[(r,x["udid"],x["name"]) for r,v in d.items() if "iOS" in r for x in v if x["name"].startswith("iPhone")]; c.sort(); print(c[-1][1])')
           test -n "$udid"
           echo "simulator: $(xcrun simctl list devices available | grep "$udid")"
+          # The web keyboard (proof 15, iOS 1.1.1): with the Mac's keyboard
+          # connected the simulator shows no software keyboard for a focused
+          # field, so it is disconnected before the boot, as probe #385 did.
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false || true
+          defaults write com.apple.iphonesimulator "DevicePreferences.$udid.ConnectHardwareKeyboard" -bool false || true
           xcrun simctl boot "$udid"
           xcrun simctl bootstatus "$udid" -b | tail -n 2
           echo "UDID=$udid" >> "$GITHUB_ENV"
@@ -377,6 +397,9 @@ jobs:
             {"name":"external-link","wait":5000,"js":"(function(){var a=document.querySelector('a[href^=\"https://github.com\"]');var planted=false;if(!a){a=document.createElement('a');a.href='https://github.com/tornidomaroc-web/knowflow';a.id='kf-offsite';a.textContent='kf-offsite';document.body.appendChild(a);planted=true}a.click();return 'clicked '+a.href+(planted?' (planted: the page has no off-site link since #302)':'')})()"}
           ]
           JSON
+          # Proof 15: the keyboard cycle on the sign-up twin, after the wording
+          # plants (scripts/ios/keyboard_proof.py writes the steps in).
+          python3 scripts/ios/keyboard_proof.py --insert smoke "$RUNNER_TEMP/steps.json" --after wording-unplant
           steps=$(base64 < "$RUNNER_TEMP/steps.json" | tr -d '\n')
           xcrun simctl install "$UDID" "$APP_PATH"
           # The container exists once the app is installed; asking before the
@@ -399,7 +422,8 @@ jobs:
           # 720 s: in-app Pro added five readings (the plugin's call and the
           # shell-2 wording plants), about 18 s each.
           # 780 s: proof 14 (in-app rating) added two readings.
-          for i in $(seq 1 780); do
+          # 900 s: proof 15 (the web keyboard) added eight.
+          for i in $(seq 1 900); do
             f=$(sf smoke.jsonl); n=0; [ -n "$f" ] && n=$(wc -l < "$f" | tr -d ' ')
             if [ "$n" -gt "$seen" ]; then
               seen=$n
@@ -736,6 +760,12 @@ jobs:
           for ok, msg, _ in smoke_checks(by, [open(p, errors="replace").read() for p in LOGS], BUILT):
               need(ok, msg)
           print(f"info review available: {str(by.get('review-read', {}).get('result', ''))[:160]}; built {BUILT}")
+          # Proof 15 (iOS 1.1.1): one web-keyboard open and close leaves the
+          # page where it was. scripts/ios/keyboard_proof.py.
+          from keyboard_proof import checks as keyboard_checks
+          for ok, msg, _ in keyboard_checks(by):
+              need(ok, "15. " + msg)
+          print(f"info kb: before {by.get('kb-before', {}).get('result')}; after {by.get('kb-after', {}).get('result')}")
           # The shell-2 wording rule (scripts/lib/app-wording.mjs, KF_PURCHASE_SRC):
           # purchase words inside an element marked data-kf-iap are not hits in
           # shell 2, and a pricing link is a hit even there.

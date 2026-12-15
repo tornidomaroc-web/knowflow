@@ -20,6 +20,15 @@ name: ios-signed-in
 # then fails the sheet reading but still withdraws it at its end, and the one
 # after is green.
 #
+# THE WEB KEYBOARD (iOS 1.1.1, Ask follow-up 7): on the English Ask screen the
+# run focuses the composer's own textarea (never a character typed, nothing
+# sent, no AI call), blurs it, and asserts innerHeight, a fixed bottom:0
+# marker, the tab bar's bottom, scrollTop and the title's top are what they
+# were before (scripts/ios/keyboard_proof.py; with contentInset 'automatic'
+# the page stayed 34 pt up, probe #385 run 49377373697). The simulator's
+# hardware keyboard is disconnected before the boot so the software keyboard
+# shows.
+#
 # SECRETS, AND WHERE THEY CAN BE READ. The reviewer account's e-mail and
 # password are the two secrets of the GitHub environment `reviewer`, which
 # deploys from `main` alone (gh api repos/{owner}/{repo}/environments/reviewer:
@@ -158,6 +167,11 @@ jobs:
           udid=$(xcrun simctl list devices available -j | PREFER="$PREFER" python3 -c 'import json,os,sys; p=os.environ.get("PREFER",""); d=json.load(sys.stdin)["devices"]; c=[(r,x["udid"],x["name"]) for r,v in d.items() if "iOS" in r for x in v if x["name"].startswith("iPhone") and p in x["name"]]; c.sort(); print(c[-1][1])')
           test -n "$udid"
           echo "UDID=$udid" >> "$GITHUB_ENV"
+          # The web keyboard (iOS 1.1.1): with the Mac's keyboard
+          # connected the simulator shows no software keyboard for a focused
+          # field, so it is disconnected before the boot, as probe #385 did.
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false || true
+          defaults write com.apple.iphonesimulator "DevicePreferences.$udid.ConnectHardwareKeyboard" -bool false || true
           nohup xcrun simctl boot "$udid" > "$RUNNER_TEMP/boot.log" 2>&1 &
           echo "boot of $udid started at $(date -u +%H:%M:%SZ)"
 
@@ -336,6 +350,9 @@ jobs:
             {"name":"restore-en","until":"/en/dashboard$","wait":4000,"js":"(function(){location.assign('/en/dashboard');return 'assigned /en/dashboard'})()"}
           ]
           JSON
+          # The web keyboard (iOS 1.1.1): one open and close on the English Ask
+          # screen, right after its mic reading (scripts/ios/keyboard_proof.py).
+          python3 scripts/ios/keyboard_proof.py --insert ask "$RUNNER_TEMP/steps.json" --after ask-voice
           steps=$(base64 < "$RUNNER_TEMP/steps.json" | tr -d '\n')
           xcrun simctl install "$UDID" "$APP_PATH"
           data=$(xcrun simctl get_app_container "$UDID" com.knowflow.app data)
@@ -350,7 +367,8 @@ jobs:
           seen=0
           # 420: the rating readings (item 4h) added two steps to the 54; run
           # 44858278267 took 404 s for this whole step at 360.
-          for i in $(seq 1 420); do
+          # 540: the web keyboard (iOS 1.1.1) added seven readings.
+          for i in $(seq 1 540); do
             f=$(sf smoke.jsonl); n=0; [ -n "$f" ] && n=$(wc -l < "$f" | tr -d ' ')
             if [ "$n" -gt "$seen" ]; then
               seen=$n
@@ -524,6 +542,12 @@ jobs:
           from review_proof import signed_in_checks
           for ok, msg, _ in signed_in_checks(by, open(sys.argv[3], errors="replace").read()):
               need(ok, msg)
+          # The web keyboard (iOS 1.1.1): the Ask composer focused and blurred
+          # once leaves the page where it was. scripts/ios/keyboard_proof.py.
+          from keyboard_proof import checks as keyboard_checks
+          for ok, msg, _ in keyboard_checks(by):
+              need(ok, msg)
+          need(re.search(r"/en/dashboard/agent$", url(P("kb-after"))), f"the keyboard cycle ran on the English Ask screen: {P('kb-after').get('href')}")
           # Step Wording-1: the legal and site twins and the main screens in
           # Arabic too, each read on the page it was sent to (a bounce to the
           # login page would read clean and prove nothing).

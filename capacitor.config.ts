@@ -51,7 +51,20 @@ const config: CapacitorConfig = {
     // the camera to it (`cameraAllowed`); build 8 says 1 and is never offered
     // it, because iOS ends an app that opens the camera without that string.
     appendUserAgent: 'KnowFlowApp/2',
-    contentInset: 'automatic',
+    // NEVER (iOS 1.1.1, Ask follow-up 7): UIKit adds no inset of its own to
+    // the web view's scroll view; the page alone clears the notch, the status
+    // bar and the home indicator, by env(safe-area-inset-*) under
+    // viewport-fit=cover (src/lib/viewport.ts, DashboardShell, MobileNav,
+    // SiteHeader). 'automatic' (since #241) left a 34 pt bottom inset on the
+    // scroll view, and after one open and close of a web keyboard the page
+    // stayed scrolled by it: title 34 pt up under the status bar, innerHeight
+    // 852 -> 818, the tab bar lifted 34 pt (probe #385, run 49377373697,
+    // iPhone 16, iOS 26.2). 'never' is also Capacitor 8.5.2's default
+    // (CAPInstanceDescriptor.m), written out so the value is read, not
+    // inherited. ios-smoke and ios-signed-in assert a keyboard cycle leaves
+    // the geometry unchanged (scripts/ios/keyboard_proof.py). Users get it
+    // only with a new build: the config ships inside the binary.
+    contentInset: 'never',
   },
   android: {
     appendUserAgent: 'KnowFlowApp/2',
