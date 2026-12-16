@@ -141,8 +141,8 @@ function bodyFindings(html, { lang, dir, signup, ogUrl }) {
 
 // ── PART 1 ───────────────────────────────────────────────────────────────────
 const report = { link: LINK, base: BASE, site: SITE, http: {}, renders: [], forced: [] };
-const AR = { lang: 'ar', dir: 'rtl', signup: '/ar/signup', ogUrl: `${SITE}/app` };
-const EN = { lang: 'en', dir: 'ltr', signup: '/en/signup', ogUrl: `${SITE}/en/app` };
+const AR = { lang: 'ar', dir: 'rtl', signup: '/ar/signup', ogUrl: `${SITE}/app`, switchTo: '/en/app' };
+const EN = { lang: 'en', dir: 'ltr', signup: '/en/signup', ogUrl: `${SITE}/en/app`, switchTo: '/ar/app' };
 let firstHash = null;
 let arHtml = '';
 for (const [name, ua] of Object.entries(UAS)) {
@@ -255,6 +255,8 @@ if (!process.env.PW_DIR) {
               refresh: !!document.querySelector('meta[http-equiv="refresh" i]'),
               sameDocument: window.__kfSameDocument === true,
               card: box(card), cardText: card ? card.textContent : null,
+              // The header's language switch, bar and menu, AFTER hydration: the twin, never the landing.
+              switchHrefs: [...document.querySelectorAll('header a[hreflang]')].map((a) => a.getAttribute('href')),
             };
           });
           const f = [...cardFindings(m.cardText || '')];
@@ -271,6 +273,7 @@ if (!process.env.PW_DIR) {
           if (m.scrollW > m.innerW) f.push(`the page is ${m.scrollW} wide in a ${m.innerW} window`);
           if (m.dir !== expect.dir) f.push(`laid out ${m.dir}, want ${expect.dir}`);
           if ((m.theme || 'light') !== theme) f.push(`drawn in ${m.theme || 'light'}, asked ${theme}`);
+          if (m.switchHrefs.length !== 2 || m.switchHrefs.some((h) => h !== expect.switchTo)) f.push(`the language switch goes to ${JSON.stringify(m.switchHrefs)}, want ${expect.switchTo} twice`);
           await page.screenshot({ path: join(out, `${key}.png`), fullPage: true });
           report.renders.push({ key, path, ...m, offOrigin, docs, findings: f });
           need(f.length === 0, `${key} (${path}): stays put, the button whole in the first screen with the exact link, no overflow${f.length ? ' -> ' + f.join('; ') : ''}`);

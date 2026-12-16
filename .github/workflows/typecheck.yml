@@ -158,6 +158,12 @@ jobs:
       - name: Verify one default locale, the remembered choice and the in-app switch (register #83)
         run: node --experimental-strip-types scripts/verify-locale-default.mjs
 
+      # HANDOFF 056 E (2026-12-15). The public header's language switch lands on
+      # the page's own twin for every (site) page, and /app (the Meta campaign's
+      # page, no locale in its address) on /en/app, never the /en landing.
+      - name: Verify the language switch keeps the page, /app included
+        run: node --experimental-strip-types scripts/verify-lang-switch.mjs
+
       # Register #46 (the toggle) and three items #101 held. Executes the inline
       # theme boot script against a fake document, and checks that nothing pins
       # the theme, that color-scheme and the Arabic tracking resets are set, and
