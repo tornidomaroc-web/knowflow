@@ -59,8 +59,8 @@
  *     pricing.checkout.misconfigured; still 572); 578 after /app, the
  *     Meta campaign's page, added the six of appPage, PROPOSED in public
  *     v6 on 2026-12-14 and awaiting the owner's review; 579 after the
- *     summary ceiling fix added dashboard.summary.errors.tooLong, a DRAFT
- *     wired for review, docs/copy-drafts/summary_too_long.md).
+ *     summary ceiling fix added dashboard.summary.errors.notCounted, a DRAFT
+ *     wired for review, docs/copy-drafts/summary_not_counted.md).
  *  7. RETIRED KEYS. A key the app no longer has is listed in RETIRED with the
  *     ruling that removed it. Its rows stay in the batch files, which are the
  *     owner's approved record and are never edited; they are read and checked

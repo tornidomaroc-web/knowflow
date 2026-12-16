@@ -438,7 +438,7 @@ file is not read by the app.
 | `dashboard.summary.errors.notEnoughText` | في هذا الملف نص قليل جدًا، فلا يمكن تلخيصه. | There isn't enough text in this material to summarize. |
 | `dashboard.summary.errors.limit` | استعملت كل ملخصات اليوم. | You've reached today's summary limit. |
 | `dashboard.summary.errors.temporary` | لم نستطع كتابة الملخّص الآن. جرّب بعد قليل. | Couldn't create the summary right now. Please try again shortly. |
-| `dashboard.summary.errors.tooLong` | هذا الملف أطول من أن يُلخَّص دفعة واحدة. ارفعه أجزاءً أصغر، ثم لخّص كل جزء. | This file is too long to summarize in one go. Upload it in smaller parts, then summarize each part. |
+| `dashboard.summary.errors.notCounted` | لم نستطع كتابة الملخّص هذه المرة، ولم تُحسب هذه المحاولة من ملخّصات اليوم. جرّب مرة أخرى الآن. | Couldn't create the summary this time, and this try didn't count toward today's summaries. You can try again now. |
 | `dashboard.summary.errors.connection` | انقطع الاتصال. تأكد من الإنترنت وجرّب مرة أخرى. | Connection failed. Check your connection and try again. |
 
 ## Signed-in app: quiz (`dashboard.quiz`)

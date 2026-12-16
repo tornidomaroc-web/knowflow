@@ -22,7 +22,7 @@
  *       replaces (600 x 3.7 x 1.3 x 1.5) was reached twice on production by one
  *       student's Arabic summary. It must still hold the budget with the full
  *       1.5 overrun margin; a summary that hits it is, by register #114,
- *       refused rather than saved (scripts/verify-summary-too-long.mjs).
+ *       refused rather than saved (scripts/verify-summary-not-counted.mjs).
  *   (d) THE PRICE, ON BOTH CARDS. Haiku 5.5 is 0.10/0.50 per MTok up to 100,000
  *       prompt tokens and 0.50/2.50 above it. The route's own input cap
  *       (120,000 characters, about 110,000 Haiku 5.5 tokens of Arabic) is OVER
@@ -330,9 +330,7 @@ for (const [label, reply, billed] of [
   const r = await call('summary', reply);
   const stored = r.ops.filter((o) => o.op === 'insert' || o.op === 'update');
   check(`${label}: nothing stored`, stored.length === 0, JSON.stringify(stored));
-  // max_tokens: 422 summary-too-long (the same input fails again); any other stop: the retryable 502.
-  const wantStatus = reply.stop_reason === 'max_tokens' ? 422 : 502;
-  check(`${label}: ${wantStatus}, and no summary text reaches the student`, r.status === wantStatus && !('summary' in JSON.parse(r.text)), `status=${r.status} body=${r.text.slice(0, 120)}`);
+  check(`${label}: 502, and no summary text reaches the student`, r.status === 502 && !('summary' in JSON.parse(r.text)), `status=${r.status} body=${r.text.slice(0, 120)}`);
   check(`${label}: no study event, and the daily counter moved exactly once`, r.events.length === 0 && r.counter === 1, `events=${r.events} counter=${r.counter}`);
   const want = billed ? ref55(tk(reply.usage)) : 0;
   const got = r.spend.filter((s) => s.kind === 'summary').reduce((a, s) => a + s.usd, 0);

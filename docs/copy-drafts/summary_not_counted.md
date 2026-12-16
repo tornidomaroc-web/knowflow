@@ -1,33 +1,32 @@
-# Summary too long: strings (DRAFT, awaiting the owner)
+# Summary not counted: strings (DRAFT, awaiting the owner)
 
 **Status: DRAFT.** Wired in the code for review; the owner approves (or rewrites)
 before merge. On approval: one batch file under `docs/copy/` records both rows,
 and this file is marked approved.
 
 Rules held: Modern Standard Arabic, short, no Latin word inside an Arabic
-sentence, no plan, upgrade, price or free word, no number, no em dash, and no
-"try again later": the same file fails the same way again.
+sentence, no plan, upgrade, price or free word, no number, no em dash.
 
-## 1. The red line when the summary came out longer than the ceiling
+## 1. The retry line when a summary try was not saved and was not counted
 
-Where: under the summary button, in red, when `/api/summarize` answers 422
-with `code: "summary-too-long"` (the model reached the 8,192-token ceiling,
-`stop_reason: max_tokens`; nothing is saved). Code:
-`dashboard.summary.errors.tooLong` in `src/lib/i18n/locales/{ar,en}.ts`,
+Where: under the summary button, in red, when `/api/summarize` answers 502
+with `code: "summary-not-counted"`. That is any try that was not saved (the
+model stopped at the 8,192-token ceiling, refused, returned nothing, or the call
+failed) when the server read today's saved summaries, so the try did not use
+one of the day's summaries, and the next try is allowed. Code:
+`dashboard.summary.errors.notCounted` in `src/lib/i18n/locales/{ar,en}.ts`,
 chosen in `src/components/summary/SummarySection.tsx`.
 
 | | old (shown today on this failure) | new |
 |---|---|---|
-| ar | لم نستطع كتابة الملخّص الآن. جرّب بعد قليل. | هذا الملف أطول من أن يُلخَّص دفعة واحدة. ارفعه أجزاءً أصغر، ثم لخّص كل جزء. |
-| en | Couldn't create the summary right now. Please try again shortly. | This file is too long to summarize in one go. Upload it in smaller parts, then summarize each part. |
+| ar | لم نستطع كتابة الملخّص الآن. جرّب بعد قليل. | لم نستطع كتابة الملخّص هذه المرة، ولم تُحسب هذه المحاولة من ملخّصات اليوم. جرّب مرة أخرى الآن. |
+| en | Couldn't create the summary right now. Please try again shortly. | Couldn't create the summary this time, and this try didn't count toward today's summaries. You can try again now. |
 
 The old line (`dashboard.summary.errors.temporary`) is unchanged and still shown
-for every other failure (a failed call, a refusal, an empty reply), where a
-retry can work.
-
-Why no "this try was not counted": it is true whenever today's summaries can be
-read, but if that read fails the route falls back to the old rule (every try
-counts), and the line must never be false.
+on every other failure, including a 502 without the code: when today's saved
+summaries could not be read (the route then falls back to the old rule, every
+try counts, so "not counted" would be false) and when the next try would reach
+the pause in row 2.
 
 ## 2. The pause after many summaries did not finish today
 
@@ -46,8 +45,3 @@ longer uses one of the day's 5. Code: `SUMMARY_FAILURES_HEAD` in
 | then (existing, en) | | It resets in about {n} hours. |
 
 Modelled on the approved upload pause (`UPLOAD_FAILURES_HEAD`, app v8).
-
-## Not shown to the student
-
-The 422 body's English `error` ("This material is too long to summarize in one
-go.") is for logs and API readers; the section ignores it and shows row 1.

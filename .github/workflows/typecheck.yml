@@ -124,13 +124,15 @@ jobs:
         run: node --experimental-strip-types scripts/verify-summary-cutoff.mjs
 
       # 2026-12-16: an Arabic summary hit the old 4,329-token ceiling twice on
-      # production. Drives the REAL /api/summarize handler and the REAL
-      # enforceLimit (no network, no credential, no database, no model call):
-      # fails unless the ceiling is 8,192, a max_tokens reply is not saved, it
-      # does not use one of the day's summaries (attempts still bounded), and
-      # it maps to dashboard.summary.errors.tooLong, never "try again shortly".
-      - name: Verify a too-long summary is refused without using the day's count
-        run: node --experimental-strip-types scripts/verify-summary-too-long.mjs
+      # production, then finished on the third try. Drives the REAL
+      # /api/summarize handler and the REAL enforceLimit (no network, no
+      # credential, no database, no model call): fails unless the ceiling is
+      # 8,192, a max_tokens reply is not saved, an unsaved try does not use one
+      # of the day's summaries (attempts still bounded), its 502 carries
+      # summary-not-counted (mapped to dashboard.summary.errors.notCounted)
+      # only when the server knows it, and no tooLong key remains.
+      - name: Verify an unsaved summary try does not use the day's count
+        run: node --experimental-strip-types scripts/verify-summary-not-counted.mjs
 
       # Register #114, the quiz half. Cuts a valid quiz reply at every character
       # and drives the REAL /api/quiz/generate handler with each; fails if any cut

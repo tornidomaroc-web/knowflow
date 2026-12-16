@@ -11,7 +11,7 @@ import { modelUsd } from '@/lib/ai-allowance';
 import { responseBilled } from '@/lib/page-reader';
 import { checkAiAllowance, recordAiSpend } from '@/lib/ai-allowance-server';
 import { withServerTiming } from '@/lib/server-timing';
-import { keptSummariesToday, SUMMARY_TOO_LONG } from '@/lib/summary-allowance';
+import { keptSummariesToday, SUMMARY_NOT_COUNTED } from '@/lib/summary-allowance';
 import { utcDayStart } from '@/lib/upload-allowance';
 
 // Claude Haiku 5.5, MEASURED against Haiku 4.5 before it was chosen (big item 7
@@ -60,10 +60,11 @@ const MIN_CONTENT_CHARS = 200;
 //   - MAX_SUMMARY_TOKENS = 8,192: about 1,918 Arabic words at 4.27, 3.2x the
 //     budget. It is there so a runaway summary cannot run up the bill; it is
 //     not expected to bind. A summary that still hits it is refused below,
-//     never saved, and the student is told the file is too long for one
-//     summary (`summary-too-long`), not to try again: the same input hits the
-//     same ceiling again. That try does not use one of the day's summaries
-//     (src/lib/summary-allowance.ts).
+//     never saved, and that try does not use one of the day's summaries
+//     (src/lib/summary-allowance.ts). The overshoot is random, not a property
+//     of the document: the same 24,912-character document ran away twice and
+//     finished on the third try (about 1,840 output tokens), so the student is
+//     told to try again now, never to split the file.
 // WORST CASE PER SUMMARY at the 120,000-character input cap, on Haiku 5.5's card
 // (src/lib/ai-allowance.ts): the prompt is about 110,000 tokens, which is OVER
 // that card's 100,000-token line, so the LONG card prices it — about $0.055 in
@@ -74,8 +75,8 @@ const MIN_CONTENT_CHARS = 200;
 // the code needs to know which card applies — modelUsd picks it from the
 // response's own token counts — but the long card IS reachable from this route,
 // which is why it is written down.
-// scripts/verify-summary-too-long.mjs holds this ceiling, the refusal and the
-// day's count; scripts/verify-summary-cutoff.mjs holds the ceiling to the
+// scripts/verify-summary-not-counted.mjs holds this ceiling, the refusal and
+// the day's count; scripts/verify-summary-cutoff.mjs holds the ceiling to the
 // budget and scripts/verify-summary-model.mjs the model and both cards.
 const SUMMARY_WORD_BUDGET = 600;
 const MAX_SUMMARY_TOKENS = 8192;
@@ -219,6 +220,20 @@ async function handlePOST(request: Request) {
       return NextResponse.json({ error: limit.error, code: limit.code }, { status: limit.status });
     }
 
+    // Every 502 below is a try that was not saved. It carries
+    // SUMMARY_NOT_COUNTED only when the server knows the try did not use one
+    // of the day's summaries and the next one is allowed (enforceLimit read
+    // today's saved summaries); otherwise no code, and the section keeps the
+    // old "try again shortly" line, as before this change.
+    const unsavedTry = () =>
+      NextResponse.json(
+        {
+          error: 'Could not generate a summary right now. Please try again shortly.',
+          ...(limit.unsavedNotCounted ? { code: SUMMARY_NOT_COUNTED } : {}),
+        },
+        { status: 502 }
+      );
+
     // Long-document handling: single pass within the input cap. If the source is
     // larger we summarize its first INPUT_CHAR_CAP chars and mark the result
     // partial — an explicit, surfaced label (see summary_is_partial), never a
@@ -302,10 +317,7 @@ async function handlePOST(request: Request) {
       );
     } catch (e) {
       console.error('summarize: Claude call failed', e);
-      return NextResponse.json(
-        { error: 'Could not generate a summary right now. Please try again shortly.' },
-        { status: 502 }
-      );
+      return unsavedTry();
     }
 
     // ONLY A SUMMARY THE MODEL FINISHED IS EVER SAVED (register #114). A stored
@@ -315,10 +327,10 @@ async function handlePOST(request: Request) {
     // cutting it off, and any other reason (a refusal, a pause) is not a finished
     // summary either. A try that is not saved does not use one of the day's
     // summaries (the day's count is today's SAVED summaries, see enforceLimit
-    // above). `max_tokens` gets its own code: the same input hits the same
-    // ceiling again, so "try again shortly" would be false; the section shows
-    // `dashboard.summary.errors.tooLong` instead. Any other reason keeps the
-    // retryable 502. The `kf-usage` line above has already recorded the spend and
+    // above), and the 502 says so when the server knows it (unsavedTry). A
+    // `max_tokens` stop is the model overshooting its word budget at random,
+    // not a document too long for one summary: a retry can finish. The
+    // `kf-usage` line above has already recorded the spend and
     // `truncated`; this tagged line makes the refusal findable without matching
     // prose. The spend row stays: the call was billed, and the 30-day allowance
     // is what bounds a document that fails every time.
@@ -326,16 +338,7 @@ async function handlePOST(request: Request) {
       console.error(
         `[summary-incomplete] not saved: stop_reason=${stopReason} document_id=${document_id} locale=${lang}`
       );
-      if (stopReason === 'max_tokens') {
-        return NextResponse.json(
-          { error: 'This material is too long to summarize in one go.', code: SUMMARY_TOO_LONG },
-          { status: 422 }
-        );
-      }
-      return NextResponse.json(
-        { error: 'Could not generate a summary right now. Please try again shortly.' },
-        { status: 502 }
-      );
+      return unsavedTry();
     }
 
     // Runs once, on the value that gets stored (permanent). If stripping leaves
@@ -346,10 +349,7 @@ async function handlePOST(request: Request) {
     if (!summaryText) {
       // Empty model output — do not persist an empty summary (that would poison
       // the generate-once cache with a blank).
-      return NextResponse.json(
-        { error: 'Could not generate a summary right now. Please try again shortly.' },
-        { status: 502 }
-      );
+      return unsavedTry();
     }
 
     const generatedAt = new Date().toISOString();

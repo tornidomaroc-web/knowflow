@@ -25,7 +25,7 @@ import {
   uploadFailuresMessage,
 } from '@/lib/limit-messages';
 import { uploadVerdict } from '@/lib/upload-allowance';
-import { summaryVerdict } from '@/lib/summary-allowance';
+import { summaryVerdict, unsavedTryNotCounted } from '@/lib/summary-allowance';
 
 // Single source of truth: the kind list lives with the copy it must stay in step
 // with (src/lib/limit-messages.ts). Aliased, not restated, so a new kind cannot be
@@ -108,6 +108,15 @@ export interface LimitResult {
    * (the agent's text). The message itself is unchanged.
    */
   code?: typeof DAILY_LIMIT_REFUSAL;
+  /**
+   * Kind 'summary' with `keptSummaries` only, on an allow: true when today's
+   * saved summaries were read and the next try stays under the attempt
+   * ceiling, so a try that ends unsaved did not use one of the day's
+   * summaries and can be retried now (`unsavedTryNotCounted`,
+   * src/lib/summary-allowance.ts). False when the read failed (the old rule
+   * counted the try) or the next try would be refused.
+   */
+  unsavedNotCounted?: boolean;
 }
 
 /** The stable code of a refusal by the day's cap. */
@@ -186,7 +195,7 @@ export async function enforceLimit(
       return { allowed: false, status: 429, error: summaryFailuresMessage(locale, nextDailyReset(), new Date()) };
     }
     if (!after.allowed) return dailyDenial();
-    return { allowed: true, count: data };
+    return { allowed: true, count: data, unsavedNotCounted: unsavedTryNotCounted({ kept, attempts: data, cap }) };
   }
 
   if (data > cap) return dailyDenial();

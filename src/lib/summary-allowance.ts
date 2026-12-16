@@ -25,7 +25,7 @@
  * delete-and-summarize loops stop at the same ceiling. If number 1 cannot be
  * read, every earlier attempt counts as kept: exactly the rule before this.
  *
- * Pure, so scripts/verify-summary-too-long.mjs can hold it in the typecheck job.
+ * Pure, so scripts/verify-summary-not-counted.mjs can hold it in the typecheck job.
  */
 import { utcDayStart } from '@/lib/upload-allowance';
 
@@ -38,12 +38,25 @@ export function summaryAttemptCeiling(cap: number): number {
 }
 
 /**
- * The stable code of the route's refusal when the model reached the output
- * ceiling (`stop_reason: max_tokens`). The summary section maps it to
- * `dashboard.summary.errors.tooLong`, never to the "try again shortly" line:
- * the same input hits the same ceiling again.
+ * The stable code on the route's 502 when a try was not saved AND the server
+ * knows it did not use one of the day's summaries: today's saved summaries
+ * were read (so the day's count is that read, not the counter) and the next
+ * try is still under the attempt ceiling. The summary section maps it to
+ * `dashboard.summary.errors.notCounted`. Without it (the read failed and the
+ * old rule counted this try, or the next try would reach the pause) the
+ * section keeps `dashboard.summary.errors.temporary`.
  */
-export const SUMMARY_TOO_LONG = 'summary-too-long';
+export const SUMMARY_NOT_COUNTED = 'summary-not-counted';
+
+/**
+ * Whether a try that is not saved can honestly be called "not counted, try
+ * again now". `kept`: today's saved summaries read before this try, or null
+ * when unreadable. `attempts`: the atomic counter after this try.
+ */
+export function unsavedTryNotCounted(input: { kept: number | null; attempts: number; cap: number }): boolean {
+  const { kept, attempts, cap } = input;
+  return kept !== null && kept < cap && attempts < summaryAttemptCeiling(cap);
+}
 
 /** Today's (UTC) saved summaries, from rows of `documents.summary_generated_at`. Not an array: unreadable (null). */
 export function keptSummariesToday(rows: unknown, now: Date = new Date()): number | null {

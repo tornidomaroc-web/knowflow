@@ -273,7 +273,7 @@ export function uploadFailuresMessage(locale: Locale, resetAt: Date, now: Date =
   return join([UPLOAD_FAILURES_HEAD[locale], resetClause(locale, resetAt, now)]);
 }
 
-// DRAFT (docs/copy-drafts/summary_too_long.md), awaiting the owner's approval:
+// DRAFT (docs/copy-drafts/summary_not_counted.md), awaiting the owner's approval:
 // the refusal when the day's summary tries reach the ceiling
 // (src/lib/summary-allowance.ts), reached only when many of today's tries were
 // not saved. No number, nothing to buy.
