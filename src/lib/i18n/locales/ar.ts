@@ -412,6 +412,8 @@ export const ar: Translation = {
         notEnoughText: "في هذا الملف نص قليل جدًا، فلا يمكن تلخيصه.",
         limit: "استعملت كل ملخصات اليوم.",
         temporary: "لم نستطع كتابة الملخّص الآن. جرّب بعد قليل.",
+        // DRAFT, awaiting the owner (docs/copy-drafts/summary_too_long.md).
+        tooLong: "هذا الملف أطول من أن يُلخَّص دفعة واحدة. ارفعه أجزاءً أصغر، ثم لخّص كل جزء.",
         connection: "انقطع الاتصال. تأكد من الإنترنت وجرّب مرة أخرى."
       }
     },

@@ -11,6 +11,7 @@ import { useAiConsent } from '@/components/ai-consent/AiConsentProvider';
 import { noteSetback } from '@/lib/review/store';
 import { ClaySummary } from '@/components/clay/ClayIcons';
 import { useSingleFlight } from '@/lib/use-single-flight';
+import { SUMMARY_TOO_LONG } from '@/lib/summary-allowance';
 
 // Only the fields this section needs from a document. The subject page already
 // fetches these via `select('*')`, so a cached summary renders with NO API call
@@ -62,10 +63,14 @@ export function SummarySection({ doc }: { doc: SummaryDoc }) {
       if (!res.ok) {
         // Map each contract status to calm, honest Arabic/English copy. 429 stays
         // number-free (tier-agnostic; never implies unlimited). 5xx/502 are
-        // temporary and the button re-enables so the student can retry — we do
-        // NOT claim the retry is free (a failed generation may already have used
-        // a daily credit; see register #24).
+        // temporary and the button re-enables so the student can retry. A try
+        // that was not saved does not use one of the day's summaries
+        // (src/lib/summary-allowance.ts).
+        // The model reached the output ceiling: the same file fails the same
+        // way again, so never the "try again shortly" line.
+        const code = res.status === 422 ? await readRefusalCode(res) : null;
         const msg =
+          code === SUMMARY_TOO_LONG ? s.errors.tooLong :
           res.status === 401 ? s.errors.session :
           res.status === 404 ? s.errors.notFound :
           res.status === 409 ? s.errors.processing :

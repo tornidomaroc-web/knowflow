@@ -45,7 +45,9 @@ const MEASURED_AR_TOKENS_PER_WORD = 3.7;
 const TOKENIZER_FACTOR = {
   'claude-haiku-4-5-20251001': 1,
   'claude-haiku-4-5': 1,
-  'claude-haiku-5-5': 1.3,
+  // 4.27 / 3.7: the Arabic rate MEASURED on this model (big item 7 study run 2,
+  // arm S55c, median of 12 Arabic summaries), not the 1.3 assumed before it.
+  'claude-haiku-5-5': 4.27 / 3.7,
 };
 
 const state = { reply: null, request: null, updates: [] };

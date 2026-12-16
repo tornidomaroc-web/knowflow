@@ -435,6 +435,8 @@ export const en = {
         notEnoughText: "There isn't enough text in this material to summarize.",
         limit: "You've reached today's summary limit.",
         temporary: "Couldn't create the summary right now. Please try again shortly.",
+        // DRAFT, awaiting the owner (docs/copy-drafts/summary_too_long.md).
+        tooLong: "This file is too long to summarize in one go. Upload it in smaller parts, then summarize each part.",
         connection: "Connection failed. Check your connection and try again."
       }
     },

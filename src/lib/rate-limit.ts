@@ -21,9 +21,11 @@ import {
   nextDailyReset,
   TOO_FAST,
   TEMPORARILY_UNAVAILABLE,
+  summaryFailuresMessage,
   uploadFailuresMessage,
 } from '@/lib/limit-messages';
 import { uploadVerdict } from '@/lib/upload-allowance';
+import { summaryVerdict } from '@/lib/summary-allowance';
 
 // Single source of truth: the kind list lives with the copy it must stay in step
 // with (src/lib/limit-messages.ts). Aliased, not restated, so a new kind cannot be
@@ -115,6 +117,13 @@ export const DAILY_LIMIT_REFUSAL = 'daily-limit';
  * Enforce burst + daily limits for `kind` and atomically record the usage.
  * Returns a denial (with the HTTP status the route should send) or an allow with
  * the new count. The caller MUST short-circuit its work on a denial.
+ *
+ * `keptSummaries` (kind 'summary' only; ignored for any other kind): today's
+ * SAVED summaries, read by the route. Given, the day's cap counts those and the
+ * atomic counter is held to the attempt ceiling instead, so a try that was not
+ * saved (the model hit the output ceiling, or failed) does not use one of the
+ * day's summaries (src/lib/summary-allowance.ts says how and why). Read FIRST,
+ * so a student whose day is used up is refused without touching the counter.
  */
 export async function enforceLimit(
   userId: string,
@@ -122,7 +131,8 @@ export async function enforceLimit(
   locale: Locale,
   // Which shell asked (`platformFromRequest`): the refusal's upgrade sentence
   // is dropped in the store build (Apple 3.1.1(a); src/lib/platform.ts).
-  platform: Platform = 'web'
+  platform: Platform = 'web',
+  keptSummaries?: () => Promise<number | null>
 ): Promise<LimitResult> {
   // Layer 1: burst guard (queries only). Returns before any DB write, so a
   // burst-denied request is not counted against the daily cap.
@@ -142,6 +152,16 @@ export async function enforceLimit(
   // Layer 2: durable daily cap, tier-aware.
   const { tier } = await getEntitlement(userId);
   const cap = DAILY_CAPS[tier][kind];
+  const dailyDenial = (): LimitResult => ({
+    allowed: false,
+    status: 429,
+    error: dailyLimitMessage(locale, kind, cap, tier, nextDailyReset(), new Date(), platform),
+    code: DAILY_LIMIT_REFUSAL,
+  });
+
+  const keptRead = kind === 'summary' && keptSummaries ? keptSummaries : null;
+  const kept = keptRead ? await keptRead().catch(() => null) : null;
+  if (keptRead && !summaryVerdict({ kept, attempts: null, cap }).allowed) return dailyDenial();
 
   const supabase = await createClient();
   const { data, error } = await supabase.rpc('increment_usage', { p_kind: kind });
@@ -159,14 +179,17 @@ export async function enforceLimit(
     };
   }
 
-  if (data > cap) {
-    return {
-      allowed: false,
-      status: 429,
-      error: dailyLimitMessage(locale, kind, cap, tier, nextDailyReset(), new Date(), platform),
-      code: DAILY_LIMIT_REFUSAL,
-    };
+  if (keptRead) {
+    const after = summaryVerdict({ kept, attempts: data, cap });
+    if (after.reason === 'failures') {
+      // Not the day's cap and nothing to buy: no code, so no Pro offer.
+      return { allowed: false, status: 429, error: summaryFailuresMessage(locale, nextDailyReset(), new Date()) };
+    }
+    if (!after.allowed) return dailyDenial();
+    return { allowed: true, count: data };
   }
+
+  if (data > cap) return dailyDenial();
 
   return { allowed: true, count: data };
 }

@@ -1,7 +1,7 @@
 # Every Arabic UI string, by screen
 
-Generated 2026-12-15 by `scripts/export-arabic-strings.mjs` from
-`src/lib/i18n/locales/ar.ts` and `en.ts`. **578 Arabic strings.**
+Generated 2026-12-16 by `scripts/export-arabic-strings.mjs` from
+`src/lib/i18n/locales/ar.ts` and `en.ts`. **579 Arabic strings.**
 
 How to use it: rewrite the Arabic column in a friendly voice for young
 students; keep every `{placeholder}` exactly as it is (it is filled by the
@@ -438,6 +438,7 @@ file is not read by the app.
 | `dashboard.summary.errors.notEnoughText` | في هذا الملف نص قليل جدًا، فلا يمكن تلخيصه. | There isn't enough text in this material to summarize. |
 | `dashboard.summary.errors.limit` | استعملت كل ملخصات اليوم. | You've reached today's summary limit. |
 | `dashboard.summary.errors.temporary` | لم نستطع كتابة الملخّص الآن. جرّب بعد قليل. | Couldn't create the summary right now. Please try again shortly. |
+| `dashboard.summary.errors.tooLong` | هذا الملف أطول من أن يُلخَّص دفعة واحدة. ارفعه أجزاءً أصغر، ثم لخّص كل جزء. | This file is too long to summarize in one go. Upload it in smaller parts, then summarize each part. |
 | `dashboard.summary.errors.connection` | انقطع الاتصال. تأكد من الإنترنت وجرّب مرة أخرى. | Connection failed. Check your connection and try again. |
 
 ## Signed-in app: quiz (`dashboard.quiz`)
