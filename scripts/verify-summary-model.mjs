@@ -16,14 +16,13 @@
  *       on reasoning the student never sees, inside the same ceiling, which is
  *       both a cost the measurement never saw and a route to a truncated
  *       summary.
- *   (c) THE CEILING. max_tokens is sized for THIS model's tokenizer: 600 words x
- *       3.7 Arabic output tokens a word (measured on production, on Haiku 4.5)
- *       x 1.3 (Haiku 5.5 counts the same Arabic in more tokens) x 1.5 overrun
- *       margin = 4,329, the value arm S55c ran with. The old 3,330 is still
- *       above the bare need on this model (600 x 3.7 x 1.3 = 2,887) but keeps
- *       15% headroom instead of the 50% overrun margin, and was never measured
- *       on this model; a summary that overshoots its budget by more than that
- *       hits the ceiling and, by register #114, is refused rather than saved.
+ *   (c) THE CEILING. max_tokens is 8,192, a safety ceiling (2026-12-16): about
+ *       1,918 Arabic words at the 4.27 output tokens a word measured on this
+ *       model (study run 2, arm S55c), 3.2x the 600-word budget. The 4,329 it
+ *       replaces (600 x 3.7 x 1.3 x 1.5) was reached twice on production by one
+ *       student's Arabic summary. It must still hold the budget with the full
+ *       1.5 overrun margin; a summary that hits it is, by register #114,
+ *       refused rather than saved (scripts/verify-summary-not-counted.mjs).
  *   (d) THE PRICE, ON BOTH CARDS. Haiku 5.5 is 0.10/0.50 per MTok up to 100,000
  *       prompt tokens and 0.50/2.50 above it. The route's own input cap
  *       (120,000 characters, about 110,000 Haiku 5.5 tokens of Arabic) is OVER
@@ -77,10 +76,9 @@ const ROOT = resolvePath(dirname(fileURLToPath(import.meta.url)), '..');
 const SUMMARY_MODEL_WANTED = 'claude-haiku-5-5';
 const HAIKU_45 = 'claude-haiku-4-5-20251001';
 const WORD_BUDGET = 600;
-const AR_TOKENS_PER_WORD = 3.7;      // measured on production, Haiku 4.5
-const TOKENIZER_FACTOR_55 = 1.3;     // Haiku 5.5 counts the same Arabic in more tokens
+const AR_TOKENS_PER_WORD = 4.27;     // measured on claude-haiku-5-5 (study run 2, S55c median)
 const OVERRUN_MARGIN = 1.5;
-const MAX_TOKENS_WANTED = Math.ceil(WORD_BUDGET * AR_TOKENS_PER_WORD * TOKENIZER_FACTOR_55 * OVERRUN_MARGIN); // 4,329
+const MAX_TOKENS_WANTED = 8192;      // the safety ceiling (2026-12-16)
 
 // The published cards (USD per million tokens). Haiku 4.5: 1 / 5, cache read
 // 0.10, cache write 1.25. Haiku 5.5: 0.10 / 0.50 up to 100,000 prompt tokens,
@@ -280,13 +278,13 @@ const ok = await call('summary', finished(GOOD.summary, SHORT));
   check(`(a) it names ${SUMMARY_MODEL_WANTED}`, !!req && req.model === SUMMARY_MODEL_WANTED, `model=${req && req.model}`);
   check('(a) the id it sent has a price card', !!req && (await import('@/lib/ai-allowance')).KNOWN_PRICED_MODELS.includes(req.model), `model=${req && req.model}`);
   check('(b) thinking is disabled', !!req && req.thinking && req.thinking.type === 'disabled', `thinking=${req && JSON.stringify(req.thinking)}`);
-  check(`(c) max_tokens is ${MAX_TOKENS_WANTED} (${WORD_BUDGET} x ${AR_TOKENS_PER_WORD} x ${TOKENIZER_FACTOR_55} x ${OVERRUN_MARGIN})`,
+  check(`(c) max_tokens is ${MAX_TOKENS_WANTED}, the safety ceiling`,
     !!req && req.max_tokens === MAX_TOKENS_WANTED, `max_tokens=${req && req.max_tokens}`);
   check('(c) that ceiling holds the word budget in Arabic on THIS model',
-    !!req && req.max_tokens >= Math.ceil(WORD_BUDGET * AR_TOKENS_PER_WORD * TOKENIZER_FACTOR_55),
-    `max_tokens=${req && req.max_tokens} needed=${Math.ceil(WORD_BUDGET * AR_TOKENS_PER_WORD * TOKENIZER_FACTOR_55)}`);
-  check('(c) that ceiling keeps the full 1.5 overrun margin on THIS model (the pre-move 3,330 keeps 15%)',
-    !!req && req.max_tokens >= Math.ceil(WORD_BUDGET * AR_TOKENS_PER_WORD * TOKENIZER_FACTOR_55 * OVERRUN_MARGIN),
+    !!req && req.max_tokens >= Math.ceil(WORD_BUDGET * AR_TOKENS_PER_WORD),
+    `max_tokens=${req && req.max_tokens} needed=${Math.ceil(WORD_BUDGET * AR_TOKENS_PER_WORD)}`);
+  check('(c) that ceiling keeps the full 1.5 overrun margin on THIS model',
+    !!req && req.max_tokens >= Math.ceil(WORD_BUDGET * AR_TOKENS_PER_WORD * OVERRUN_MARGIN),
     `max_tokens=${req && req.max_tokens}`);
 
   const sys = (req && Array.isArray(req.system)) ? req.system : [];

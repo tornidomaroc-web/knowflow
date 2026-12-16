@@ -58,7 +58,9 @@
  *     2026-12-11 in public v5 with pricing.title, both periods and
  *     pricing.checkout.misconfigured; still 572); 578 after /app, the
  *     Meta campaign's page, added the six of appPage, PROPOSED in public
- *     v6 on 2026-12-14 and awaiting the owner's review).
+ *     v6 on 2026-12-14 and awaiting the owner's review; 579 after the
+ *     summary ceiling fix added dashboard.summary.errors.notCounted, a DRAFT
+ *     wired for review, docs/copy-drafts/summary_not_counted.md).
  *  7. RETIRED KEYS. A key the app no longer has is listed in RETIRED with the
  *     ruling that removed it. Its rows stay in the batch files, which are the
  *     owner's approved record and are never edited; they are read and checked
@@ -202,7 +204,7 @@ console.error(`${approved.size} keys asserted, ${superseded} earlier rows supers
   const onlyEn = [...E.keys()].filter((k) => !A.has(k)).sort();
   check(onlyAr.join() === [...pluralOnly].sort().join(), `keys only in ar.ts: ${onlyAr.join(', ') || '(none)'}; expected the eight Arabic-only plural forms`);
   check(onlyEn.length === 0, `keys missing from ar.ts: ${onlyEn.join(', ')}`);
-  check(A.size === 578, `ar.ts has ${A.size} leaves, expected 578`);
+  check(A.size === 579, `ar.ts has ${A.size} leaves, expected 579`);
 }
 
 // 3. Placeholders on every key.

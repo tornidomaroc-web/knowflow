@@ -435,6 +435,8 @@ export const en = {
         notEnoughText: "There isn't enough text in this material to summarize.",
         limit: "You've reached today's summary limit.",
         temporary: "Couldn't create the summary right now. Please try again shortly.",
+        // DRAFT, awaiting the owner (docs/copy-drafts/summary_not_counted.md).
+        notCounted: "Couldn't create the summary this time, and this try didn't count toward today's summaries. You can try again now.",
         connection: "Connection failed. Check your connection and try again."
       }
     },

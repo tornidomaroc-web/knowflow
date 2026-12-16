@@ -273,6 +273,19 @@ export function uploadFailuresMessage(locale: Locale, resetAt: Date, now: Date =
   return join([UPLOAD_FAILURES_HEAD[locale], resetClause(locale, resetAt, now)]);
 }
 
+// DRAFT (docs/copy-drafts/summary_not_counted.md), awaiting the owner's approval:
+// the refusal when the day's summary tries reach the ceiling
+// (src/lib/summary-allowance.ts), reached only when many of today's tries were
+// not saved. No number, nothing to buy.
+const SUMMARY_FAILURES_HEAD: Record<Locale, string> = {
+  en: 'Many of your summaries did not finish today, so summarizing is paused.',
+  ar: 'لم يكتمل عدد من ملخّصاتك اليوم، لذا توقف التلخيص مؤقتًا.',
+};
+
+export function summaryFailuresMessage(locale: Locale, resetAt: Date, now: Date = new Date()): string {
+  return join([SUMMARY_FAILURES_HEAD[locale], resetClause(locale, resetAt, now)]);
+}
+
 export function monthlyConversationMessage(
   locale: Locale,
   cap: number,

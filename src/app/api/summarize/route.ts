@@ -11,6 +11,8 @@ import { modelUsd } from '@/lib/ai-allowance';
 import { responseBilled } from '@/lib/page-reader';
 import { checkAiAllowance, recordAiSpend } from '@/lib/ai-allowance-server';
 import { withServerTiming } from '@/lib/server-timing';
+import { keptSummariesToday, SUMMARY_NOT_COUNTED } from '@/lib/summary-allowance';
+import { utcDayStart } from '@/lib/upload-allowance';
 
 // Claude Haiku 5.5, MEASURED against Haiku 4.5 before it was chosen (big item 7
 // run 2, 2026-12-07, arm S55c: 24 of 24 summaries passed, 0 truncated, 0 errors;
@@ -40,51 +42,44 @@ const INPUT_CHAR_CAP = 120_000;
 // asked to "summarize almost nothing" is exactly where invention happens.
 const MIN_CONTENT_CHARS = 200;
 
-// THE LENGTH OF A SUMMARY IS SET BY THE PROMPT, AND THE CEILING IS SIZED TO HOLD
-// IT (register #114). The old ceiling was a bare 1024 with no length in the
-// prompt, and on 2026-09-24 an Arabic summary of a 13,421-char document hit it
-// mid-word and was saved that way. A ceiling alone cannot be sized: with no
-// length set, the summary grows with the document (that one wanted about 780
-// words, and the input cap allows about nine times that document). So the prompt
-// states a word budget, and the ceiling is derived from it in the costliest
-// language:
-//   - SUMMARY_WORD_BUDGET: a summary a student reads in three or four minutes.
-//     It is about three quarters of what the model chose unprompted for a
-//     2,300-word document, so a medium document loses little and a long one is
-//     compressed rather than cut.
-//   - AR_OUTPUT_TOKENS_PER_WORD: MEASURED on production, 1,024 output tokens for
-//     1,628 Arabic characters at 5.83 characters a word. English runs about 1.35,
-//     so Arabic binds. Measured on HAIKU 4.5's tokenizer, which is why the factor
-//     below exists.
-//   - HAIKU_55_TOKENS_PER_45_TOKEN: Haiku 5.5 counts the same text in MORE tokens
-//     than Haiku 4.5 (a different tokenizer), so a ceiling sized on the 4.5
-//     measurement would lose the overrun margin on an Arabic summary. 1.3 is the
-//     factor big item 7's study used on this model, and it is the factor arm S55c
-//     actually ran with: 24 of 24 summaries finished, none truncated. Drop it and
-//     the ceiling is 3,330 again: still above the bare 2,887 tokens 600 Arabic
-//     words now take (600 x 3.7 x 1.3), but with 15% headroom instead of the 50%
-//     OVERRUN_MARGIN promises, and not the setting that was measured.
-//   - OVERRUN_MARGIN: headroom for a model that overshoots a word budget. It is a
-//     margin, not a promise; anything that still hits the ceiling is refused
-//     below, never saved.
+// THE PROMPT SETS THE LENGTH; THE CEILING IS A SAFETY CEILING, NOT A BUDGET
+// (register #114; 2026-12-16). The old ceiling was a bare 1024 with no length in
+// the prompt, and on 2026-09-24 an Arabic summary of a 13,421-char document hit
+// it mid-word and was saved that way. So the prompt states a word budget
+// (SUMMARY_WORD_BUDGET: a summary read in three or four minutes).
+// The model is the only thing holding that budget, and on a long document it
+// does not: on 2026-12-16 one student's Arabic summary reached the old ceiling
+// of 4,329 tokens twice (about 1,000 Arabic words at the rate below, 1.7x the
+// budget). That ceiling had been derived from the budget (600 x 3.7 x 1.3 x 1.5)
+// and validated only on documents of at most 1,738 input tokens.
+//   - 4.27 Arabic tokens a word: MEASURED on claude-haiku-5-5, the median of
+//     12 Arabic summaries in big item 7's study run 2, arm S55c (max 4.47).
+//     The old derivation used 3.7 (Haiku 4.5, one production summary) x 1.3
+//     (a tokenizer factor that holds for English; measured about 1.05 for
+//     Arabic), so 4.81: the two errors largely cancelled.
+//   - MAX_SUMMARY_TOKENS = 8,192: about 1,918 Arabic words at 4.27, 3.2x the
+//     budget. It is there so a runaway summary cannot run up the bill; it is
+//     not expected to bind. A summary that still hits it is refused below,
+//     never saved, and that try does not use one of the day's summaries
+//     (src/lib/summary-allowance.ts). The overshoot is random, not a property
+//     of the document: the same 24,912-character document ran away twice and
+//     finished on the third try (about 1,840 output tokens), so the student is
+//     told to try again now, never to split the file.
 // WORST CASE PER SUMMARY at the 120,000-character input cap, on Haiku 5.5's card
 // (src/lib/ai-allowance.ts): the prompt is about 110,000 tokens, which is OVER
 // that card's 100,000-token line, so the LONG card prices it — about $0.055 in
-// (110,000 at $0.50/MTok) + $0.011 out (4,329 at $2.50/MTok), about $0.066. On
-// Haiku 4.5 the same summary was about $0.102. A typical one is far smaller: the
-// #94 document (13,421 characters) measured $0.015891 on Haiku 4.5 and prices at
-// about $0.0021 here, on the short card. Nothing in the code needs to know which
-// card applies — modelUsd picks it from the response's own token counts — but the
-// long card IS reachable from this route, which is why it is written down.
-// scripts/verify-summary-cutoff.mjs holds this ceiling to the budget and
-// scripts/verify-summary-model.mjs holds the model, the ceiling and both cards.
+// (110,000 at $0.50/MTok) + $0.020 out (8,192 at $2.50/MTok), about $0.076. A
+// typical one is far smaller: the #94 document (13,421 characters) measured
+// $0.015891 on Haiku 4.5 and prices at about $0.0021 here, on the short card;
+// the ceiling changes only what a summary that runs long can cost. Nothing in
+// the code needs to know which card applies — modelUsd picks it from the
+// response's own token counts — but the long card IS reachable from this route,
+// which is why it is written down.
+// scripts/verify-summary-not-counted.mjs holds this ceiling, the refusal and
+// the day's count; scripts/verify-summary-cutoff.mjs holds the ceiling to the
+// budget and scripts/verify-summary-model.mjs the model and both cards.
 const SUMMARY_WORD_BUDGET = 600;
-const AR_OUTPUT_TOKENS_PER_WORD = 3.7;
-const HAIKU_55_TOKENS_PER_45_TOKEN = 1.3;
-const OVERRUN_MARGIN = 1.5;
-const MAX_SUMMARY_TOKENS = Math.ceil(
-  SUMMARY_WORD_BUDGET * AR_OUTPUT_TOKENS_PER_WORD * HAIKU_55_TOKENS_PER_45_TOKEN * OVERRUN_MARGIN
-);
+const MAX_SUMMARY_TOKENS = 8192;
 
 // Belt-and-suspenders plain-text safety net. The summary is rendered as literal
 // text (whitespace-pre-wrap, no Markdown renderer) and is permanent once stored
@@ -199,9 +194,9 @@ async function handlePOST(request: Request) {
     // B7 cost guard: dedicated daily summary cap, placed IN FRONT of the paid
     // Claude call so a denial short-circuits before any cost. The 'summary' kind
     // is its own counter, so a whole-document summary never drains the query cap.
-    // (Matches /api/agent and /api/ingest: the atomic increment happens before the
-    // paid work, so a rare model failure after this point still counts — the
-    // fail-closed cost ceiling is preferred pre-revenue over a decrement race.)
+    // (The atomic increment happens before the paid work, as in /api/agent and
+    // /api/ingest. The day's cap counts SAVED summaries, so a failed try does
+    // not use one of them; the counter bounds every try: summary-allowance.ts.)
     // The AI allowance (src/lib/ai-allowance.ts), before the daily counter:
     // at the ceiling nothing is counted, sent or recorded.
     const allowance = await checkAiAllowance(user.id, lang);
@@ -209,10 +204,35 @@ async function handlePOST(request: Request) {
       return NextResponse.json({ error: allowance.error, code: allowance.code }, { status: allowance.status });
     }
 
-    const limit = await enforceLimit(user.id, 'summary', lang, platformFromRequest(request));
+    // Today's SAVED summaries are the day's count; a try that was not saved
+    // (the ceiling, a refusal, a failed call) is not one of them. The atomic
+    // counter still takes every try, held to the attempt ceiling
+    // (src/lib/summary-allowance.ts). RLS limits the read to the caller's own.
+    const keptSummaries = async () => {
+      const { data, error } = await supabase
+        .from('documents')
+        .select('summary_generated_at')
+        .gte('summary_generated_at', utcDayStart().toISOString());
+      return error ? null : keptSummariesToday(data);
+    };
+    const limit = await enforceLimit(user.id, 'summary', lang, platformFromRequest(request), keptSummaries);
     if (!limit.allowed) {
       return NextResponse.json({ error: limit.error, code: limit.code }, { status: limit.status });
     }
+
+    // Every 502 below is a try that was not saved. It carries
+    // SUMMARY_NOT_COUNTED only when the server knows the try did not use one
+    // of the day's summaries and the next one is allowed (enforceLimit read
+    // today's saved summaries); otherwise no code, and the section keeps the
+    // old "try again shortly" line, as before this change.
+    const unsavedTry = () =>
+      NextResponse.json(
+        {
+          error: 'Could not generate a summary right now. Please try again shortly.',
+          ...(limit.unsavedNotCounted ? { code: SUMMARY_NOT_COUNTED } : {}),
+        },
+        { status: 502 }
+      );
 
     // Long-document handling: single pass within the input cap. If the source is
     // larger we summarize its first INPUT_CHAR_CAP chars and mark the result
@@ -297,10 +317,7 @@ async function handlePOST(request: Request) {
       );
     } catch (e) {
       console.error('summarize: Claude call failed', e);
-      return NextResponse.json(
-        { error: 'Could not generate a summary right now. Please try again shortly.' },
-        { status: 502 }
-      );
+      return unsavedTry();
     }
 
     // ONLY A SUMMARY THE MODEL FINISHED IS EVER SAVED (register #114). A stored
@@ -308,20 +325,20 @@ async function handlePOST(request: Request) {
     // saving an unfinished one locks the student out of a whole summary for good.
     // `end_turn` is the only stop that means "done": `max_tokens` is the ceiling
     // cutting it off, and any other reason (a refusal, a pause) is not a finished
-    // summary either. The student gets the same honest "couldn't create it right
-    // now, try again shortly" as any other failed generation, which is true:
-    // nothing was saved and a retry is a fresh attempt. That retry costs a daily
-    // credit, as every failed generation already does (register #24). The
-    // `kf-usage` line above has already recorded the spend and `truncated`; this
-    // tagged line makes the refusal findable without matching prose.
+    // summary either. A try that is not saved does not use one of the day's
+    // summaries (the day's count is today's SAVED summaries, see enforceLimit
+    // above), and the 502 says so when the server knows it (unsavedTry). A
+    // `max_tokens` stop is the model overshooting its word budget at random,
+    // not a document too long for one summary: a retry can finish. The
+    // `kf-usage` line above has already recorded the spend and
+    // `truncated`; this tagged line makes the refusal findable without matching
+    // prose. The spend row stays: the call was billed, and the 30-day allowance
+    // is what bounds a document that fails every time.
     if (stopReason !== 'end_turn') {
       console.error(
         `[summary-incomplete] not saved: stop_reason=${stopReason} document_id=${document_id} locale=${lang}`
       );
-      return NextResponse.json(
-        { error: 'Could not generate a summary right now. Please try again shortly.' },
-        { status: 502 }
-      );
+      return unsavedTry();
     }
 
     // Runs once, on the value that gets stored (permanent). If stripping leaves
@@ -332,10 +349,7 @@ async function handlePOST(request: Request) {
     if (!summaryText) {
       // Empty model output — do not persist an empty summary (that would poison
       // the generate-once cache with a blank).
-      return NextResponse.json(
-        { error: 'Could not generate a summary right now. Please try again shortly.' },
-        { status: 502 }
-      );
+      return unsavedTry();
     }
 
     const generatedAt = new Date().toISOString();
