@@ -2,6 +2,10 @@ import { createServerClient, type CookieOptions } from '@supabase/ssr';
 import type { NextRequest, NextResponse } from 'next/server';
 import type { Database } from '../../../supabase/database.types';
 import { SESSION_COOKIE_OPTIONS } from './cookie-options';
+import { installLogGuard } from '@/lib/log-guard';
+
+// Before any client reads a cookie: src/lib/log-guard.ts says why here.
+installLogGuard();
 
 type PendingCookie = { name: string; value: string; options: CookieOptions };
 

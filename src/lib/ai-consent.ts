@@ -22,7 +22,7 @@ import { useTranslation as dictionaryFor, type Locale } from '@/lib/i18n';
  *
  * WHERE THE PERMISSION LIVES: `user_metadata.ai_consent` on the Supabase auth
  * user, `{ version, at }`. No table and no migration: the student writes it
- * with their own session (`supabase.auth.updateUser`, the sheet in
+ * with their own session (`saveConsentToAccount`, the sheet in
  * `AiConsentProvider`), and every route already reads the user from the auth
  * server with `getUser()`, which returns the current metadata, not a cached
  * token. Withdrawing sets it to null, which Supabase removes from the

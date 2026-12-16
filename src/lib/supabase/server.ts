@@ -2,6 +2,10 @@ import { createServerClient } from '@supabase/ssr';
 import { cookies } from 'next/headers';
 import type { Database } from '../../../supabase/database.types';
 import { SESSION_COOKIE_OPTIONS } from './cookie-options';
+import { installLogGuard } from '@/lib/log-guard';
+
+// Before any client reads a cookie: src/lib/log-guard.ts says why here.
+installLogGuard();
 
 export async function createClient() {
   const cookieStore = await cookies();

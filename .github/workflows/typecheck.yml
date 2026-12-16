@@ -576,6 +576,15 @@ jobs:
       - name: Verify the signed-out dashboard redirect carries the cookies the session read wrote
         run: node --experimental-strip-types scripts/verify-middleware-cookies.mjs
 
+      # 2026-12-16: a new Google student's session was read torn (one new cookie
+      # chunk, one old) right after the AI permission was saved, and auth-js
+      # printed it whole. Drives the REAL /api/sample, server client, libraries
+      # and log guard with GoTrue stubbed: fails if the permission rewrites a
+      # session cookie, if a torn session leaks or signs the student out, or if
+      # a token, session or email passes the guard on any console level.
+      - name: Verify a torn session leaks nothing and the permission does not tear one
+        run: node --experimental-strip-types scripts/verify-torn-session.mjs
+
       # Apple 5.1.2(i), STORE_PATH.md S4: the REAL four AI routes refuse an
       # account without the permission before any counter, storage, ingestion,
       # embedding or model call, let one with it through, still serve a stored

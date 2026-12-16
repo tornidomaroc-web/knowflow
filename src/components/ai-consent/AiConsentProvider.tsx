@@ -10,6 +10,7 @@ import { FileName } from '@/components/ui/FileName';
 import { LatinText } from '@/components/ui/LatinText';
 import { ClayUploadFile } from '@/components/clay/ClayIcons';
 import { createClient } from '@/lib/supabase/client';
+import { saveConsentToAccount } from '@/lib/ai-consent-save';
 import { noteFirstUse } from '@/lib/review/store';
 import { AI_CONSENT_VERSION, AI_CONSENT_WITHDRAWN, aiConsentGrant, PAGE_READ_CONSENT_VERSION } from '@/lib/ai-consent';
 import type { useTranslation } from '@/lib/i18n';
@@ -51,10 +52,11 @@ export function useAiConsent(): AiConsentValue {
   return useContext(AiConsentContext);
 }
 
+// Not `auth.updateUser`: it rewrites the session cookies just as the request
+// waiting on this answer leaves (src/lib/ai-consent-save.ts).
 async function saveToAccount(data: Record<string, unknown>): Promise<boolean> {
   try {
-    const { error } = await createClient().auth.updateUser({ data });
-    return !error;
+    return await saveConsentToAccount(createClient(), data);
   } catch {
     return false;
   }
