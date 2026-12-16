@@ -43,13 +43,29 @@ export function otherLocale(locale: Locale): Locale {
 }
 
 /**
+ * The addresses without a locale that ARE a page: the middleware rewrites each
+ * to its Arabic twin and answers 200 there (`src/middleware.ts`, step 0). Today
+ * only `/app`, the Meta campaign's destination. scripts/verify-lang-switch.mjs
+ * holds this list to the middleware's rewrites.
+ */
+const UNPREFIXED_PAGES = ['/app'] as const;
+
+/**
  * The same page in the other language. `usePathname()` carries no query string
  * and no hash, so a switch drops both; nothing in this app reads either on the
- * way in. A path without a locale prefix (never the case under `[locale]`, kept
- * for safety) goes to the other language's landing.
+ * way in.
+ *
+ * `/app` keeps its twin (`/app` <-> `/en/app`, 2026-12-15). Next 15.5 hands
+ * `usePathname()` the REWRITTEN path there (`/ar/app`, measured in WebKit and
+ * Chrome after hydration), so the switch already read `/en/app`; this states
+ * it instead of leaning on that, since a router that reported the browser's
+ * `/app` would have sent the ad's visitor to the English landing. Any other
+ * path without a locale prefix (never the case under `[locale]`, kept for
+ * safety) goes to the other language's landing.
  */
 export function switchLocaleHref(locale: Locale, pathname: string): string {
   const other = otherLocale(locale);
+  if ((UNPREFIXED_PAGES as readonly string[]).includes(pathname)) return `/${other}${pathname}`;
   return locales.some((l) => pathname === `/${l}` || pathname.startsWith(`/${l}/`))
     ? `/${other}${pathname.slice(locale.length + 1)}`
     : `/${other}`;
