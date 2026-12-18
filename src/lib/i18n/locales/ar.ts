@@ -412,7 +412,6 @@ export const ar: Translation = {
         notEnoughText: "في هذا الملف نص قليل جدًا، فلا يمكن تلخيصه.",
         limit: "استعملت كل ملخصات اليوم.",
         temporary: "لم نستطع كتابة الملخّص الآن. جرّب بعد قليل.",
-        // DRAFT, awaiting the owner (docs/copy-drafts/summary_not_counted.md).
         notCounted: "لم نستطع كتابة الملخّص هذه المرة، ولم تُحسب هذه المحاولة من ملخّصات اليوم. جرّب مرة أخرى الآن.",
         connection: "انقطع الاتصال. تأكد من الإنترنت وجرّب مرة أخرى."
       }

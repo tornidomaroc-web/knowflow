@@ -1,8 +1,10 @@
-# Summary not counted: strings (DRAFT, awaiting the owner)
+# Summary not counted: strings (APPROVED 2026-12-16, SHIPPED)
 
-**Status: DRAFT.** Wired in the code for review; the owner approves (or rewrites)
-before merge. On approval: one batch file under `docs/copy/` records both rows,
-and this file is marked approved.
+**Status: APPROVED by the owner 2026-12-16** (19:10), both lines exactly as
+drafted below, shipped in #391 (`1b3b98d`). The approved record is
+`docs/copy/ARABIC_STRINGS_app_v21.md`, which `scripts/verify-arabic-copy.mjs`
+holds the dictionaries to. No draft remains here; the tables below are kept as
+the record of what was proposed and where each line shows.
 
 Rules held: Modern Standard Arabic, short, no Latin word inside an Arabic
 sentence, no plan, upgrade, price or free word, no number, no em dash.

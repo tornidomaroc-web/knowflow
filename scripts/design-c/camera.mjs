@@ -43,6 +43,25 @@
  * zone previews drawn with shell 1 or the web must be the SAME picture on
  * both sides (every pixel within 3/255 on every channel, the known jitter):
  * "build 8 and the web keep today's UI exactly", measured.
+ *
+ * STRAY PIXELS (2026-12-18). One screen has TWO raster states: Chrome draws
+ * an antialiased round corner again, after any later paint of its box, a few
+ * levels off its first drawing. No text, no box and no line moves. Measured
+ * on the run's own pictures (design-c 49442104972 and 49681171120, the failed
+ * attempt beside the passing one of the same commit; and the four
+ * ask-sample-desk shots beside their "old order" twins, the same in every
+ * run): the two states differ by more than 3/255 on 1 or 2 pixels, each by
+ * 4/255, on a corner of the composer or of the conversation panel; in the
+ * failed attempts ONE side had landed in the second state (its PNG is the
+ * "old order" PNG, byte for byte). So the rule is: every pixel within 3/255,
+ * EXCEPT at most STRAY.max pixels (4, twice the most seen), none of them
+ * more than STRAY.worst apart (6/255; seen 4). So a change escapes only if
+ * it moves at most 4 pixels of the whole screen, each by at most 6/255: any
+ * pixel moved by more than 6/255 fails alone, and so does a colour moved by
+ * more than 3/255 on 5 pixels or more. The ready question moved 1 px (the
+ * forced case in render.mjs) is 1,734 pixels or more, worst 193/255 or more.
+ * Never silent: a screen that is the same only by this bound is named in the
+ * log. scripts/verify-check22-bound.mjs holds comparePixels to all of this.
  */
 import { readFileSync } from 'node:fs';
 import { A360 } from './android360.mjs';
@@ -187,31 +206,50 @@ export function cameraPlant() {
   return { forced: true, caught: !!(r.finding && /camera title/.test(r.finding)), finding: r.finding && /camera title/.test(r.finding) ? null : 'check 21 is blind: the camera title wrapped in a 4ch box was not flagged' };
 }
 
+export const SAME_TOLERANCE = 3;
+export const STRAY = Object.freeze({ max: 4, worst: 6 });
+export const NO_STRAY = Object.freeze({ max: 0, worst: 0 });
+
+/**
+ * CHECK 22's rule on two RGBA buffers of one size. Pure (it runs in the page
+ * and in scripts/verify-check22-bound.mjs): `off` counts the pixels with a
+ * channel more than `tol` apart; the pictures are the same when there is
+ * none, or when there are at most `strayMax` and the worst of them is at
+ * most `strayWorst` apart.
+ */
+export function comparePixels(da, db, width, tol, strayMax, strayWorst) {
+  let off = 0, worst = 0, first = null;
+  for (let i = 0; i < da.length; i += 4) {
+    const d = Math.max(Math.abs(da[i] - db[i]), Math.abs(da[i + 1] - db[i + 1]), Math.abs(da[i + 2] - db[i + 2]));
+    if (d > worst) worst = d;
+    if (d > tol) { off++; if (!first) first = { x: (i / 4) % width, y: Math.floor(i / 4 / width) }; }
+  }
+  const stray = off > 0 && off <= strayMax && worst <= strayWorst;
+  const same = off === 0 || stray;
+  const why = same ? null : `${off} pixel(s) differ by more than ${tol}/255 (worst ${worst}, first at ${first.x},${first.y})${strayMax ? `; at most ${strayMax} may, none by more than ${strayWorst}/255` : ''}`;
+  return { same, off, worst, first, stray: stray ? off : 0, why };
+}
+
 /**
  * CHECK 22. The two PNGs, compared pixel by pixel in a page (no image
- * library on the runner). Same size, and no channel of any pixel more than
- * `tolerance` apart.
+ * library on the runner). Same size, and comparePixels' rule: no channel of
+ * any pixel more than `tolerance` apart, but for `stray` (see the header).
  */
-export async function sameCheck(browser, fileA, fileB, tolerance = 3) {
+export async function sameCheck(browser, fileA, fileB, tolerance = SAME_TOLERANCE, stray = STRAY) {
   const a = readFileSync(fileA).toString('base64');
   const b = readFileSync(fileB).toString('base64');
   const ctx = await browser.createBrowserContext();
   const tab = await ctx.newPage();
   try {
-    return await tab.evaluate(async (a, b, tol) => {
+    await tab.evaluate(`window.kfComparePixels = ${comparePixels.toString()}`);
+    return await tab.evaluate(async (a, b, tol, strayMax, strayWorst) => {
       const load = (s) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = `data:image/png;base64,${s}`; });
       const [A, B] = await Promise.all([load(a), load(b)]);
       if (A.width !== B.width || A.height !== B.height) return { same: false, why: `sizes differ: ${A.width} x ${A.height} and ${B.width} x ${B.height}` };
       const px = (img) => { const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const x = c.getContext('2d'); x.drawImage(img, 0, 0); return x.getImageData(0, 0, c.width, c.height).data; };
       const da = px(A), db = px(B);
-      let off = 0, worst = 0, first = null;
-      for (let i = 0; i < da.length; i += 4) {
-        const d = Math.max(Math.abs(da[i] - db[i]), Math.abs(da[i + 1] - db[i + 1]), Math.abs(da[i + 2] - db[i + 2]));
-        if (d > worst) worst = d;
-        if (d > tol) { off++; if (!first) first = { x: (i / 4) % A.width, y: Math.floor(i / 4 / A.width) }; }
-      }
-      return { same: off === 0, pixels: A.width * A.height, off, worst, first, why: off ? `${off} pixel(s) differ by more than ${tol}/255 (worst ${worst}, first at ${first.x},${first.y})` : null };
-    }, a, b, tolerance);
+      return { pixels: A.width * A.height, ...window.kfComparePixels(da, db, A.width, tol, strayMax, strayWorst) };
+    }, a, b, tolerance, stray.max, stray.worst);
   } finally {
     await ctx.close();
   }
