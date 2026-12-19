@@ -75,7 +75,7 @@ const job = read('.github/workflows/ask-pills-webkit.yml');
 check(/node scripts\/design-c\/askkeyboard\.mjs --out "\$RUNNER_TEMP\/ask-keyboard"/.test(job) && /playwright install --with-deps webkit chromium/.test(job) && /- 'scripts\/ios\/keyboard_proof\.py'/.test(job) && /- 'src\/components\/layout\/\*\*'/.test(job), 'the WebKit job runs check 47 in both engines, on a change to the proof or the shell too');
 const c47 = read('scripts/design-c/askkeyboard.mjs');
 check(/py\(\['--judge', join\(out, 'cases\.json'\)\]\)/.test(c47) && /const READ = py\(\['--read-js'\]\);/.test(c47), "check 47 is judged by keyboard_proof.py's own checks on its own reading");
-for (const name of ['nofix', 'band', 'gap', 'tab', 'title']) check(new RegExp(`\\n  ${name}: \\{ css: `).test(c47), `check 47 has the forced case "${name}"`);
+for (const name of ['nofix', 'tall', 'gap', 'tab', 'title']) check(new RegExp(`\\n  ${name}: \\{ css: `).test(c47), `check 47 has the forced case "${name}"`);
 const proof = read('scripts/ios/keyboard_proof.py');
 check(/out \+= open_checks\(b, o, p\)/.test(proof) && /hasAttribute\('data-kf-keyboard'\)/.test(proof), 'keyboard_proof.py judges the keyboard-up reading and reads the state');
 

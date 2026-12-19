@@ -39,8 +39,10 @@
  * BEFORE is read and logged. Forced cases on AFTER, each of which must be
  * flagged under its own name or the run fails:
  *   nofix  the state taken off <html> (the page as main lays it out)
- *   band   main's tab-bar padding back under the card
- *   gap    the column 40 px short of the keyboard
+ *   tall   <body> unbound and the shell a screen tall again (run 50538456773:
+ *          main's padding alone no longer shows, <body> clips it)
+ *   gap    the column 60 px short of the keyboard (40 left a tablet in
+ *          WebKit, which has no top inset, exactly at the 24 px limit)
  *   tab    the tab bar drawn (phones)
  *   title  the title drawn 20 px higher than it was (phones)
  * One web screen (360 x 800, a browser): the same keyboard must leave AFTER
@@ -99,8 +101,8 @@ SCREENS.push({ locale: 'en', v: TABLET, s: ANSWER });
 const WEB = { locale: 'en', v: { key: 'web360', width: 360, height: 800, kb: 320, insets: { top: 0, bottom: 0 }, web: true }, s: ANSWER };
 
 const PLANTS = {
-  band: { css: 'html[data-kf-keyboard] [data-kf-shell] > main { padding-bottom: 6.5rem !important; }', want: ['page'] },
-  gap: { css: 'html[data-kf-keyboard] [data-kf-ask-col] { height: calc(100vh - 1rem - env(safe-area-inset-top) - var(--kf-keyboard) - 40px) !important; }', want: ['composer'] },
+  tall: { css: 'html[data-kf-keyboard] body { height: auto !important; overflow: visible !important; } html[data-kf-keyboard] [data-kf-shell] { min-height: 100vh !important; }', want: ['page'] },
+  gap: { css: 'html[data-kf-keyboard] [data-kf-ask-col] { height: calc(100vh - 1rem - env(safe-area-inset-top) - var(--kf-keyboard) - 60px) !important; }', want: ['composer'] },
   tab: { css: 'html[data-kf-keyboard] .kf-tabbar { display: grid !important; }', want: ['tabgone'], phone: true },
   title: { css: 'html[data-kf-keyboard] [data-kf-ask-col] > h1.kf-title { display: block !important; margin-top: -20px !important; }', want: ['titlewhole'], phone: true },
   // Last: it leaves the conversation where the keyboard put it.
