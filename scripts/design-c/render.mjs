@@ -170,7 +170,8 @@
  * 21 reads the gate, the two equal tiles, the camera title on one line and
  * the pages grid, with a forced case (the title let wrap); CHECK 22 holds
  * every existing drop-zone screen drawn with shell 1 or the web to the SAME
- * picture before and after (3/255 per channel).
+ * picture before and after (3/255 per channel; since 2026-12-18 at most 4
+ * stray pixels, none over 6/255: one screen's two raster states, camera.mjs).
  *
  * VOICE INPUT IN ASK (voice.mjs, feat/voice-input) adds the Ask screen at
  * shell 2 with the KnowFlowSpeech plugin stubbed in the page: the mic idle,
@@ -360,7 +361,7 @@ import { ANDROID as ANDROID_UA, A360 as A360_VIEW } from './android360.mjs';
 import { sheetPortalRun, SP_KINDS } from './sheetportal.mjs';
 import { subjectDeleteRun, SD_KINDS, SD_WITNESSES, keepSubjectDeleteList } from './subjectdelete.mjs';
 import { android360Screens, statRowCheck, statRowPlant, signupNoteCheck, signupNotePlant, signupTermPlant, chipCutPlant } from './android360.mjs';
-import { cameraScreens, cameraCheck, cameraPlant, sameCheck } from './camera.mjs';
+import { cameraScreens, cameraCheck, cameraPlant, sameCheck, STRAY, NO_STRAY } from './camera.mjs';
 import { voiceScreens, voiceExpect, voiceStubSrc, voiceMock, voiceAct, voiceCheck, voicePlant, voiceStackCheck, voiceStackPlant, keepVoiceList, voicePhraseCheck, voicePhrasePlant } from './voice.mjs';
 import { appleScreens, appleExpect, appleStubSrc, appleCheck, applePlant, keepAppleList, appleEndList, appleOpenAct } from './apple.mjs';
 import { termsScreens, termsStubSrc, termsExpect, termsCheck, termsPlant, TERMS_KINDS } from './terms.mjs';
@@ -1331,7 +1332,7 @@ const shift22Seen = { compared: 0, same: 0, moved: 0 };
 // comparison: screens compared, held, and moved against main as it is.
 const askpForced = {};
 const pill22Seen = { compared: 0, same: 0, moved: 0, movedNames: [] };
-const same22Forced = { ran: 0, caught: 0, oldOrderWorst: [] };
+const same22Forced = { ran: 0, caught: 0, oldOrderWorst: [], statesSame: 0, states: [] };
 // Check 21 (camera.mjs): the AFTER renders whose forced case was caught; check 22: the screens compared.
 let cameraForced = 0;
 // Check 24's forced case (iap.mjs): the shell-2 AFTER renders where a planted purchase word was caught.
@@ -1342,7 +1343,7 @@ let splitForced = 0;
 let adjacentForced = 0;
 // Check 26's forced cases: per phrase, the AFTER paywall renders where the phrase forced onto two lines was flagged.
 const keepForced = {};
-const sameSeen = { compared: 0, same: 0 };
+const sameSeen = { compared: 0, same: 0, stray: [] };
 // Check 27's forced cases: AFTER renders where the removed mic, and the planted mic, were flagged.
 const voiceForced = { removed: 0, planted: 0 };
 // Check 28's forced case: AFTER renders where the line put back side by side (0960b1a) was flagged, and the renders it ran on.
@@ -1668,6 +1669,9 @@ async function shoot(side, job) {
   // Check 22's evidence and forced case on ask-sample-desk, AFTER: the old order (the forced cases, then a shot)
   // drawn into check22/ and compared with the shot above at tolerance 0; then a real change of the screen (the
   // ready question moved 1 px, no transition) drawn and held to BEFORE: check 22 must fail it.
+  // 2026-12-18: the old order and the shot are this screen's TWO RASTER STATES (camera.mjs, STRAY PIXELS): the
+  // failed attempt of design-c 49681171120 had BEFORE in the old-order state, byte for byte. Under check 22's own
+  // rule (3/255 and the stray bound) the two states must be the SAME picture, or the flake is still there.
   let same22 = null;
   if (side === 'after' && job.s.key === 'ask-sample-desk') {
     mkdirSync(join(out, 'check22'), { recursive: true });
@@ -1678,9 +1682,10 @@ async function shoot(side, job) {
     await tab.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
     await tab.screenshot({ path: moved });
     await tag.evaluate((t) => t.remove());
-    const drift = await sameCheck(browser, file, oldOrder, 0);
+    const drift = await sameCheck(browser, file, oldOrder, 0, NO_STRAY);
+    const states = await sameCheck(browser, file, oldOrder);
     const real = await sameCheck(browser, join(out, 'before', `${job.name}.png`), moved);
-    same22 = { oldOrder: { same: drift.same, off: drift.off, worst: drift.worst }, moved: { same: real.same, off: real.off, worst: real.worst, why: real.why } };
+    same22 = { oldOrder: { same: drift.same, off: drift.off, worst: drift.worst }, states: { same: states.same, off: states.off, worst: states.worst, why: states.why }, moved: { same: real.same, off: real.off, worst: real.worst, why: real.why } };
   }
   // Check 41's forced case, after the shot, on an AFTER phone render: the answer card back to 85%.
   const askw41Plant = job.s.askw === 'long' && side === 'after' && job.s.view.width < 768 ? await tab.evaluate(askWidthPlant, ASKW_SHARE) : null;
@@ -1886,6 +1891,8 @@ for (const job of JOBS) {
       ...(side === 'after' && r.askc45?.finding ? [`ask cited: ${r.askc45.finding}`] : []),
       // Check 22's real change on ask-sample-desk must fail it.
       ...(r.same22 && r.same22.moved.same ? ['check 22 is blind: the ready question moved 1 px on ask-sample-desk was not flagged'] : []),
+      // Check 22 must hold this screen's two raster states to be one picture (the flake of 49681171120).
+      ...(r.same22 && !r.same22.states.same ? [`check 22 still flakes: this screen's two raster states (the old order against this shot) are not the same picture: ${r.same22.states.why}`] : []),
     ];
     fontSets.add(JSON.stringify(r.fonts.weightsLoaded));
     const known = bad.filter((b) => KNOWN.some((k) => k.screen.test(job.name) && k.finding.test(b)));
@@ -1903,7 +1910,7 @@ for (const job of JOBS) {
     if (side === 'before' && r.askc45) { const c = askcMain[job.s.askc] || (askcMain[job.s.askc] = { ran: 0, failed: 0 }); c.ran++; if (r.askc45.finding) c.failed++; }
     if (side === 'after') for (const x of r.askp44Plant || []) { const c = askpForced[x.kind] || (askpForced[x.kind] = { ran: 0, caught: 0 }); c.ran++; if (x.caught) c.caught++; }
     if (side === 'after') for (const x of r.asks42Plant || []) { const c = asksForced[x.kind] || (asksForced[x.kind] = { ran: 0, caught: 0 }); c.ran++; if (x.caught) c.caught++; }
-    if (side === 'after' && r.same22) { same22Forced.ran++; if (!r.same22.moved.same) same22Forced.caught++; same22Forced.oldOrderWorst.push(`${job.name} ${r.same22.oldOrder.worst}/255 on ${r.same22.oldOrder.off} px`); }
+    if (side === 'after' && r.same22) { same22Forced.ran++; if (!r.same22.moved.same) same22Forced.caught++; same22Forced.oldOrderWorst.push(`${job.name} ${r.same22.oldOrder.worst}/255 on ${r.same22.oldOrder.off} px`); if (r.same22.states.same) same22Forced.statesSame++; same22Forced.states.push(`${job.name} ${r.same22.states.off} px over 3/255, worst ${r.same22.states.worst}`); }
     if (side === 'after' && r.camera21Plant?.caught) cameraForced++;
     if (side === 'after' && r.iap24Plant?.caught) iapForced++;
     if (side === 'after' && r.price25Plant?.caught) priceForced++;
@@ -1993,7 +2000,9 @@ for (const job of JOBS) {
     sameSeen.compared++;
     if (same.same) sameSeen.same++;
     else { failures++; console.log(`FAIL same   ${job.name}: check 22, shell 1 or the web changed: ${same.why}`); }
-    row.same = { same: same.same, pixels: same.pixels, off: same.off, worst: same.worst, why: same.why };
+    // Never silent: a screen that is the same only by the stray bound is named, here and in the run's summary.
+    if (same.stray) { sameSeen.stray.push(`${job.name} (${same.stray} px, worst ${same.worst}/255, first at ${same.first.x},${same.first.y})`); console.log(`       check 22: ${job.name} is the same by the stray bound: ${same.stray} pixel(s) over 3/255, worst ${same.worst}/255, first at ${same.first.x},${same.first.y}`); }
+    row.same = { same: same.same, pixels: same.pixels, off: same.off, worst: same.worst, stray: same.stray, why: same.why };
   }
   // Check 22, native breath (askscroll.mjs): AFTER is main plus the breath, and (counted run-wide) main as it is differs.
   if (job.s.shift22) {
@@ -2073,6 +2082,8 @@ if (PILL22.length && !pill22Seen.compared) never('check 22 (pill rules): no scre
 else if (PILL22.length) console.log(`check 22 (pill rules): ${pill22Seen.same} of ${pill22Seen.compared} render(s) are main plus the pill rules; ${pill22Seen.moved} differ from main as it is: ${pill22Seen.movedNames.join(', ') || 'none'}`);
 if (!same22Forced.ran || same22Forced.caught !== same22Forced.ran) never(`check 22's real change on ask-sample-desk was caught on ${same22Forced.caught} of ${same22Forced.ran} AFTER render(s), want all of at least one`);
 else console.log(`check 22 (ask-sample-desk): a real change caught on ${same22Forced.caught} AFTER render(s); the old order drifted: ${same22Forced.oldOrderWorst.join('; ')}`);
+if (same22Forced.ran && same22Forced.statesSame !== same22Forced.ran) never(`check 22 held the two raster states of ask-sample-desk to be one picture on ${same22Forced.statesSame} of ${same22Forced.ran} AFTER render(s), want all: ${same22Forced.states.join('; ')}`);
+else if (same22Forced.ran) console.log(`check 22 (ask-sample-desk): the two raster states are one picture on ${same22Forced.statesSame} AFTER render(s) (at most ${STRAY.max} stray pixel(s), none over ${STRAY.worst}/255): ${same22Forced.states.join('; ')}`);
 for (const [k, what] of [['stats', "check 19 (one bottom for a stat row's numbers)"], ['note', "check 20 (the sign-up note's last line)"], ['term', 'check 20 ("كلمة مرور" on one line, Arabic)'], ['chipCut', "check 17's cut ready question"]]) {
   if (!a360Forced[k]) never(`${what} was never forced: no AFTER render caught its wrong case`);
   else console.log(`${what}: forced case caught on ${a360Forced[k]} AFTER render(s)`);
@@ -2190,7 +2201,7 @@ if (subjectDelete) {
   console.log(`check 39: AFTER ${of('after').filter((r) => !r.findings.length).length} of ${of('after').length} case(s) without a finding; BEFORE (the witness, not judged) ${of('before').filter((r) => r.findings.length).length} of ${of('before').length} case(s) with a finding`);
 }
 if (!sameSeen.compared) never('check 22 compared no screen');
-else console.log(`check 22 (shell 1, the web, and shell 2 without the plugin unchanged): ${sameSeen.same} of ${sameSeen.compared} screen(s) the same picture before and after`);
+else console.log(`check 22 (shell 1, the web, and shell 2 without the plugin unchanged): ${sameSeen.same} of ${sameSeen.compared} screen(s) the same picture before and after; ${sameSeen.stray.length} of them by the stray bound (at most ${STRAY.max} pixel(s) over 3/255, none over ${STRAY.worst}/255): ${sameSeen.stray.join(', ') || 'none'}`);
 writeFileSync(join(out, 'report.json'), JSON.stringify({ fonts: { family: FAMILY, package: '@fontsource/rubik@5.2.5', weights: WEIGHTS, files: fontHashes }, results, sheetPortal: sheetPortal ? sheetPortal.rows : null, subjectDelete: subjectDelete ? subjectDelete.rows : null }, null, 2) + '\n');
 console.log(`\nfonts: one static set on every page (${[...fontSets][0]}), ${Object.keys(fontHashes).length} files hashed`);
 console.log(`${failures} failure(s) on AFTER across ${JOBS.length} screens (${JOBS.length * 2} renders)`);

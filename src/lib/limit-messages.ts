@@ -273,10 +273,11 @@ export function uploadFailuresMessage(locale: Locale, resetAt: Date, now: Date =
   return join([UPLOAD_FAILURES_HEAD[locale], resetClause(locale, resetAt, now)]);
 }
 
-// DRAFT (docs/copy-drafts/summary_not_counted.md), awaiting the owner's approval:
-// the refusal when the day's summary tries reach the ceiling
+// The refusal when the day's summary tries reach the ceiling
 // (src/lib/summary-allowance.ts), reached only when many of today's tries were
-// not saved. No number, nothing to buy.
+// not saved. No number, nothing to buy. Approved by the owner on 2026-12-16 as
+// drafted (docs/copy/ARABIC_STRINGS_app_v21.md); it stays here beside every
+// other limit sentence, not in the dictionaries.
 const SUMMARY_FAILURES_HEAD: Record<Locale, string> = {
   en: 'Many of your summaries did not finish today, so summarizing is paused.',
   ar: 'لم يكتمل عدد من ملخّصاتك اليوم، لذا توقف التلخيص مؤقتًا.',

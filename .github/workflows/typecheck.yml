@@ -175,6 +175,17 @@ jobs:
       - name: Verify the language switch keeps the page, /app included
         run: node --experimental-strip-types scripts/verify-lang-switch.mjs
 
+      # 2026-12-18: design-c's check 22 failed twice on a commit whose second
+      # attempt passed (1 and 2 pixels at 4/255 on an antialiased corner: one
+      # screen's two raster states), a 90-minute rerun each. Its rule
+      # (scripts/design-c/camera.mjs, comparePixels) now allows at most 4
+      # pixels over 3/255, none over 6/255. This holds the rule itself, with no
+      # browser: the measured flake passes, a 5th pixel or one pixel at 7/255
+      # fails, a 1 px line and a colour moved by 4/255 fail, and no call in
+      # render.mjs passes a wider bound.
+      - name: Verify design-c check 22's stray-pixel bound (the flake passes, a real change fails)
+        run: node scripts/verify-check22-bound.mjs
+
       # Register #46 (the toggle) and three items #101 held. Executes the inline
       # theme boot script against a fake document, and checks that nothing pins
       # the theme, that color-scheme and the Arabic tracking resets are set, and
