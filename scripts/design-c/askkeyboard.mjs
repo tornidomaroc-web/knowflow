@@ -145,7 +145,8 @@ async function keyboardUp({ kb, plant }) {
   await frames();
   const answered = document.documentElement.hasAttribute('data-kf-keyboard');
   if (plant === 'nofix') { document.documentElement.removeAttribute('data-kf-keyboard'); await frames(); }
-  const pageH = document.body.getBoundingClientRect().height;
+  // The page's height: <body>'s box, or the root's where that is taller.
+  const pageH = Math.max(document.body.getBoundingClientRect().height, document.documentElement.getBoundingClientRect().height);
   const reveal = Math.max(0, Math.min(kb, Math.round(pageH - (H - kb))));
   if (reveal) document.body.style.transform = `translateY(${-reveal}px)`;
   const k = document.createElement('div');

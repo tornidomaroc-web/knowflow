@@ -53,6 +53,7 @@ check(/import \{ watchAskKeyboard \} from '\.\/ask-keyboard';/.test(lock) && /st
 check(/\{platform === 'native' && <AskScrollLock \/>\}/.test(page), 'the Ask page mounts the lock inside the app only, so the web is never marked');
 check(/a\.closest\('\[data-kf-ask-col\] \[data-kf-composer\]'\)/.test(kb) && /a\.tagName === 'TEXTAREA'/.test(kb), "only the composer's own field turns the state on (a field in a sheet is left to WebKit)");
 check(!/:has\(/.test(kb.replace(/\/\*[\s\S]*?\*\//g, '')) && !/\(\?<[=!]/.test(kb), 'ask-keyboard.ts uses no :has() and no lookbehind (iOS 15.0)');
+check(/const top = thread \? thread\.scrollTop : 0;/.test(kb) && /thread\.scrollTop = top \+ had - thread\.clientHeight;/.test(kb) && !/thread\.scrollTop \+=/.test(kb), "the conversation's place is set from the scrollTop read before the change, never added to a clamped one");
 check(/window\.scrollTo\(0, 0\)/.test(kb) && /vv\.addEventListener\('resize', sync\)/.test(kb) && /vv\.removeEventListener\('resize', sync\)/.test(kb), 'the watcher follows the visual viewport, gives the scroll back and unhooks');
 check(/<div data-kf-ask-chat="" className=\{`flex min-h-0 flex-col/.test(chat), "ChatBox's column carries data-kf-ask-chat");
 
@@ -60,6 +61,7 @@ check(/<div data-kf-ask-chat="" className=\{`flex min-h-0 flex-col/.test(chat), 
 const css = read('src/app/globals.css');
 const has = (re, what) => check(re.test(css), `globals.css: ${what}`);
 has(/html\[data-kf-keyboard\] \[data-kf-shell\],\nhtml\[data-kf-keyboard\] \[data-kf-shell\] > main \{ min-height: 0; \}/, 'the shell and <main> lose their screen-tall minimum');
+has(/html\[data-kf-keyboard\] \{ overflow: hidden; \}\nhtml\[data-kf-keyboard\] body \{\n  height: calc\(100vh - var\(--kf-keyboard, 0px\)\);\n  height: calc\(100dvh - var\(--kf-keyboard, 0px\)\);\n  overflow: hidden;\n\}/, '<body> is held to what the keyboard leaves and clips, vh before dvh');
 has(/html\[data-kf-keyboard\] \[data-kf-shell\] > main \{ padding-bottom: 0\.5rem; \}/, "<main> loses the tab bar's padding");
 has(/html\[data-kf-keyboard\] \[data-kf-ask-col\] \{\n  height: calc\(100vh - 1rem - env\(safe-area-inset-top\) - var\(--kf-keyboard, 0px\)\);\n  height: calc\(100dvh - 1rem - env\(safe-area-inset-top\) - var\(--kf-keyboard, 0px\)\);/, "the column loses the keyboard's height, vh before dvh");
 has(/@media \(min-width: 768px\) \{[^@]*html\[data-kf-keyboard\] \[data-kf-ask-col\] \{\n    height: calc\(100vh - 2\.5rem - var\(--kf-keyboard, 0px\)\);\n    height: calc\(100dvh - 2\.5rem - var\(--kf-keyboard, 0px\)\);/, 'the same from md up, on its own sum');

@@ -720,6 +720,16 @@ html[data-kf-ask-locked] [data-kf-chips] { touch-action: pan-x; }
    both are the whole screen inside the app, keyboard or not. */
 html[data-kf-keyboard] [data-kf-shell],
 html[data-kf-keyboard] [data-kf-shell] > main { min-height: 0; }
+/* <body> is held to the same height and clips, so nothing around the shell
+   can keep the page taller than what is visible (check 47's first run: the
+   design preview's own screen-tall wrapper did, and the page still went up
+   by the keyboard's height). Fixed bars are not its children's to clip. */
+html[data-kf-keyboard] { overflow: hidden; }
+html[data-kf-keyboard] body {
+  height: calc(100vh - var(--kf-keyboard, 0px));
+  height: calc(100dvh - var(--kf-keyboard, 0px));
+  overflow: hidden;
+}
 html[data-kf-keyboard] [data-kf-shell] > main { padding-bottom: 0.5rem; }
 html[data-kf-keyboard] [data-kf-ask-col] {
   height: calc(100vh - 1rem - env(safe-area-inset-top) - var(--kf-keyboard, 0px));

@@ -18,7 +18,9 @@
  * carries `data-kf-keyboard` and `--kf-keyboard: <height>px`. globals.css
  * then makes the PAGE as tall as what the keyboard leaves: the column loses
  * the keyboard's height, <main> its tab-bar padding, the tab bar and (on a
- * phone) the large title and the "Asking about" line are not drawn. The page
+ * phone) the large title and the "Asking about" line are not drawn, and
+ * <body> is held to that height, so no wrapper around the shell can keep the
+ * page taller. The page
  * is then exactly the visual viewport, so it has nothing to scroll by; the
  * scroll WebKit gave it while it was taller is taken back once
  * (`scrollTo(0, 0)`). The conversation keeps its bottom line where it was
@@ -76,6 +78,7 @@ export function watchAskKeyboard(): () => void {
       const thread = document.querySelector('[data-kf-ask-col] [data-kf-thread]');
       const keepEnd = !!thread && !thread.querySelector('[data-kf-ask-empty]');
       const had = thread ? thread.clientHeight : 0;
+      const top = thread ? thread.scrollTop : 0;
       if (kb) {
         root.style.setProperty(KB_VAR, `${kb}px`);
         root.setAttribute(KB_ATTR, '');
@@ -84,8 +87,11 @@ export function watchAskKeyboard(): () => void {
         root.style.removeProperty(KB_VAR);
       }
       open = kb;
-      // Reading clientHeight lays the page out with the new rules.
-      if (thread && keepEnd) thread.scrollTop += had - thread.clientHeight;
+      // Reading clientHeight lays the page out with the new rules. From the
+      // scrollTop read BEFORE them: a conversation at its end is clamped by
+      // the browser when its box grows back, and must not be moved twice
+      // (check 47's first run: 657 -> 437 after the close).
+      if (thread && keepEnd) thread.scrollTop = top + had - thread.clientHeight;
     }
     // The page now fits what is visible: give back the scroll WebKit gave
     // it to reveal the field, and any it gives again while the keyboard is up.
