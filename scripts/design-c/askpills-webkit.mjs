@@ -31,13 +31,22 @@
  *       inside the pill, next to the number: planted on AFTER by renaming the first pill's
  *       file to a long one (Arabic and Latin).
  *
+ * THE HOLD ON MAIN IS RETIRED WHERE MAIN HAS THE FIX. (b)'s "must flag every
+ * fitting pill of BEFORE" proved the check could see the defect while main
+ * still had it. #384 put the fix on main (src/components/agent/
+ * pill-name-fit.ts), so a BEFORE built from a tree that holds that file is
+ * read and logged, not required to fail; a BEFORE without it (an older ref
+ * given by hand) is still held. Found while adding check 47: the job had not
+ * run since #384, and by (b)'s own rule a main with the fix shows no ellipsis
+ * to flag, so the hold could no longer be met (read from the rule, not run).
+ *
  * Usage: node scripts/design-c/askpills-webkit.mjs --out <dir>
  *   env PW_DIR (the folder where playwright is installed), BEFORE, AFTER (the
  *   two servers, 3001 and 3000 by default).
  * Writes <dir>/report.json, <dir>/<side>/<screen>.png (the pill rows) and
  * exits 1 on any AFTER finding or a blind (b) on BEFORE.
  */
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -186,6 +195,8 @@ mkdirSync(out, { recursive: true });
 const browser = await webkit.launch();
 const report = { engine: `WebKit ${browser.version()}`, screens: [] };
 const findings = { before: [], after: [] };
+// The job checks BEFORE out beside this tree (../before); main since #384 has the fix.
+const beforeFixed = existsSync(join('..', 'before', 'src', 'components', 'agent', 'pill-name-fit.ts'));
 let blind = 0;
 let plantedB = 0;
 for (const side of ['before', 'after']) {
@@ -249,6 +260,8 @@ console.log(`BEFORE: ${findings.before.length} finding(s) (46(b) is expected to 
 for (const f of findings.before.slice(0, 12)) console.log(`  before  ${f}`);
 console.log(`AFTER: ${findings.after.length} finding(s)`);
 for (const f of findings.after) console.log(`  after   ${f}`);
-if (!plantedB) console.log('FAIL: no pill on BEFORE was given a shortfall, so 46(b) proved nothing');
-if (blind) console.log(`FAIL: 46(b) missed main's ellipsis on ${blind} screen/shortfall pair(s): the check is blind`);
-process.exit(findings.after.length || blind || !plantedB ? 1 : 0);
+report.beforeFixed = beforeFixed;
+if (beforeFixed) console.log(`BEFORE holds the fix (pill-name-fit.ts, #384): 46(b) is not required to flag it (${blind} screen/shortfall pair(s) without an ellipsis)`);
+if (!plantedB && !beforeFixed) console.log('FAIL: no pill on BEFORE was given a shortfall, so 46(b) proved nothing');
+if (blind && !beforeFixed) console.log(`FAIL: 46(b) missed main's ellipsis on ${blind} screen/shortfall pair(s): the check is blind`);
+process.exit(findings.after.length || (!beforeFixed && (blind || !plantedB)) ? 1 : 0);

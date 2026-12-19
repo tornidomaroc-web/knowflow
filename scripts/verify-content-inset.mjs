@@ -74,13 +74,14 @@ const si = read('.github/workflows/ios-signed-in.yml');
   const boot = si.indexOf('nohup xcrun simctl boot "$udid"');
   check(!!m && boot > m.index, 'ios-signed-in disconnects the hardware keyboard before it boots the simulator');
 }
-check(/python3 scripts\/ios\/keyboard_proof\.py --insert ask "\$RUNNER_TEMP\/steps\.json" --after ask-voice\n\s*steps=\$\(base64 < "\$RUNNER_TEMP\/steps\.json"/.test(si), 'ios-signed-in writes the Ask keyboard steps in after ask-voice, before it encodes them');
+check(/python3 scripts\/ios\/keyboard_proof\.py --insert ask "\$RUNNER_TEMP\/steps\.json" --after ask-voice\n/.test(si) && si.indexOf('--after ask-voice\n') < si.indexOf('steps=$(base64 < "$RUNNER_TEMP/steps.json"'), 'ios-signed-in writes the Ask keyboard steps in after ask-voice, before it encodes them');
 check(/from keyboard_proof import checks as keyboard_checks\n\s*for ok, msg, _ in keyboard_checks\(by\):\n\s*need\(ok, msg\)/.test(si) && /the keyboard cycle ran on the English Ask screen/.test(si), 'ios-signed-in asserts keyboard_proof.checks, on the English Ask screen');
-check((si.match(/keyboard_proof\.py --insert/g) || []).length === 1, 'ios-signed-in runs the keyboard cycle once (the screens scenario only)');
+check((si.match(/keyboard_proof\.py --insert/g) || []).length === 2 && /keyboard_proof\.py --insert ask "\$RUNNER_TEMP\/steps\.json" --after ar-ask --prefix kbar\n\s*steps=\$\(base64/.test(si), 'ios-signed-in runs the keyboard cycle twice, on the English and the Arabic Ask screen (the screens scenario only)');
+check(/for ok, msg, _ in keyboard_checks\(by, "kbar"\):\n\s*need\(ok, msg\)/.test(si) && /the keyboard cycle ran on the Arabic Ask screen/.test(si), 'ios-signed-in asserts the Arabic cycle too');
 
 // 4. The asserter's self-test.
 const kp = read('scripts/ios/keyboard_proof.py');
-check(/def checks\(by\):/.test(kp) && /def steps\(kind\):/.test(kp) && /MIN_DROP = 250/.test(kp), 'scripts/ios/keyboard_proof.py holds the steps and the checks (keyboard drop >= 250 pt)');
+check(/def checks\(by, prefix="kb"\):/.test(kp) && /def steps\(kind, prefix="kb"\):/.test(kp) && /def open_checks\(b, o, p="kb"\):/.test(kp) && /MIN_DROP = 250/.test(kp), 'scripts/ios/keyboard_proof.py holds the steps and the checks (keyboard drop >= 250 pt)');
 const py = ['python3', 'python'].map((cmd) => spawnSync(cmd, ['scripts/ios/keyboard_proof.py', '--self-test'], { cwd: ROOT, encoding: 'utf8' })).find((r) => !r.error && !/was not found/.test(r.stderr || ''));
 const st = py ? `${py.stdout}${py.stderr}` : '';
 check(!!py && py.status === 0 && /^self-test: (\d+) forced case\(s\), all caught; the never readings pass$/m.test(st), `keyboard_proof.py --self-test: ${(/^self-test:.*$/m.exec(st) || [st.trim().split('\n').pop() || 'no result'])[0]}`);
