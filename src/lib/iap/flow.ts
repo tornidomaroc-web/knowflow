@@ -20,6 +20,8 @@
  * the student did pay for.
  */
 
+import { failureMessage, type IapEvent } from './events';
+
 /** The one product (src/lib/apple-iap/rules.ts, APPLE_PRO_PRODUCT_ID; same bytes). */
 export const IAP_PRODUCT_ID = 'com.knowflow.app.pro.monthly';
 
@@ -78,6 +80,25 @@ export interface VerifyReply {
 export interface IapDeps {
   call: NativeCall;
   verify: (jws: string) => Promise<VerifyReply>;
+  /**
+   * Commercial gap, step 2: tells the server what happened (src/lib/iap/events.ts).
+   * Optional, never awaited and never allowed to throw into a flow: a purchase
+   * runs exactly as it did whether or not a report is sent or kept.
+   */
+  report?: IapReport;
+}
+
+/** One paywall event and its short detail (a code, or StoreKit's failure message). */
+export type IapReport = (event: IapEvent, detail?: string | null) => void;
+
+/** `report`, swallowing anything it throws: an event is never a reason for a flow to fail. */
+function say(report: IapReport | undefined, event: IapEvent, detail?: string | null): void {
+  if (!report) return;
+  try {
+    report(event, detail ?? null);
+  } catch {
+    // Nothing: the flow goes on.
+  }
 }
 
 /** The verify route, through the page's own session cookie (same origin). */
@@ -102,12 +123,19 @@ export async function postVerify(jws: string, fetcher: typeof fetch = fetch): Pr
 }
 
 /** The price, or null when the product cannot be offered (no agreement yet, no network, not this store). */
-export async function loadProduct(call: NativeCall): Promise<StoreProduct | null> {
+export async function loadProduct(call: NativeCall, report?: IapReport): Promise<StoreProduct | null> {
   try {
-    const reply = (await call('products', { ids: [IAP_PRODUCT_ID] })) as { products?: StoreProduct[] } | null;
+    const reply = (await call('products', { ids: [IAP_PRODUCT_ID] })) as { products?: StoreProduct[]; message?: unknown } | null;
     const p = reply?.products?.find((x) => x?.id === IAP_PRODUCT_ID);
-    return p && typeof p.displayPrice === 'string' && p.displayPrice.trim() ? p : null;
-  } catch {
+    const product = p && typeof p.displayPrice === 'string' && p.displayPrice.trim() ? p : null;
+    // Told apart: the App Store answered without this product (no agreement
+    // yet, not this storefront, not approved), or StoreKit failed and the
+    // plugin handed back its message beside an empty list.
+    const why = typeof reply?.message === 'string' && reply.message ? `failed: ${reply.message}` : 'no-product';
+    say(report, product ? 'products_loaded' : 'products_unavailable', product ? null : why);
+    return product;
+  } catch (e) {
+    say(report, 'products_unavailable', `failed: ${failureMessage(e) ?? 'no message'}`);
     return null;
   }
 }
@@ -136,35 +164,67 @@ export async function verifyThenFinish(tx: NativeTransaction, deps: IapDeps): Pr
 
 /** Subscribe. `userId` becomes the transaction's appAccountToken, which the server requires. */
 export async function purchaseFlow(userId: string, deps: IapDeps): Promise<PaywallState> {
+  say(deps.report, 'subscribe_pressed');
   let r: PurchaseOutcome;
   try {
     r = (await deps.call('purchase', { productId: IAP_PRODUCT_ID, appAccountToken: userId })) as PurchaseOutcome;
-  } catch {
+  } catch (e) {
+    // The message the plugin rejected with, which this file used to drop.
+    say(deps.report, 'purchase_failed', failureMessage(e) ?? 'rejected, no message');
     return 'failed';
   }
   switch (r?.outcome) {
-    case 'purchased':
-      if (typeof r.jws !== 'string' || !r.jws || typeof r.transactionId !== 'string') return 'verify-failed';
-      return verifyThenFinish(r, deps);
+    case 'purchased': {
+      if (typeof r.jws !== 'string' || !r.jws || typeof r.transactionId !== 'string') {
+        say(deps.report, 'purchase_unverified', 'no-transaction');
+        return 'verify-failed';
+      }
+      // The App Store took the payment. What the server then answered is the
+      // detail: its status beside the state, never the transaction.
+      let status = -1;
+      const state = await verifyThenFinish(r, {
+        ...deps,
+        verify: async (jws) => {
+          const reply = await deps.verify(jws);
+          status = reply.status;
+          return reply;
+        },
+      });
+      say(deps.report, state === 'success' ? 'purchase_succeeded' : 'purchase_unverified', state === 'success' ? null : `${state} ${status}`);
+      return state;
+    }
     case 'pending':
+      say(deps.report, 'purchase_pending');
       return 'pending';
     case 'cancelled':
+      say(deps.report, 'purchase_cancelled');
       return 'ready';
     default:
+      say(deps.report, 'purchase_failed', (typeof r?.message === 'string' && r.message) || `outcome: ${String(r?.outcome ?? 'none')}`);
       return 'failed';
   }
 }
 
 /** Restore Purchases: AppStore.sync, then every current Pro entitlement to the server. */
 export async function restoreFlow(deps: IapDeps): Promise<PaywallState> {
+  say(deps.report, 'restore_pressed');
   let txs: NativeTransaction[];
   try {
     const reply = (await deps.call('restore')) as { transactions?: NativeTransaction[] } | null;
     txs = (reply?.transactions ?? []).filter((t) => typeof t?.jws === 'string' && t.jws);
-  } catch {
+  } catch (e) {
     // Its own state: 'failed' is the purchase's ("you were not charged"), wrong after a restore.
+    say(deps.report, 'restore_result', `restore-failed: ${failureMessage(e) ?? 'no message'}`);
     return 'restore-failed';
   }
+  const result = await restoreResult(txs, deps);
+  // The result is the state's own name: success, restore-none, other-account,
+  // not-this-account or verify-failed.
+  say(deps.report, 'restore_result', result);
+  return result;
+}
+
+async function restoreResult(txs: NativeTransaction[], deps: IapDeps): Promise<PaywallState> {
   if (!txs.length) return 'restore-none';
   // The most telling answer wins: Pro on, else the account mismatch, else none.
   const results: PaywallState[] = [];

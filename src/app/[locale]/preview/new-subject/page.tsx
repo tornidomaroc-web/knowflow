@@ -2,7 +2,11 @@ import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { DashboardShell } from '@/components/layout/DashboardShell'
 import { Locale, locales, useTranslation } from '@/lib/i18n'
-import { resolvePlatform } from '@/lib/platform'
+import { iapAllowed, resolvePlatform } from '@/lib/platform'
+import { currentShellVersion } from '@/lib/platform-server'
+import { PreviewIap } from '@/components/iap/PreviewIap'
+import { FREE_LIMITS } from '@/lib/limits'
+import { NewSubjectPreviewLimitProvider } from '@/components/dashboard/NewSubjectPreview'
 import { PlatformProvider } from '@/components/platform/PlatformProvider'
 import NewKnowledgeBasePage from '../../dashboard/knowledge/new/page'
 
@@ -13,6 +17,10 @@ import NewKnowledgeBasePage from '../../dashboard/knowledge/new/page'
  * /api/check-limit or an insert. 404 on production through the VERCEL_ENV
  * gate, as the other preview routes. `?platform=native` shows it as the app
  * renders it (the tab bar, no top bar), as the other previews.
+ *
+ * Commercial gap, step 2: `?state=limit` starts the page on the subject-limit
+ * refusal (the free limit, nothing sent). At shell 2 (the request's own user
+ * agent) what Pro holds is drawn under it, as if the store plugin answered.
  */
 export const metadata: Metadata = {
   title: 'New subject: design preview',
@@ -28,15 +36,16 @@ export default async function NewSubjectPreview({
   searchParams,
 }: {
   params: Promise<{ locale: string }>
-  searchParams: Promise<{ platform?: string }>
+  searchParams: Promise<{ platform?: string; state?: string }>
 }) {
   if (process.env.VERCEL_ENV === 'production') notFound()
   const { locale } = await params
   if (!locales.includes(locale as Locale)) notFound()
   const safeLocale = locale as Locale
   const t = useTranslation(safeLocale)
-  const { platform: rawPlatform } = await searchParams
+  const { platform: rawPlatform, state } = await searchParams
   const platform = resolvePlatform(rawPlatform)
+  const iap = platform === 'native' && iapAllowed(await currentShellVersion())
 
   return (
     <div className="min-h-screen">
@@ -62,7 +71,11 @@ export default async function NewSubjectPreview({
           signOut: t.dashboard.nav.signOut,
         }}
       >
-        <NewKnowledgeBasePage params={Promise.resolve({ locale: safeLocale })} />
+        <PreviewIap on={iap} locale={safeLocale} offerLabel={t.dashboard.iap.offerButton}>
+          <NewSubjectPreviewLimitProvider limit={state === 'limit' ? FREE_LIMITS.knowledge_bases : undefined}>
+            <NewKnowledgeBasePage params={Promise.resolve({ locale: safeLocale })} />
+          </NewSubjectPreviewLimitProvider>
+        </PreviewIap>
       </DashboardShell>
       </PlatformProvider>
     </div>

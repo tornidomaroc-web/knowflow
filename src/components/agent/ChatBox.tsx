@@ -363,7 +363,7 @@ export function ChatBox({ kbId, kbName, kbIcon = null, materials = [], initialCo
             refusal={t.dashboard.agent.refused}
             isStreaming={isLoading && m.role === 'assistant' && i === messages.length - 1}
           />
-          {m.offer && <ProOfferButton />}
+          {m.offer && <ProOfferButton from="refusal-ask" />}
           </Fragment>
         ))}
         {messages.length === 0 && noMaterial && (

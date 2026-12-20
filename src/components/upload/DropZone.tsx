@@ -14,8 +14,9 @@ import { FileName } from '@/components/ui/FileName';
 import { LatinText } from '@/components/ui/LatinText';
 import type { Document } from '@/types';
 import { Locale, resolveLocale, useTranslation } from '@/lib/i18n';
-import { fileTooLargeMessage, uploadFailureMessage, uploadLimitLabel, uploadRefusalMessage } from '@/lib/limit-messages';
-import { ProOfferButton, offersPro } from '@/components/iap/ProOffer';
+import { fileTooLargeMessage, subjectMaterialsMessage, uploadFailureMessage, uploadLimitLabel, uploadRefusalMessage } from '@/lib/limit-messages';
+import { FREE_LIMITS } from '@/lib/limits';
+import { ProLimitOffer, ProOfferButton, isSubjectFilesRefusal, offersPro } from '@/components/iap/ProOffer';
 import { isOverUploadLimit, parseUploadReply } from '@/lib/upload-limits';
 import { fileExtension, isAllowedFileType } from '@/types';
 import { expectedProcessingSeconds, processingFraction, processingStage } from '@/lib/upload-progress';
@@ -48,9 +49,11 @@ interface DropZoneProps {
  * `processing` stands still at `elapsed` seconds (no clock runs); `failed` is
  * the reply /api/ingest sends when processing fails (`unconfirmed`);
  * `consent` holds the file while the permission sheet is open; `declined` is
- * the tile again after "Not now", with the `declined` sentence.
+ * the tile again after "Not now", with the `declined` sentence; `limit` is
+ * the reply when the subject already holds its 10 files (a free account in
+ * the app: the sentence, then what Pro holds).
  */
-type PreviewState = 'processing' | 'failed' | 'consent' | 'declined';
+type PreviewState = 'processing' | 'failed' | 'consent' | 'declined' | 'limit';
 const PREVIEW_ELAPSED_MS = 12_000;
 
 // `consent` (activation 5, cause #7): a picked file held while the AI
@@ -83,10 +86,17 @@ export function DropZone({ kbId, onSuccess, previewFile, previewCamera }: DropZo
   const u = t.dashboard.upload;
   const ps = previewFile?.state;
   const [state, setState] = useState<UploadState>(
-    previewCamera?.open === 'unread' ? 'ready' : !previewFile ? 'idle' : ps === 'processing' ? 'processing' : ps === 'failed' ? 'error' : ps === 'consent' ? 'consent' : ps === 'declined' ? 'idle' : 'ready'
+    previewCamera?.open === 'unread' ? 'ready' : !previewFile ? 'idle' : ps === 'processing' ? 'processing' : ps === 'failed' || ps === 'limit' ? 'error' : ps === 'consent' ? 'consent' : ps === 'declined' ? 'idle' : 'ready'
   );
-  const [errorMsg, setErrorMsg] = useState<string | null>(ps === 'failed' ? uploadRefusalMessage(safeLocale, 'unconfirmed') : null);
+  const platform = usePlatform();
+  const [errorMsg, setErrorMsg] = useState<string | null>(
+    ps === 'failed' ? uploadRefusalMessage(safeLocale, 'unconfirmed')
+      : ps === 'limit' ? subjectMaterialsMessage(safeLocale, FREE_LIMITS.documents, 'free', platform) : null
+  );
   const [offer, setOffer] = useState(false);
+  // Commercial gap, step 2: the subject holds its limit of files (403,
+  // `subject-files-limit`). Not a day's cap: its own offer, what Pro holds.
+  const [filesOffer, setFilesOffer] = useState(ps === 'limit');
   // Activation 5 (cause #7): "Not now" on the permission sheet. Not a failure:
   // the tile comes back with the sentence that says nothing was sent.
   const [notice, setNotice] = useState<'declined' | null>(ps === 'declined' ? 'declined' : null);
@@ -96,7 +106,7 @@ export function DropZone({ kbId, onSuccess, previewFile, previewCamera }: DropZo
   const [pagesNoText, setPagesNoText] = useState<{ n: number; total: number } | null>(previewFile?.pagesNoText ?? null);
   const [file, setFile] = useState<{ name: string; size: number } | null>(
     previewCamera?.open === 'unread' ? { name: previewCamera.name, size: 0 }
-      : previewFile && ps !== 'declined' && ps !== 'failed' ? { name: previewFile.name, size: previewFile.size } : null
+      : previewFile && ps !== 'declined' && ps !== 'failed' && ps !== 'limit' ? { name: previewFile.name, size: previewFile.size } : null
   );
   const [sent, setSent] = useState(0);
   const [startedAt, setStartedAt] = useState<number | null>(ps === 'processing' ? 0 : null);
@@ -140,6 +150,10 @@ export function DropZone({ kbId, onSuccess, previewFile, previewCamera }: DropZo
   }, [state, frozen]);
 
   const handleFile = async (picked: File) => {
+    // A new try: an offer left by the refusal before it (the day's cap, the
+    // files limit) does not belong under whatever this one says.
+    setOffer(false);
+    setFilesOffer(false);
     // #50: refused here, before anything is sent. This check, the line under the
     // drop zone and the route's own guard all read `@/lib/upload-limits`.
     if (isOverUploadLimit(picked.size)) {
@@ -166,6 +180,7 @@ export function DropZone({ kbId, onSuccess, previewFile, previewCamera }: DropZo
     setNotice(null);
     setErrorMsg(null);
     setOffer(false);
+    setFilesOffer(false);
     if (!consented) {
       setFile({ name: picked.name, size: picked.size });
       setState('consent');
@@ -184,6 +199,7 @@ export function DropZone({ kbId, onSuccess, previewFile, previewCamera }: DropZo
     setSent(0);
     setErrorMsg(null);
     setOffer(false);
+    setFilesOffer(false);
     setState('uploading');
 
     const formData = new FormData();
@@ -216,6 +232,7 @@ export function DropZone({ kbId, onSuccess, previewFile, previewCamera }: DropZo
       setErrorMsg(uploadFailureMessage(safeLocale, status, data, picked.size, u.uploadFailed));
       // In-app Pro, shell 2: the offer under a refusal Pro lifts.
       setOffer(status === 429 && offersPro((data as { code?: unknown } | null)?.code));
+      setFilesOffer(isSubjectFilesRefusal(status, (data as { code?: unknown } | null)?.code));
       noteSetback();
       setState('error');
       return;
@@ -258,6 +275,7 @@ export function DropZone({ kbId, onSuccess, previewFile, previewCamera }: DropZo
     setNotice(null);
     setErrorMsg(null);
     setOffer(false);
+    setFilesOffer(false);
     setNoText(doc.chunk_count === 0);
     setPagesNoText(null);
     setUnread(missing);
@@ -324,7 +342,8 @@ export function DropZone({ kbId, onSuccess, previewFile, previewCamera }: DropZo
           <p className="text-sm font-medium text-danger"><LatinText text={u.error} /></p>
           <p className="mt-1 text-xs text-danger">{errorMsg && <LatinText text={errorMsg} />}</p>
           <p className="mt-2 text-xs text-muted-foreground"><LatinText text={u.tryAnother} /></p>
-          {offer && <ProOfferButton />}
+          {offer && <ProOfferButton from="refusal-upload" />}
+          {filesOffer && <ProLimitOffer kind="files" />}
         </div>
       )}
 

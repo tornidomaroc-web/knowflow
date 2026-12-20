@@ -250,6 +250,22 @@ jobs:
       - name: Verify in-app Pro (paywall, StoreKit flow, R1, R2, shell 2 only)
         run: node --experimental-strip-types scripts/verify-iap-app.mjs
 
+      # Commercial gap, step 2: the way to Pro on the home (free, iOS app, store
+      # plugin; nobody else), what Pro holds under the two limits it raises, no
+      # offer under the day's summaries and quizzes, and the paywall's events
+      # (closed lists equal to the table's checks, a detail with no email,
+      # address or token, a flow that behaves the same with no reporter or a
+      # broken one, a writer that never throws). The planted run (the entry
+      # drawn for a Pro student) comes first and MUST fail.
+      - name: Verify the Pro-entry proof fails when a Pro student is shown the entry (commercial gap 2)
+        run: |
+          if KF_PRO_ENTRY_PLANT=1 node --experimental-strip-types scripts/verify-pro-entry.mjs; then
+            echo "the entry drawn for a Pro student was NOT caught: the proof is blind"; exit 1
+          fi
+          echo "planted entry caught, as it must be"
+      - name: Verify the way to Pro, the two limit offers and the paywall's events (commercial gap 2)
+        run: node --experimental-strip-types scripts/verify-pro-entry.mjs
+
       # Item 4j, store step 1 (Apple 3.1.2): /terms carries the App Store
       # subscription terms; the paywall's Terms link lands on them; the web
       # shows them, build 8 never, build 9 only inside data-kf-iap. The planted
@@ -892,7 +908,7 @@ jobs:
   # and role by role, against Supabase's own postgres image (db-types' digest)
   # with every migration applied in the manifest's order, and PostgREST with a
   # JWT secret generated for the run: the declared intended-writers matrix
-  # (16 tables x anon/authenticated/service_role x SELECT/INSERT/UPDATE/DELETE)
+  # (17 tables x anon/authenticated/service_role x SELECT/INSERT/UPDATE/DELETE)
   # is asserted line for line against the SAME statement the production read
   # uses (scripts/sql/read-public-grants.sql), so a migration that creates a
   # table and forgets its REVOKE, or a REVOKE that over-reaches, goes red; the

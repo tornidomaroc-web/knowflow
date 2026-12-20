@@ -2,6 +2,7 @@ import { after, NextResponse } from 'next/server';
 import Anthropic from '@anthropic-ai/sdk';
 import { createClient } from '@/lib/supabase/server';
 import { checkDocumentLimit } from '@/lib/limits-server';
+import { SUBJECT_FILES_REFUSAL } from '@/lib/limits';
 import { enforceUploadLimit } from '@/lib/rate-limit';
 import { defaultLocale, resolveLocale, type Locale } from '@/lib/i18n';
 import { platformFromRequest } from '@/lib/platform';
@@ -192,7 +193,7 @@ async function handlePOST(request: Request) {
     const docLimit = await checkDocumentLimit(kbId, user.id);
     if (!docLimit.allowed) {
       return NextResponse.json(
-        { error: subjectMaterialsMessage(safeLocale, docLimit.limit, docLimit.tier, platformFromRequest(request)) },
+        { error: subjectMaterialsMessage(safeLocale, docLimit.limit, docLimit.tier, platformFromRequest(request)), code: SUBJECT_FILES_REFUSAL },
         { status: 403 }
       );
     }

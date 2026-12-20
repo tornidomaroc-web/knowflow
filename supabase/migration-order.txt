@@ -194,3 +194,12 @@
 # through PostgREST left its stored file and wrote no ledger). No caller is
 # left on main since #368. Applied to production by hand BEFORE the merge.
 20261206_documents_delete_revoke.sql  apply
+# 20261220_iap_events is the commercial gap, step 2: public.iap_events, one row
+# per step a signed-in student takes on the app's paywall (opened and from
+# where, price loaded or not, Subscribe pressed, the purchase's outcome,
+# Restore pressed and its result). RLS on with NO policy and no grant to anon
+# or authenticated: no student reads or writes a row. service_role SELECT and
+# INSERT only (POST /api/iap/event). Proved by scripts/verify-public-grants.mjs
+# section 7. Applied to production by hand BEFORE the merge, with the owner's
+# yes; while it is missing the route's insert is logged and nothing else changes.
+20261220_iap_events.sql  apply

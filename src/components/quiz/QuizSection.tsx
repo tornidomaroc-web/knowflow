@@ -6,7 +6,7 @@ import { buttonVariants } from '@/components/ui';
 import { cn } from '@/lib/utils';
 import { Locale, useTranslation, resolveLocale } from '@/lib/i18n';
 import { readRefusalCode, readServerLimitMessage } from '@/lib/limit-messages';
-import { ProOfferButton, offersPro } from '@/components/iap/ProOffer';
+import { ProOfferButton, offersProWhereDayCapIsEqual } from '@/components/iap/ProOffer';
 import { useAiConsent } from '@/components/ai-consent/AiConsentProvider';
 import { useReviewTrigger } from '@/components/review/ReviewTrigger';
 import { noteSetback } from '@/lib/review/store';
@@ -150,8 +150,10 @@ export function QuizSection({ doc, previewEmpty = false }: { doc: QuizDoc; previ
         const code = await readRefusalCode(res);
         setError(fromServer ?? generateError(res.status, code));
         noteSetback();
-        // In-app Pro, shell 2: the offer under a refusal Pro lifts.
-        setOffer(res.status === 429 && offersPro(code));
+        // In-app Pro, shell 2: the offer under a refusal Pro lifts. The day's
+        // quizzes are 5 on both plans, so the day's cap shows none; only the
+        // 30-day AI allowance, which Pro does raise, keeps it.
+        setOffer(res.status === 429 && offersProWhereDayCapIsEqual(code));
         setPhase('idle');
         return;
       }
@@ -266,7 +268,7 @@ export function QuizSection({ doc, previewEmpty = false }: { doc: QuizDoc; previ
         ) : (
           error && <p className="mt-2 text-xs text-danger">{error}</p>
         )}
-        {error && offer && <ProOfferButton />}
+        {error && offer && <ProOfferButton from="refusal-quiz" />}
       </div>
     );
   }

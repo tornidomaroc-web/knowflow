@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button, Card } from '@/components/ui';
 import { LatinText } from '@/components/ui/LatinText';
@@ -15,8 +15,11 @@ import {
   purchaseFlow,
   restoreFlow,
   type IapDeps,
+  type IapReport,
   type PaywallState,
 } from '@/lib/iap/flow';
+import type { IapSource } from '@/lib/iap/events';
+import { reportIapEvent, takeIapSource } from '@/lib/iap/report';
 import type { useTranslation } from '@/lib/i18n';
 
 export type PaywallLabels = ReturnType<typeof useTranslation>['dashboard']['iap'];
@@ -71,19 +74,36 @@ export function Paywall({ labels, figures, userId, pro, termsHref, privacyHref, 
   const [price, setPrice] = useState<string | null>(preview?.price ?? null);
   const [deps, setDeps] = useState<IapDeps | null>(null);
   const [manageFailed, setManageFailed] = useState(false);
+  // Commercial gap, step 2: where this visit started, taken once (the link
+  // that was pressed noted it), and sent with every event of the visit.
+  const source = useRef<IapSource | null>(null);
+  const opened = useRef(false);
 
   useEffect(() => {
     if (preview) return;
+    // The paywall's events (src/lib/iap/events.ts): sent and forgotten, never
+    // awaited. An account that is already Pro is not on the way to Pro, so
+    // its visit records nothing.
+    if (source.current === null) source.current = takeIapSource();
+    const from = source.current;
+    const report: IapReport | undefined = pro ? undefined : (event, detail) => reportIapEvent(event, from, detail);
+    if (report && !opened.current) {
+      opened.current = true;
+      report('paywall_opened');
+    }
     const call = storeBridge();
     if (!call) {
-      if (!pro) setState('unavailable');
+      if (!pro) {
+        setState('unavailable');
+        report?.('products_unavailable', 'no-plugin');
+      }
       return;
     }
-    const d: IapDeps = { call, verify: (jws) => postVerify(jws) };
+    const d: IapDeps = { call, verify: (jws) => postVerify(jws), report };
     setDeps(d);
     if (pro) return;
     let gone = false;
-    loadProduct(call).then((p) => {
+    loadProduct(call, report).then((p) => {
       if (gone) return;
       setPrice(p?.displayPrice ?? null);
       setState(p ? 'ready' : 'unavailable');

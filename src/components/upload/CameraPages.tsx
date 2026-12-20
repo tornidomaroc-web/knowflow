@@ -14,7 +14,7 @@ import { uploadRefusalMessage } from '@/lib/limit-messages';
 import { parseUploadReply } from '@/lib/upload-limits';
 import { AI_CONSENT_REFUSAL } from '@/lib/ai-consent';
 import { PAGES_UNREAD } from '@/lib/page-reader';
-import { ProOfferButton, offersPro } from '@/components/iap/ProOffer';
+import { ProLimitOffer, ProOfferButton, isSubjectFilesRefusal, offersPro } from '@/components/iap/ProOffer';
 import { noteSetback } from '@/lib/review/store';
 import {
   MAX_PAGE_PHOTOS,
@@ -102,6 +102,9 @@ export const CameraPages = forwardRef<CameraPagesHandle, {
   const [phase, setPhase] = useState<Phase>(preview?.phase ?? 'idle');
   const [message, setMessage] = useState<string | null>(preview?.refusal ? preview.refusal.error : preview?.message === 'noneRead' ? labels.noneRead : null);
   const [offer, setOffer] = useState(preview?.refusal ? preview.refusal.status === 429 && offersPro(preview.refusal.code) : false);
+  // Commercial gap, step 2: the subject holds its limit of files (403,
+  // `subject-files-limit`): what Pro holds, under the route's sentence.
+  const [filesOffer, setFilesOffer] = useState(preview?.refusal ? isSubjectFilesRefusal(preview.refusal.status, preview.refusal.code) : false);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const { ensure } = useAiConsent();
@@ -131,6 +134,7 @@ export const CameraPages = forwardRef<CameraPagesHandle, {
     if (room <= 0 || phaseRef.current !== 'idle') return;
     setMessage(null);
     setOffer(false);
+    setFilesOffer(false);
     setPhase('preparing');
     const { reencodePagePhoto } = await import('@/lib/page-photo-encode');
     const added: Page[] = [];
@@ -164,6 +168,7 @@ export const CameraPages = forwardRef<CameraPagesHandle, {
     });
     setMessage(null);
     setOffer(false);
+    setFilesOffer(false);
   };
 
   const send = async () => {
@@ -173,6 +178,7 @@ export const CameraPages = forwardRef<CameraPagesHandle, {
     const again = pending.current && pending.current.pageIds === pageIds ? pending.current.batch : undefined;
     setMessage(null);
     setOffer(false);
+    setFilesOffer(false);
     setPages((prev) => prev.map((p) => ({ ...p, problem: undefined })));
 
     // Apple 5.1.2(i): the permission that names photos, before a byte leaves.
@@ -286,6 +292,7 @@ export const CameraPages = forwardRef<CameraPagesHandle, {
     setMessage(typeof reply?.error === 'string' && reply.error ? reply.error : labels.unconfirmed);
     // In-app Pro, shell 2: the offer under a refusal Pro lifts.
     setOffer(result.status === 429 && offersPro(reply?.code));
+    setFilesOffer(isSubjectFilesRefusal(result.status, reply?.code));
   };
 
   const problemText = (p: PhotoProblem) =>
@@ -398,7 +405,8 @@ export const CameraPages = forwardRef<CameraPagesHandle, {
                 <LatinText text={keepTogether(message)} />
               </p>
             )}
-            {message && offer && <ProOfferButton />}
+            {message && offer && <ProOfferButton from="refusal-camera" />}
+            {message && filesOffer && <ProLimitOffer kind="files" />}
 
             {(phase === 'uploading' || phase === 'reading') && (
               <div role="status" aria-live="polite" className="mt-3">

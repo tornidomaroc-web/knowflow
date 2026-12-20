@@ -6,6 +6,10 @@ import { LatinText } from '@/components/ui/LatinText';
 import { ClaySectionTitle } from '@/components/clay/ClaySectionTitle';
 import { ClayStar } from '@/components/clay/ClayIcons';
 import { cn } from '@/lib/utils';
+import { resolveLocale, useTranslation } from '@/lib/i18n';
+import { PRO_LIMITS, SUBJECT_FILES_REFUSAL } from '@/lib/limits';
+import type { IapSource } from '@/lib/iap/events';
+import { noteIapSource } from '@/lib/iap/report';
 import { useIap, useStore } from './IapProvider';
 
 /** The paywall's address (src/app/[locale]/dashboard/pro/page.tsx). Never /pricing. */
@@ -30,18 +34,37 @@ export function offersPro(code: unknown): boolean {
 }
 
 /**
+ * SUMMARIES AND QUIZZES (commercial gap, step 2). Their day's cap is 5 on
+ * BOTH plans (src/lib/rate-limit.ts, DAILY_CAPS), so under a `daily-limit`
+ * refusal of theirs an offer would sell what Pro does not give: none is shown.
+ * The 30-day AI allowance is the one refusal of theirs Pro does lift (1.00
+ * against 5.00 USD, src/lib/ai-allowance.ts), so that code alone keeps it.
+ */
+export const SAME_DAY_CAP_OFFER_REFUSALS: readonly string[] = ['ai-allowance-used'];
+
+export function offersProWhereDayCapIsEqual(code: unknown): boolean {
+  return typeof code === 'string' && SAME_DAY_CAP_OFFER_REFUSALS.includes(code);
+}
+
+/** Whether a refusal is the files-in-a-subject limit (403 from /api/ingest and /api/page-read). */
+export function isSubjectFilesRefusal(status: number, code: unknown): boolean {
+  return status === 403 && code === SUBJECT_FILES_REFUSAL;
+}
+
+/**
  * THE BUTTON UNDER A DAILY-LIMIT OR AI-ALLOWANCE REFUSAL (shell 2 only).
  * Rendered by the refusal surfaces whenever the refusal carries the code
  * `daily-limit` or `ai-allowance-used`; it shows nothing on the web, in
  * build 8, for a Pro account, or without the plugin. A link to the paywall
- * inside the app, never to a web purchase page (3.1.1).
+ * inside the app, never to a web purchase page (3.1.1). `from` is the screen,
+ * noted for the paywall's events when the link is pressed.
  */
-export function ProOfferButton({ className }: { className?: string }) {
+export function ProOfferButton({ className, from }: { className?: string; from: IapSource }) {
   const { visible, locale, label } = useOfferVisible();
   if (!visible) return null;
   return (
     <span data-kf-iap="offer" className={cn('mt-3 block', className)}>
-      <Link href={paywallHref(locale)} className={cn(buttonVariants({ variant: 'secondary' }), 'w-full sm:w-auto')}>
+      <Link href={paywallHref(locale)} onClick={() => noteIapSource(from)} className={cn(buttonVariants({ variant: 'secondary' }), 'w-full sm:w-auto')}>
         <span><LatinText text={label} /></span>
       </Link>
     </span>
@@ -60,9 +83,88 @@ export function ProOfferCard({ title, body, button }: { title: string; body: str
       <p className="mt-3 text-sm text-muted-foreground">
         <LatinText text={body} />
       </p>
-      <Link href={paywallHref(locale)} className={cn(buttonVariants({ variant: 'primary' }), 'mt-4 w-full sm:w-auto')}>
+      <Link href={paywallHref(locale)} onClick={() => noteIapSource('settings')} className={cn(buttonVariants({ variant: 'primary' }), 'mt-4 w-full sm:w-auto')}>
         <span><LatinText text={button} /></span>
       </Link>
     </Card>
+  );
+}
+
+/**
+ * THE HOME'S WAY TO PRO (commercial gap, step 2): a free student in the iOS
+ * app, from the first day. It is the last row of the allowance card, under
+ * the three rings: the home's first task (the steps, or the Ask card) and the
+ * two cards after it keep their place, and the offer sits beside the numbers
+ * it raises. The same three approved strings as the Settings card (the name,
+ * the one line, "See Pro"), in one marked element.
+ *
+ * Nothing in the server markup and nothing at all on the web, in build 8, in
+ * the Android shell or for a Pro account (`useOfferVisible`): those homes are
+ * the homes they were, node for node.
+ */
+export function HomeProOffer({ title, body, button }: { title: string; body: string; button: string }) {
+  const { visible, locale } = useOfferVisible();
+  if (!visible) return null;
+  return (
+    <div data-kf-iap="home" data-kf-home-pro="" className="mt-4 border-t border-border pt-3.5">
+      {/* The name on its own row; then the line and the button share a row,
+          the line giving way (it wraps) and the button never: the Arabic name
+          and button together are wider than a 375 pt phone's card. */}
+      <p data-kf-home-pro-title="" className="flex min-w-0 items-center gap-2 whitespace-nowrap text-[0.9375rem] font-extrabold leading-6 text-foreground">
+        <ClayStar width={26} height={26} className="shrink-0" aria-hidden="true" />
+        <span><LatinText text={title} /></span>
+      </p>
+      <div className="mt-1 flex items-center justify-between gap-3">
+        <p data-kf-home-pro-line="" className="min-w-0 flex-1 text-[0.8125rem] font-medium leading-[1.125rem] text-muted-foreground [text-wrap:balance]">
+          <LatinText text={body} />
+        </p>
+        <Link
+          href={paywallHref(locale)}
+          onClick={() => noteIapSource('home')}
+          data-kf-home-pro-link=""
+          className="kf-pill pressable inline-flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-full px-4 text-[0.8125rem] font-bold text-accent"
+        >
+          <span><LatinText text={button} /></span>
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * UNDER THE TWO LIMITS PRO RAISES AND NO REFUSAL CODE COVERED (commercial gap,
+ * step 2): the subject limit (5; Pro 50) on the new-subject form and the
+ * files-in-a-subject limit (10; Pro 200) on the upload tile and the camera
+ * screen. What Pro sells is said with the paywall's own approved row for that
+ * limit ("With Pro", the row's name, "Up to {n}"), the figure read from the
+ * code that enforces it (src/lib/limits.ts, PRO_LIMITS), then "See Pro".
+ *
+ * The refusal sentence above it is unchanged and still names no plan; every
+ * purchase word here is inside the one marked element. Shows nothing on the
+ * web, in build 8, in the Android shell or for a Pro account.
+ */
+export function ProLimitOffer({ kind, className }: { kind: 'subjects' | 'files'; className?: string }) {
+  const { visible, locale, label } = useOfferVisible();
+  const t = useTranslation(resolveLocale(locale)).dashboard.iap;
+  if (!visible) return null;
+  const row = kind === 'subjects' ? t.rowSubjects : t.rowMaterials;
+  const figure = kind === 'subjects' ? PRO_LIMITS.knowledge_bases : PRO_LIMITS.documents;
+  return (
+    <div data-kf-iap={`limit-${kind}`} data-kf-limit-offer={kind} className={cn('mt-3 w-full text-start', className)}>
+      <p className="text-sm font-extrabold text-foreground">
+        <LatinText text={t.givesHeading} />
+      </p>
+      <p className="mt-1 flex items-center justify-between gap-3 text-sm text-foreground">
+        <span className="min-w-0 font-medium"><LatinText text={row} /></span>
+        <span className="shrink-0 font-bold" data-kf-limit-figure={figure}>{t.upTo.split('{n}').join(String(figure))}</span>
+      </p>
+      <Link
+        href={paywallHref(locale)}
+        onClick={() => noteIapSource(kind === 'subjects' ? 'limit-subjects' : 'limit-files')}
+        className={cn(buttonVariants({ variant: 'secondary' }), 'mt-3 w-full sm:w-auto')}
+      >
+        <span><LatinText text={label} /></span>
+      </Link>
+    </div>
   );
 }

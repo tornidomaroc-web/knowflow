@@ -9,6 +9,15 @@ export const FREE_LIMITS = {
   conversations_per_month: 100,
 }
 
+/**
+ * The stable code of the files-in-a-subject refusal (403 from /api/ingest and
+ * /api/page-read, beside the sentence `subjectMaterialsMessage`). The app's
+ * upload tile and camera screen read it to put what Pro holds under the
+ * sentence (src/components/iap/ProOffer.tsx, `ProLimitOffer`); the sentence
+ * itself is unchanged.
+ */
+export const SUBJECT_FILES_REFUSAL = 'subject-files-limit'
+
 // Pro tier (B1): Pro users were silently capped at FREE_LIMITS — limits-server
 // never read entitlement, so Pro bought nothing. These are the unlocked caps.
 // Shape is pinned to FREE_LIMITS via `satisfies` so the two can't drift apart.

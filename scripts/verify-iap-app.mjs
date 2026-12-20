@@ -429,9 +429,9 @@ if (SP && DC && CC && PO && AM && i18n && site) {
     const noteApp2 = renderToStaticMarkup(shell2(h(DC.DeleteAccountCard, { homeHref: `/${locale}`, labels: site.withSupportEmail(s.deleteAccount), showBillingNote: false, appleNote: h(AM.AppStoreDeleteNote, { labels: iapL }) }), { locale }));
     check(/data-kf-iap="delete-note"/.test(noteApp2) && noteApp2.includes('data-kf-iap-manage'), `${locale}: R2 in shell 2: the line is marked and carries Manage in the App Store`);
     // The refusal button.
-    const btn2 = renderToStaticMarkup(shell2(h(PO.ProOfferButton, {}), { locale }));
-    const btnPro = renderToStaticMarkup(shell2(h(PO.ProOfferButton, {}), { locale, offer: false }));
-    const btnWeb = renderToStaticMarkup(h(PP.PlatformProvider, { platform: 'web' }, h(PO.ProOfferButton, {})));
+    const btn2 = renderToStaticMarkup(shell2(h(PO.ProOfferButton, { from: 'refusal-ask' }), { locale }));
+    const btnPro = renderToStaticMarkup(shell2(h(PO.ProOfferButton, { from: 'refusal-ask' }), { locale, offer: false }));
+    const btnWeb = renderToStaticMarkup(h(PP.PlatformProvider, { platform: 'web' }, h(PO.ProOfferButton, { from: 'refusal-ask' })));
     check(/data-kf-iap="offer"/.test(btn2) && btn2.includes(`href="/${locale}/dashboard/pro"`) && btnPro === '' && btnWeb === '', `${locale}: the refusal button: shell 2 free only (empty for Pro and on the web)`);
   }
 }
@@ -509,10 +509,19 @@ section('9. The refusals Pro lifts carry a code, and each surface reads it');
   check(/OFFER_REFUSALS: readonly string\[\] = \['daily-limit', 'ai-allowance-used'\]/.test(po), 'the offer follows daily-limit and ai-allowance-used only');
   const al = read('src/lib/ai-allowance.ts');
   check(/AI_ALLOWANCE_REFUSAL = 'ai-allowance-used'/.test(al), 'ai-allowance-used is the allowance\'s own code');
-  for (const f of ['src/components/agent/ChatBox.tsx', 'src/components/summary/SummarySection.tsx', 'src/components/quiz/QuizSection.tsx', 'src/components/upload/DropZone.tsx', 'src/components/upload/CameraPages.tsx']) {
+  // Commercial gap, step 2: every button names its screen (`from`, the paywall's
+  // events). Ask and the two upload surfaces follow both codes. The summary and
+  // the quiz have the same day's cap on both plans (5), so theirs follows the
+  // AI allowance alone (scripts/verify-pro-entry.mjs proves the cap is equal).
+  for (const [f, from] of [['src/components/agent/ChatBox.tsx', 'refusal-ask'], ['src/components/upload/DropZone.tsx', 'refusal-upload'], ['src/components/upload/CameraPages.tsx', 'refusal-camera']]) {
     const c = read(f);
-    check(/<ProOfferButton \/>/.test(c) && /offersPro\(/.test(c) && /=== 429 && offersPro/.test(c), `${f.split('/').pop()}: the offer under a 429 whose code Pro lifts`);
+    check(c.includes(`<ProOfferButton from="${from}" />`) && /offersPro\(/.test(c) && /=== 429 && offersPro\(/.test(c), `${f.split('/').pop()}: the offer under a 429 whose code Pro lifts`);
   }
+  for (const [f, from] of [['src/components/summary/SummarySection.tsx', 'refusal-summary'], ['src/components/quiz/QuizSection.tsx', 'refusal-quiz']]) {
+    const c = read(f);
+    check(c.includes(`<ProOfferButton from="${from}" />`) && /=== 429 && offersProWhereDayCapIsEqual\(/.test(c) && !/offersPro\(/.test(c), `${f.split('/').pop()}: the offer under the AI allowance's 429 only (the day's cap is the same on both plans)`);
+  }
+  check(/SAME_DAY_CAP_OFFER_REFUSALS: readonly string\[\] = \['ai-allowance-used'\]/.test(po), 'where the day\'s cap is equal the offer follows ai-allowance-used only');
   const lm = await load('src/lib/limit-messages.ts');
   if (lm?.readRefusalCode) {
     const a = await lm.readRefusalCode(new Response('x', { status: 429, headers: { 'X-KF-Refusal': 'daily-limit' } }));
