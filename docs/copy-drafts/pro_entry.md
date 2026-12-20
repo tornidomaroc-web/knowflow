@@ -1,18 +1,29 @@
-# The way to Pro from the home, and the paywall's events (ONE DRAFT, NOT APPROVED, WIRED FOR REVIEW)
+# The way to Pro from the home, and the paywall's events (APPROVED 2026-12-20, SHIPPED)
 
-**Status: DRAFT for the owner, 2026-12-20.** Commercial gap, step 2. This PR
-adds NO dictionary key and types no Arabic: every word a student sees in the
-app is a string already approved in app v12 (`dashboard.iap.*`). The one new
-sentence is on `/privacy`, which is English for both locales.
+**Status: APPROVED by the owner 2026-12-20** (02:15, his word "approved"), the
+one sentence exactly as drafted below, shipped in #395 (`16fec9d`, head
+`5814d34`). No draft remains here. This file is the approved record of that
+sentence: it has no dictionary key and no Arabic (`/privacy` is English for
+both locales), so it has no batch under `docs/copy/`, whose files are Arabic
+batches that `scripts/verify-arabic-copy.mjs` parses.
+`scripts/verify-legal-iap.mjs` (section 5) holds the sentence the page draws to
+the table below, byte for byte, and fails if the page's comment calls it a
+DRAFT again.
 
-## 1. The one DRAFT string
+Commercial gap, step 2. #395 added NO dictionary key and typed no Arabic: every
+word a student sees in the app is a string already approved in app v12
+(`dashboard.iap.*`).
+
+## 1. The one string (approved 2026-12-20)
 
 | Key | Where it shows | Text |
 | --- | --- | --- |
 | none (hard-coded, `src/app/[locale]/(site)/privacy/page.tsx`, the piece marked `privacy-events`) | `/privacy` and `/en/privacy`, section "What we collect", after the quiz sentence. On the web always; in the app only where the store plugin answers (build 9 on), marked `data-kf-iap="privacy-events"`. | When you open the KnowFlow Pro screen in the app, KnowFlow records with your account that you opened it and from which screen, whether the App Store's offer loaded, and whether you pressed Subscribe or Restore Purchases and how that ended: completed, cancelled, or failed, with the error the App Store reported. We use this record only to find where that screen fails and to improve it. It is not sold, it is not used for advertising, and it is deleted with your account. |
 
 `scripts/verify-legal-iap.mjs` holds four clauses of it (`PIECE_CLAUSES`,
-`privacy-events`): a change of wording there is a change in that list.
+`privacy-events`) and, since the approval, the whole sentence (section 5,
+read from the table above): a change of wording is a new approval, an edit of
+that table and of that list.
 
 ## 2. Approved strings reused (no change to any of them)
 

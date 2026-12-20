@@ -29,8 +29,15 @@
  *      marked passes the shell-2 rule and fails shell 1's; drawn UNMARKED in
  *      the twin it fails both, which is why none is in the twin's markup.
  *
+ *   5. THE APPROVED EVENTS SENTENCE (owner, 2026-12-20). The privacy-events
+ *      piece the web draws, en and ar, is byte for byte the text recorded in
+ *      docs/copy-drafts/pro_entry.md (marked approved), and its comment in
+ *      the page carries no DRAFT mark.
+ *
  * PLANTED RUN: KF_LEGAL_PLANT=1 puts the App Store pieces, unmarked, into
  * both twins' markup; the proof must then FAIL (typecheck.yml).
+ * KF_LEGAL_PLANT_DRAFT=1 puts #395's DRAFT comment back (in the source the
+ * proof reads, not on disk); the proof must then FAIL on section 5's check.
  *
  * Tier 0: no network, no credential, no app.
  * Usage: node --experimental-strip-types scripts/verify-legal-iap.mjs
@@ -38,6 +45,7 @@
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { dirname, resolve as resolvePath } from 'node:path';
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { installTsxHooks } from './lib/tsx-hooks.mjs';
 import { kfPurchaseHtml, purchaseViolation, kfWording } from './lib/app-wording.mjs';
 
@@ -50,6 +58,7 @@ const check = (ok, msg) => {
 const load = (p) => import(pathToFileURL(resolvePath(ROOT, p)).href);
 const read = (p) => readFileSync(resolvePath(ROOT, p), 'utf8');
 const PLANT = process.env.KF_LEGAL_PLANT === '1';
+const PLANT_DRAFT = process.env.KF_LEGAL_PLANT_DRAFT === '1';
 
 installTsxHooks(ROOT, {
   '@/lib/supabase/client': 'export function createClient(){ throw new Error("no Supabase in a proof"); }',
@@ -216,7 +225,33 @@ console.log('\n4. The gate');
   }
 }
 
-console.log(`\n${passed} passed, ${failures.length} failed${PLANT ? ' (PLANTED run: this must fail)' : ''}`);
+console.log('\n5. The approved events sentence (owner, 2026-12-20): byte for byte, and no DRAFT mark left');
+{
+  // The record: docs/copy-drafts/pro_entry.md, section 1's one row (no dictionary
+  // key and no Arabic, so no batch under docs/copy/). Its last cell is the text.
+  const record = read('docs/copy-drafts/pro_entry.md');
+  check(/^# .*\(APPROVED 2026-12-20, SHIPPED\)\s*$/m.test(record) && /\*\*Status: APPROVED by the owner 2026-12-20\*\*/.test(record) && !/NOT APPROVED|Status: DRAFT/.test(record), 'pro_entry.md is marked approved (2026-12-20), with no DRAFT status left');
+  const rows = record.split(/\r?\n/).filter((l) => l.startsWith('| none (hard-coded') && l.includes('`privacy-events`'));
+  check(rows.length === 1, `pro_entry.md holds exactly one row for privacy-events (got ${rows.length})`);
+  const approved = (rows[0] || '').replace(/\s*\|\s*$/, '').split(' | ').pop() || '';
+  check(approved.startsWith('When you open the KnowFlow Pro screen in the app,') && approved.endsWith('it is deleted with your account.'), 'the approved text is read whole from the record');
+  const sha = (s) => createHash('sha256').update(s, 'utf8').digest('hex');
+  for (const locale of ['en', 'ar']) {
+    const piece = piecesOf(web[`privacy/${locale}`]).find((p) => p.mark === 'privacy-events');
+    const inner = (piece?.html || '').replace(/^<[^>]+>/, '').replace(/<\/\w+>$/, '');
+    const drawn = inner.replace(/&#x27;|&#39;/g, "'");
+    check(!/[<>&]/.test(drawn), `privacy-events ${locale} web: the sentence is plain text (no tag, no other entity)`);
+    check(drawn === approved, `privacy-events ${locale} web: the drawn sentence is the approved one, byte for byte (sha256 ${sha(drawn)}, ${Buffer.byteLength(drawn)} B; record ${sha(approved)})`);
+  }
+  let src = read('src/app/[locale]/(site)/privacy/page.tsx');
+  if (PLANT_DRAFT) src = src.replace('Approved by the owner 2026-12-20, as drafted: docs/copy-drafts/pro_entry.md is the record.', 'DRAFT, awaiting the owner (docs/copy-drafts/pro_entry.md).');
+  const at = src.indexOf('mark="privacy-events"');
+  const comment = at < 0 ? '' : src.slice(src.lastIndexOf('{/*', at), at);
+  check(at > 0 && comment.includes('public.iap_events'), 'the privacy-events piece keeps its comment');
+  check(!/DRAFT/.test(comment), 'the privacy-events comment carries no DRAFT mark (the sentence is approved)');
+}
+
+console.log(`\n${passed} passed, ${failures.length} failed${PLANT || PLANT_DRAFT ? ' (PLANTED run: this must fail)' : ''}`);
 if (failures.length) {
   for (const f of failures) console.log(`  ! ${f}`);
   process.exit(1);
