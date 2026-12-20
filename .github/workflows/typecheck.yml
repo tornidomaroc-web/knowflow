@@ -291,6 +291,19 @@ jobs:
             echo "the leaked App Store copy was NOT caught: the legal proof is blind"; exit 1
           fi
           echo "leaked App Store copy caught, as it must be"
+      # The events sentence, approved by the owner 2026-12-20: #395's DRAFT
+      # comment put back (in the source the proof reads) MUST fail, and on the
+      # DRAFT check itself, not on some other line.
+      - name: Verify the legal pages proof fails on the events sentence's DRAFT mark left in place
+        run: |
+          if KF_LEGAL_PLANT_DRAFT=1 node --experimental-strip-types scripts/verify-legal-iap.mjs > "$RUNNER_TEMP/legal-draft.log"; then
+            cat "$RUNNER_TEMP/legal-draft.log"; echo "the DRAFT mark was NOT caught: the legal proof is blind"; exit 1
+          fi
+          grep -F '  FAIL  the privacy-events comment carries no DRAFT mark' "$RUNNER_TEMP/legal-draft.log"
+          if [ "$(grep -c '^  FAIL  ' "$RUNNER_TEMP/legal-draft.log")" != "1" ]; then
+            cat "$RUNNER_TEMP/legal-draft.log"; echo "the planted DRAFT run failed on more than the DRAFT check"; exit 1
+          fi
+          echo "DRAFT mark caught, and only it, as it must be"
       - name: Verify /privacy and /refund from build 9 (store step 2)
         run: node --experimental-strip-types scripts/verify-legal-iap.mjs
 
