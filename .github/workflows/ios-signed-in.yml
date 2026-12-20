@@ -28,6 +28,13 @@ name: ios-signed-in
 # the page stayed 34 pt up, probe #385 run 49377373697). The simulator's
 # hardware keyboard is disconnected before the boot so the software keyboard
 # shows.
+# WITH THE KEYBOARD UP (big item 10, Ask follow-up 8): the same cycle, on the
+# English and then the Arabic Ask screen (kb- and kbar- steps), also asserts
+# the keyboard-up reading: the page has not moved, the column starts under
+# the top inset, the composer's row ends on the keyboard, the tab bar is not
+# drawn, the title is gone or whole, the conversation keeps its room. Main
+# 52b4f69 failed five of them (run 50442251283: scrollTop 403, the tab bar
+# and 46 pt under the composer); keyboard_proof.py --self-test holds that.
 #
 # SECRETS, AND WHERE THEY CAN BE READ. The reviewer account's e-mail and
 # password are the two secrets of the GitHub environment `reviewer`, which
@@ -353,6 +360,8 @@ jobs:
           # The web keyboard (iOS 1.1.1): one open and close on the English Ask
           # screen, right after its mic reading (scripts/ios/keyboard_proof.py).
           python3 scripts/ios/keyboard_proof.py --insert ask "$RUNNER_TEMP/steps.json" --after ask-voice
+          # Ask follow-up 8: the same on the Arabic Ask screen (kbar- steps).
+          python3 scripts/ios/keyboard_proof.py --insert ask "$RUNNER_TEMP/steps.json" --after ar-ask --prefix kbar
           steps=$(base64 < "$RUNNER_TEMP/steps.json" | tr -d '\n')
           xcrun simctl install "$UDID" "$APP_PATH"
           data=$(xcrun simctl get_app_container "$UDID" com.knowflow.app data)
@@ -367,7 +376,9 @@ jobs:
           seen=0
           # 420: the rating readings (item 4h) added two steps to the 54; run
           # 44858278267 took 404 s for this whole step at 360.
-          # 540: the web keyboard (iOS 1.1.1) added seven readings.
+          # 540: the web keyboard (iOS 1.1.1) added seven readings. Ask follow-up
+          # 8 adds nine more (a range step, then the Arabic cycle), about 13 s;
+          # run 50442251283 took about 405 s of the 540.
           for i in $(seq 1 540); do
             f=$(sf smoke.jsonl); n=0; [ -n "$f" ] && n=$(wc -l < "$f" | tr -d ' ')
             if [ "$n" -gt "$seen" ]; then
@@ -548,6 +559,10 @@ jobs:
           for ok, msg, _ in keyboard_checks(by):
               need(ok, msg)
           need(re.search(r"/en/dashboard/agent$", url(P("kb-after"))), f"the keyboard cycle ran on the English Ask screen: {P('kb-after').get('href')}")
+          # Ask follow-up 8: the Arabic Ask screen, the same cycle and checks.
+          for ok, msg, _ in keyboard_checks(by, "kbar"):
+              need(ok, msg)
+          need(re.search(r"/ar/dashboard/agent$", url(P("kbar-after"))), f"the keyboard cycle ran on the Arabic Ask screen: {P('kbar-after').get('href')}")
           # Step Wording-1: the legal and site twins and the main screens in
           # Arabic too, each read on the page it was sent to (a bounce to the
           # login page would read clean and prove nothing).

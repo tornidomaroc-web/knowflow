@@ -332,7 +332,7 @@ export function ChatBox({ kbId, kbName, kbIcon = null, materials = [], initialCo
        composer is the card's last row. The well's corners and its 0.5rem
        side inset are paint only: the list keeps its height (the Ask fit of
        render-fix2.mjs reads it). */
-    <div className={`flex min-h-0 flex-col bg-surface ${compact ? 'flex-none pb-2' : fit ? 'flex-none' : 'flex-1'}`}>
+    <div data-kf-ask-chat="" className={`flex min-h-0 flex-col bg-surface ${compact ? 'flex-none pb-2' : fit ? 'flex-none' : 'flex-1'}`}>
       {/* Big item 10: on a phone, once there is an answer to read, this line
           folds away and the answer takes its height; the chosen subject
           stays named by the gold chip just above (SubjectChips keeps it in

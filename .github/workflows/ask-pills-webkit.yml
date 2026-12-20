@@ -13,6 +13,13 @@ name: ask-pills-webkit
 # main's pills (a blind check). A small separate job: design-c already runs
 # for more than an hour.
 #
+# CHECK 47 (big item 10, Ask follow-up 8): the app's Ask screen with the
+# keyboard up, in the same job on the same two servers:
+# scripts/design-c/askkeyboard.mjs draws a keyboard on the real Ask screen in
+# Chromium (with the iPhone's safe areas) and WebKit, both sides, and
+# scripts/ios/keyboard_proof.py, the simulator run's own asserter, judges it.
+# Its header says what is drawn and what only a simulator or a phone proves.
+#
 # NO SECRET. The Supabase values are placeholders pointing at a closed local
 # port: the preview routes make no Supabase call. Nothing is deployed and no
 # production data is read. Linux only.
@@ -28,7 +35,10 @@ on:
       - 'src/app/*/preview/ask/**'
       - 'src/app/globals.css'
       - 'tailwind.config.ts'
+      - 'src/components/layout/**'
       - 'scripts/design-c/askpills-webkit.mjs'
+      - 'scripts/design-c/askkeyboard.mjs'
+      - 'scripts/ios/keyboard_proof.py'
       - '.github/workflows/ask-pills-webkit.yml'
   workflow_dispatch:
     inputs:
@@ -49,7 +59,7 @@ jobs:
   webkit:
     name: Ask pills in WebKit, before and after (no secrets)
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 45
     env:
       NEXT_TELEMETRY_DISABLED: '1'
       NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
@@ -105,13 +115,32 @@ jobs:
       - name: Playwright and its WebKit, pinned, outside the apps
         run: |
           npm install --prefix "$RUNNER_TEMP/pw" --no-audit --no-fund --ignore-scripts playwright@1.63.0
-          (cd "$RUNNER_TEMP/pw" && npx playwright install --with-deps webkit)
+          (cd "$RUNNER_TEMP/pw" && npx playwright install --with-deps webkit chromium)
 
       - name: Check 46 on both sides
         working-directory: after
         env:
           PW_DIR: ${{ runner.temp }}/pw
         run: node scripts/design-c/askpills-webkit.mjs --out "$RUNNER_TEMP/ask-pills-webkit"
+
+      # After check 46 whatever it found: the two checks share nothing but the servers.
+      - name: Check 47, the Ask screen with the keyboard up, on both sides
+        if: ${{ !cancelled() }}
+        working-directory: after
+        env:
+          PW_DIR: ${{ runner.temp }}/pw
+        run: |
+          python3 scripts/ios/keyboard_proof.py --self-test | tail -n 1
+          node scripts/design-c/askkeyboard.mjs --out "$RUNNER_TEMP/ask-keyboard"
+
+      - name: Keep the keyboard report and renders
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ask-keyboard
+          path: ${{ runner.temp }}/ask-keyboard
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Keep the report and the pill rows
         if: always()

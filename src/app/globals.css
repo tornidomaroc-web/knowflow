@@ -709,6 +709,60 @@ html[data-kf-ask-locked] [data-kf-chips] { touch-action: pan-x; }
   @media (min-width: 768px) { [data-kf-ask-col] { height: calc(100vh - 4rem); } }
 }
 
+/* Big item 10, Ask follow-up 8: the app's Ask screen with the keyboard up.
+   iOS keeps the page the whole screen tall under a keyboard and scrolls it to
+   show the field, so the screen's top went off and the tab bar stood between
+   the composer and the keyboard (ios-signed-in 50442251283). ask-keyboard.ts
+   marks <html> with data-kf-keyboard and --kf-keyboard (the keyboard's
+   height) while the composer's field is focused over a keyboard; the page is
+   then made exactly as tall as what the keyboard leaves, so nothing but the
+   conversation can scroll. `vh` first for iOS 15.0 to 15.3, which drop `dvh`;
+   both are the whole screen inside the app, keyboard or not. */
+html[data-kf-keyboard] [data-kf-shell],
+html[data-kf-keyboard] [data-kf-shell] > main { min-height: 0; }
+/* <body> is held to the same height and clips, so nothing around the shell
+   can keep the page taller than what is visible (check 47's first run: the
+   design preview's own screen-tall wrapper did, and the page still went up
+   by the keyboard's height). Fixed bars are not its children's to clip. */
+html[data-kf-keyboard] { overflow: hidden; }
+html[data-kf-keyboard] body {
+  height: calc(100vh - var(--kf-keyboard, 0px));
+  height: calc(100dvh - var(--kf-keyboard, 0px));
+  overflow: hidden;
+}
+html[data-kf-keyboard] [data-kf-shell] > main { padding-bottom: 0.5rem; }
+html[data-kf-keyboard] [data-kf-ask-col] {
+  height: calc(100vh - 1rem - env(safe-area-inset-top) - var(--kf-keyboard, 0px));
+  height: calc(100dvh - 1rem - env(safe-area-inset-top) - var(--kf-keyboard, 0px));
+  /* A card that does not stretch (the sample subject's) rests on the
+     keyboard, its spare room above it, not under the composer. */
+  justify-content: flex-end;
+}
+/* The card, the chat column and the conversation give way where the column
+   is short (the sample subject's card does not stretch, so it did not
+   shrink either): the composer is never the part that is cut. */
+html[data-kf-keyboard] [data-kf-ask-card],
+html[data-kf-keyboard] [data-kf-ask-chat],
+html[data-kf-keyboard] [data-kf-thread] { flex-shrink: 1; min-height: 0; }
+@media (max-width: 767px) {
+  /* On a phone the tab bar and its fade are not drawn under a keyboard, and
+     the large title and the "Asking about" line leave whole, never half cut,
+     as an iOS large title does; the subject chips stay. All four are back at
+     the close. */
+  html[data-kf-keyboard] .kf-tabbar,
+  html[data-kf-keyboard] .kf-tabfade,
+  html[data-kf-keyboard] [data-kf-ask-col] > h1.kf-title,
+  html[data-kf-keyboard] [data-kf-ask-col] [data-kf-ask-subject] { display: none; }
+}
+@media (min-width: 768px) {
+  /* From md up <main> is `md:p-8` (no tab bar, no inset): 2rem above, and
+     the same 0.5rem under the card as on a phone. */
+  html[data-kf-keyboard] [data-kf-ask-col] {
+    height: calc(100vh - 2.5rem - var(--kf-keyboard, 0px));
+    height: calc(100dvh - 2.5rem - var(--kf-keyboard, 0px));
+  }
+}
+
 /* The floating tab bar (spec: a clay pill bar, filled clay icons, the active
    tab a gold clay pill with ink text). No border. */
 .kf-clay .kf-tabbar {

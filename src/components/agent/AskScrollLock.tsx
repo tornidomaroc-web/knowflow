@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
+import { watchAskKeyboard } from './ask-keyboard';
 
 /**
  * BIG ITEM 10, ASK FOLLOW-UP 2 (the owner's iPhone, 2026-12-12): inside the
@@ -44,6 +45,8 @@ const LOCK = 'data-kf-ask-lock';
 // the browser look again at the whole page on every change).
 const LOCKED = 'data-kf-ask-locked';
 let mounted = 0;
+// Ask follow-up 8: the keyboard-up layout (ask-keyboard.ts), with the lock.
+let stopKeyboard: (() => void) | null = null;
 let finger: number | null = null;
 let lastX = 0;
 let lastY = 0;
@@ -112,6 +115,7 @@ export function AskScrollLock() {
       document.addEventListener('touchend', onTouchEnd, { passive: true });
       document.addEventListener('touchcancel', onTouchEnd, { passive: true });
       document.documentElement.setAttribute(LOCKED, '');
+      stopKeyboard = watchAskKeyboard();
     }
     return () => {
       if (--mounted === 0) {
@@ -120,6 +124,8 @@ export function AskScrollLock() {
         document.removeEventListener('touchend', onTouchEnd);
         document.removeEventListener('touchcancel', onTouchEnd);
         document.documentElement.removeAttribute(LOCKED);
+        stopKeyboard?.();
+        stopKeyboard = null;
       }
     };
   }, []);

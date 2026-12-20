@@ -299,6 +299,12 @@ jobs:
       - name: Verify the iOS content inset is never and the keyboard cycle is asserted
         run: node --experimental-strip-types scripts/verify-content-inset.mjs
 
+      # Big item 10, Ask follow-up 8: the app's Ask screen with the keyboard up.
+      # The rule that turns the state on (the simulator run's own numbers), the
+      # wiring, the CSS and that check 47 and the simulator cycle judge it.
+      - name: Verify the Ask keyboard-up layout (rule, wiring, CSS, proofs)
+        run: node --experimental-strip-types scripts/verify-ask-keyboard.mjs
+
       # Sign in with Apple, item 4f PR 1 (native, app only, no web OAuth): the plugin
       # gate, the nonce, signInWithIdToken and the first-sign-in name, the ES256 client
       # secret, the code exchange and revoke against stubs (wrong sub, expired code,
