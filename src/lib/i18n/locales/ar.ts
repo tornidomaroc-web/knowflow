@@ -568,6 +568,8 @@ export const ar: Translation = {
       notNow: "ليس الآن",
       saving: "نحفظ اختيارك…",
       saveFailed: "تعذّر حفظ اختيارك، ولم نرسل شيئًا. جرّب مرة أخرى.",
+      // Approved by the owner 2026-12-20 (docs/copy/ARABIC_STRINGS_app_v22.md): the sheet after "I agree" when the session is gone.
+      signedOut: "تم تسجيل خروجك، لذا لم تُحفظ إجابتك ولم يُرسَل شيء. سجّل الدخول من جديد، ثم حاول مرة أخرى.",
       declined: "لم نرسل شيئًا. يحتاج الرفع والأسئلة والملخصات والاختبارات إلى إذنك باستعمال Anthropic وVoyage AI. يمكنك منحه في المرة القادمة أو من الإعدادات.",
       heading: "المعالجة بالذكاء الاصطناعي",
       stateOn: "مسموح. نرسل ملفاتك وأسئلتك إلى Anthropic وVoyage AI عند الرفع أو السؤال أو التلخيص أو إعداد اختبار.",

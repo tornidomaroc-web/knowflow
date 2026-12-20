@@ -77,13 +77,11 @@ async function saveToAccount(data: Record<string, unknown>): Promise<SaveResult>
   }
 }
 
-/** Where "Sign in" goes when the session is gone, and the line above it. */
+/** Where "Sign in" goes when the session is gone (the line above it is `labels.signedOut`). */
 export interface AiConsentSignIn {
   href: string;
   /** The button: the approved `nav.signIn`. */
   button: string;
-  /** DRAFT line (src/lib/consent-events.ts, SIGNED_OUT_LINE). */
-  line: string;
 }
 
 /**
@@ -339,7 +337,7 @@ export function AiConsentProvider({
                  time, so the way on is to sign in again. Nothing was saved
                  and nothing was sent. */
               <p data-kf-consent-signed-out="" role="alert" className="mt-3 text-sm font-medium text-danger">
-                <LatinText text={keepTogether(signIn.line)} />
+                <LatinText text={keepTogether(labels.signedOut)} />
               </p>
             )}
             <div className="mt-5 flex flex-col gap-2 sm:flex-row-reverse">

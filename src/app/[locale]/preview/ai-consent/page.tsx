@@ -16,7 +16,7 @@ import { consentSignIn } from '@/lib/consent-events'
  * turns the card to "allowed", "Withdraw" turns it back, and nothing leaves the
  * page. `?state=on` starts with the permission given and the sheet closed.
  * `?state=signed-out` (commercial gap, step 3) opens the sheet as it is after
- * "I agree" when the session is gone: the DRAFT line and "Sign in" in place of
+ * "I agree" when the session is gone: the approved line (dashboard.aiConsent.signedOut) and "Sign in" in place of
  * "I agree".
  */
 export const metadata: Metadata = {

@@ -1,11 +1,26 @@
-# The AI permission sheet: its events, the scrim, the signed-out line (DRAFT)
+# The AI permission sheet: its events, the scrim, the signed-out line (APPROVED 2026-12-20, SHIPPED with #397)
 
-**Status: DRAFT, NOT APPROVED.** Two strings wait for the owner's word: the
-/privacy sentence (section 1) and the signed-out line (section 2, English and
-Arabic). Nothing else on screen is new: every other word this change shows is
-an approved string, listed in section 3. On approval, section 2 moves into the
-dictionaries with a batch under `docs/copy/`, and this file becomes the record,
-as `pro_entry.md` did.
+**Status: APPROVED by the owner 2026-12-20** (23:00), both strings exactly as
+drafted below: the /privacy sentence (section 1) and the signed-out line
+(section 2, English and Arabic, the button reusing `nav.signIn`). Shipped with
+#397. No draft remains here; this file is the approved record of both, as
+`pro_entry.md` is for #395. Nothing else on screen is new: every other word
+this change shows is an approved string, listed in section 3.
+
+- The /privacy sentence has no dictionary key and no Arabic (`/privacy` is
+  English for both locales), so it has no batch under `docs/copy/`.
+  `scripts/verify-legal-iap.mjs` (section 6) holds the sentence the page draws,
+  web and app, en and ar, to the table below byte for byte, and fails if the
+  page's comment calls it a DRAFT again.
+- The signed-out line moved into the dictionaries as
+  `dashboard.aiConsent.signedOut` (`en.ts` and `ar.ts`, copied there by script
+  from the table below, no Arabic typed), with its batch
+  `docs/copy/ARABIC_STRINGS_app_v22.md`, which `scripts/verify-arabic-copy.mjs`
+  asserts. `scripts/verify-consent-events.mjs` (section I) holds both
+  dictionaries to the table below byte for byte.
+
+A change of wording is a new approval: an edit of these tables, of the batch
+and of the dictionaries.
 
 Commercial gap, step 3. No wording change to the sheet itself, no consent
 version bump (the providers and what they receive are unchanged).
@@ -30,8 +45,8 @@ browser, or the auth server refused the token: 401 or 403). It replaces
 `dashboard.aiConsent.saveFailed` ("…Please try again."), which in that case
 failed the same way on every press. The "I agree" button is replaced by a
 "Sign in" button (approved `nav.signIn`) that opens the locale's login page;
-"Not now" stays. Code: `SIGNED_OUT_LINE` in `src/lib/consent-events.ts` (out of
-the dictionaries until approved). Preview: `/<locale>/preview/ai-consent?state=signed-out`.
+"Not now" stays. Code: `dashboard.aiConsent.signedOut` in the dictionaries (until
+the approval, `SIGNED_OUT_LINE` in `src/lib/consent-events.ts`, now removed). Preview: `/<locale>/preview/ai-consent?state=signed-out`.
 
 | | en | ar |
 |---|---|---|

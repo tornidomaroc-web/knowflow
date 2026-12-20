@@ -13,12 +13,15 @@
  *   E. The writer: never throws, stops at 100 a day, four columns.
  *   F. The route: the account is the session's; 204 before the write.
  *   G. The sheet: the scrim does not answer it (Escape and "Not now" do);
- *      the signed-out state draws the DRAFT line and "Sign in" in place of
+ *      the signed-out state draws the approved line (dashboard.aiConsent.signedOut)
+ *      and "Sign in" in place of
  *      "I agree", and the ordinary state is unchanged; no wording change.
  *   H. The wiring: every gate names its trigger; the file tile notes itself
  *      only without the permission and never in a preview.
  *   I. The copy: the /privacy sentence and the signed-out line are the
- *      record's, byte for byte, and both are still marked DRAFT.
+ *      record's, byte for byte, and both are marked approved (owner,
+ *      2026-12-20); the line lives in the dictionaries and nowhere else in
+ *      src/, and its batch (docs/copy/ARABIC_STRINGS_app_v22.md) holds it too.
  *
  * KF_CONSENT_PLANT=1 gives the sheet its scrim back (the provider read
  * without `scrimCloses={false}`) and must FAIL (.github/workflows/typecheck.yml
@@ -280,7 +283,7 @@ if (PROV && i18n && EV) {
     const link = out.match(/<a data-kf-consent="sign-in" href="([^"]+)"[^>]*>([^<]*)<\/a>/);
     check(link && link[1] === `/${locale}/login` && link[2] === t.nav.signIn, `${locale}: signed out: "${t.nav.signIn}" is a plain link to /${locale}/login`);
     const flat = (s) => s.replace(/[\u2060\u00a0]/g, ' ').replace(/\s+/g, ' ');
-    check(flat(text(out)).includes(flat(EV.SIGNED_OUT_LINE[locale])) && !flat(text(out)).includes(flat(L.saveFailed)), `${locale}: signed out: the DRAFT line, not "please try again"`);
+    check(typeof L.signedOut === 'string' && L.signedOut.length > 0 && flat(text(out)).includes(flat(L.signedOut)) && !flat(text(out)).includes(flat(L.saveFailed)), `${locale}: signed out: the approved line (dashboard.aiConsent.signedOut), not "please try again"`);
     check(out.includes('Anthropic') && out.includes('Voyage AI'), `${locale}: signed out: both companies still named`);
   }
 }
@@ -316,35 +319,41 @@ section('H. The wiring');
 }
 
 // ---- I. the copy -----------------------------------------------------------------------------
-section('I. The copy: the record, byte for byte, still DRAFT');
+section('I. The copy: the record, byte for byte, approved by the owner 2026-12-20');
 {
-  check(/\*\*Status: DRAFT, NOT APPROVED\.\*\*/.test(RECORD) && !/APPROVED by the owner/.test(RECORD), 'docs/copy-drafts/ai_consent_events.md is marked DRAFT, not approved');
+  check(/^# .*\(APPROVED 2026-12-20, SHIPPED with #397\)\s*$/m.test(RECORD) && /\*\*Status: APPROVED by the owner 2026-12-20\*\*/.test(RECORD) && !/NOT APPROVED|Status: DRAFT/.test(RECORD), 'docs/copy-drafts/ai_consent_events.md is marked approved (2026-12-20, shipped with #397), with no DRAFT status left');
   const row = RECORD.split('\n').find((l) => l.startsWith('| none (hard-coded') && l.includes('data-kf-privacy-consent-events')) || '';
-  const drafted = row.replace(/\s*\|\s*$/, '').split(' | ').pop() || '';
-  check(drafted.startsWith('When KnowFlow asks your permission') && drafted.endsWith('it is deleted with your account.'), 'the drafted /privacy sentence is read whole from the record');
+  const approved = row.replace(/\s*\|\s*$/, '').split(' | ').pop() || '';
+  check(approved.startsWith('When KnowFlow asks your permission') && approved.endsWith('it is deleted with your account.'), 'the approved /privacy sentence is read whole from the record');
   if (PRIV && PP) {
     for (const locale of ['en', 'ar']) {
       for (const platform of ['web', 'native']) {
         const html = renderToStaticMarkup(h(PP.PlatformProvider, { platform }, await PRIV.default({ params: Promise.resolve({ locale }) })));
         const m = html.match(/<p class="mb-6" data-kf-privacy-consent-events="">([^<]*)<\/p>/);
         const drawn = (m?.[1] || '').replace(/&#x27;|&#39;/g, "'");
-        check(drawn === drafted, `/privacy ${locale} ${platform}: the drawn sentence is the record's, byte for byte`);
+        check(drawn === approved, `/privacy ${locale} ${platform}: the drawn sentence is the record's, byte for byte`);
       }
     }
   }
   const page = read('src/app/[locale]/(site)/privacy/page.tsx');
   const at = page.indexOf('data-kf-privacy-consent-events');
   const comment = at < 0 ? '' : page.slice(page.lastIndexOf('{/*', at), at);
-  check(comment.includes('public.ai_consent_events') && /DRAFT, awaiting the owner/.test(comment), 'its comment says DRAFT, awaiting the owner');
+  check(comment.includes('public.ai_consent_events') && comment.includes('Approved by the owner 2026-12-20, as drafted: docs/copy-drafts/ai_consent_events.md is the record.') && !/DRAFT/.test(comment), 'its comment says approved and points to the record, with no DRAFT mark');
   check(!/\{\/\* DRAFT \(Sign in with Apple|\{\/\* DRAFT \(the camera screen\)/.test(page), 'the two stale DRAFT comments (Sign in with Apple, the camera; both approved) are gone');
-  if (EV) {
+  if (i18n) {
     const lines = RECORD.split('\n').find((l) => l.startsWith('| line |')) || '';
     const [, en, ar] = lines.split(' | ').map((c) => c.replace(/^\|\s*|\s*\|$/g, ''));
-    check(en === EV.SIGNED_OUT_LINE.en && ar === EV.SIGNED_OUT_LINE.ar, 'the signed-out line in the code is the record\'s, both languages');
-    check(!/[A-Za-z]/.test(EV.SIGNED_OUT_LINE.ar) && !/\u2014/.test(EV.SIGNED_OUT_LINE.ar + EV.SIGNED_OUT_LINE.en), 'no Latin in the Arabic, no em dash');
-    check(!/\b(pro|plan|price|free|upgrade|subscri)/i.test(EV.SIGNED_OUT_LINE.en + drafted.replace(/Anthropic and Voyage AI/, '')), 'no plan, price, free, upgrade or Pro word');
-    const dicts = read('src/lib/i18n/locales/en.ts') + read('src/lib/i18n/locales/ar.ts');
-    check(!dicts.includes(EV.SIGNED_OUT_LINE.en) && !dicts.includes(EV.SIGNED_OUT_LINE.ar), 'the draft is not in the dictionaries (it moves there on approval)');
+    const D = { en: i18n.useTranslation('en').dashboard.aiConsent.signedOut, ar: i18n.useTranslation('ar').dashboard.aiConsent.signedOut };
+    check(typeof en === 'string' && en.length > 0 && en === D.en && ar === D.ar, 'dashboard.aiConsent.signedOut in en.ts and ar.ts is the record\'s line, byte for byte, both languages');
+    check(!/[A-Za-z]/.test(D.ar) && !/\u2014/.test(D.ar + D.en), 'no Latin in the Arabic, no em dash');
+    check(!/\b(pro|plan|price|free|upgrade|subscri)/i.test(D.en + approved.replace(/Anthropic and Voyage AI/, '')), 'no plan, price, free, upgrade or Pro word');
+    // The line lives in the dictionaries now, and only there: no second copy in src/.
+    const { execFileSync } = await import('node:child_process');
+    const files = execFileSync('git', ['ls-files', '--', 'src'], { cwd: ROOT, encoding: 'utf8' }).trim().split('\n').filter(Boolean);
+    const holding = (t) => files.filter((p) => read(p).includes(t)).sort();
+    check(!!EV && !('SIGNED_OUT_LINE' in EV) && JSON.stringify(holding(D.en)) === JSON.stringify(['src/lib/i18n/locales/en.ts']) && JSON.stringify(holding(D.ar)) === JSON.stringify(['src/lib/i18n/locales/ar.ts']), 'the line lives only in the dictionaries: SIGNED_OUT_LINE is gone, and no other file under src/ holds either language');
+    const batch = read('docs/copy/ARABIC_STRINGS_app_v22.md');
+    check(batch.includes(`\n| \`dashboard.aiConsent.signedOut\` | ${D.ar} | (new key) |\n`) && batch.includes(`\n- \`dashboard.aiConsent.signedOut\`: ${D.en}\n`) && /^\*\*APPROVED by the owner 2026-12-20\*\*/m.test(batch), 'its batch, docs/copy/ARABIC_STRINGS_app_v22.md, is marked approved and holds the same line, Arabic row and English bullet');
   }
 }
 

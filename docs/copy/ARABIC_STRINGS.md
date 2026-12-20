@@ -1,7 +1,7 @@
 # Every Arabic UI string, by screen
 
-Generated 2026-12-16 by `scripts/export-arabic-strings.mjs` from
-`src/lib/i18n/locales/ar.ts` and `en.ts`. **579 Arabic strings.**
+Generated 2026-12-20 by `scripts/export-arabic-strings.mjs` from
+`src/lib/i18n/locales/ar.ts` and `en.ts`. **580 Arabic strings.**
 
 How to use it: rewrite the Arabic column in a friendly voice for young
 students; keep every `{placeholder}` exactly as it is (it is filled by the
@@ -593,6 +593,7 @@ file is not read by the app.
 | `dashboard.aiConsent.notNow` | ليس الآن | Not now |
 | `dashboard.aiConsent.saving` | نحفظ اختيارك… | Saving… |
 | `dashboard.aiConsent.saveFailed` | تعذّر حفظ اختيارك، ولم نرسل شيئًا. جرّب مرة أخرى. | Your choice could not be saved, and nothing was sent. Please try again. |
+| `dashboard.aiConsent.signedOut` | تم تسجيل خروجك، لذا لم تُحفظ إجابتك ولم يُرسَل شيء. سجّل الدخول من جديد، ثم حاول مرة أخرى. | You are signed out, so your answer was not saved and nothing was sent. Sign in again, then try once more. |
 | `dashboard.aiConsent.declined` | لم نرسل شيئًا. يحتاج الرفع والأسئلة والملخصات والاختبارات إلى إذنك باستعمال Anthropic وVoyage AI. يمكنك منحه في المرة القادمة أو من الإعدادات. | Nothing was sent. Uploading, asking, summaries and quizzes need your permission to use Anthropic and Voyage AI. You can give it next time, or in Settings. |
 | `dashboard.aiConsent.heading` | المعالجة بالذكاء الاصطناعي | AI processing |
 | `dashboard.aiConsent.stateOn` | مسموح. نرسل ملفاتك وأسئلتك إلى Anthropic وVoyage AI عند الرفع أو السؤال أو التلخيص أو إعداد اختبار. | Allowed. Your materials and questions are sent to Anthropic and Voyage AI when you upload, ask, summarise or make a quiz. |

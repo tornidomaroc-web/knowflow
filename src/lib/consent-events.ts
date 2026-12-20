@@ -106,22 +106,12 @@ export function readConsentEvent(body: unknown): ConsentEventInput | null {
 export const CONSENT_EVENTS_PER_DAY = 100;
 
 /**
- * DRAFT COPY, awaiting the owner (docs/copy-drafts/ai_consent_events.md): the
- * line the sheet shows when "I agree" could not be saved because the session
- * is gone. Kept out of the dictionaries until approved, as every draft is
- * (scripts/verify-arabic-copy.mjs counts their leaves). The button under it
- * reuses the approved `nav.signIn`.
- */
-export const SIGNED_OUT_LINE: Record<Locale, string> = {
-  en: 'You are signed out, so your answer was not saved and nothing was sent. Sign in again, then try once more.',
-  ar: 'تم تسجيل خروجك، لذا لم تُحفظ إجابتك ولم يُرسَل شيء. سجّل الدخول من جديد، ثم حاول مرة أخرى.',
-};
-
-/**
  * What the sheet needs to send a signed-out student to sign in again: the
- * locale's login page (a full page load), the approved `nav.signIn` as the
- * button, and the DRAFT line above it.
+ * locale's login page (a full page load) and the approved `nav.signIn` as the
+ * button. The line above it is `dashboard.aiConsent.signedOut`, approved by
+ * the owner 2026-12-20 (docs/copy/ARABIC_STRINGS_app_v22.md), which the sheet
+ * reads from its labels like every other word it shows.
  */
-export function consentSignIn(locale: Locale, button: string): { href: string; button: string; line: string } {
-  return { href: `/${locale}/login`, button, line: SIGNED_OUT_LINE[locale] };
+export function consentSignIn(locale: Locale, button: string): { href: string; button: string } {
+  return { href: `/${locale}/login`, button };
 }

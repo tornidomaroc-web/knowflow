@@ -34,10 +34,17 @@
  *      docs/copy-drafts/pro_entry.md (marked approved), and its comment in
  *      the page carries no DRAFT mark.
  *
+ *   6. THE APPROVED CONSENT EVENTS SENTENCE (owner, 2026-12-20, #397). The
+ *      data-kf-privacy-consent-events paragraph, en and ar, web and app twin,
+ *      is byte for byte the text recorded in docs/copy-drafts/ai_consent_events.md
+ *      (marked approved), and its comment in the page carries no DRAFT mark.
+ *
  * PLANTED RUN: KF_LEGAL_PLANT=1 puts the App Store pieces, unmarked, into
  * both twins' markup; the proof must then FAIL (typecheck.yml).
  * KF_LEGAL_PLANT_DRAFT=1 puts #395's DRAFT comment back (in the source the
  * proof reads, not on disk); the proof must then FAIL on section 5's check.
+ * KF_LEGAL_PLANT_DRAFT_CONSENT=1 puts #397's DRAFT comment back the same way;
+ * the proof must then FAIL on section 6's DRAFT check alone.
  *
  * Tier 0: no network, no credential, no app.
  * Usage: node --experimental-strip-types scripts/verify-legal-iap.mjs
@@ -59,6 +66,7 @@ const load = (p) => import(pathToFileURL(resolvePath(ROOT, p)).href);
 const read = (p) => readFileSync(resolvePath(ROOT, p), 'utf8');
 const PLANT = process.env.KF_LEGAL_PLANT === '1';
 const PLANT_DRAFT = process.env.KF_LEGAL_PLANT_DRAFT === '1';
+const PLANT_DRAFT_CONSENT = process.env.KF_LEGAL_PLANT_DRAFT_CONSENT === '1';
 
 installTsxHooks(ROOT, {
   '@/lib/supabase/client': 'export function createClient(){ throw new Error("no Supabase in a proof"); }',
@@ -251,7 +259,39 @@ console.log('\n5. The approved events sentence (owner, 2026-12-20): byte for byt
   check(!/DRAFT/.test(comment), 'the privacy-events comment carries no DRAFT mark (the sentence is approved)');
 }
 
-console.log(`\n${passed} passed, ${failures.length} failed${PLANT || PLANT_DRAFT ? ' (PLANTED run: this must fail)' : ''}`);
+console.log('\n6. The approved consent events sentence (owner, 2026-12-20, #397): byte for byte, web and app, and no DRAFT mark left');
+{
+  // The record: docs/copy-drafts/ai_consent_events.md, section 1's one row (no
+  // dictionary key and no Arabic: /privacy is English for both locales). Its
+  // last cell is the text.
+  const record = read('docs/copy-drafts/ai_consent_events.md');
+  check(/^# .*\(APPROVED 2026-12-20, SHIPPED with #397\)\s*$/m.test(record) && /\*\*Status: APPROVED by the owner 2026-12-20\*\*/.test(record) && !/NOT APPROVED|Status: DRAFT/.test(record), 'ai_consent_events.md is marked approved (2026-12-20, shipped with #397), with no DRAFT status left');
+  const rows = record.split(/\r?\n/).filter((l) => l.startsWith('| none (hard-coded') && l.includes('data-kf-privacy-consent-events'));
+  check(rows.length === 1, `ai_consent_events.md holds exactly one row for the consent events sentence (got ${rows.length})`);
+  const approved = (rows[0] || '').replace(/\s*\|\s*$/, '').split(' | ').pop() || '';
+  check(approved.startsWith('When KnowFlow asks your permission to send your content to Anthropic and Voyage AI,') && approved.endsWith('it is deleted with your account.'), 'the approved consent events text is read whole from the record');
+  const sha = (s) => createHash('sha256').update(s, 'utf8').digest('hex');
+  for (const locale of ['en', 'ar']) {
+    for (const platform of ['web', 'native']) {
+      const html = platform === 'web' ? web[`privacy/${locale}`] : under('native', await PAGES.privacy({ params: Promise.resolve({ locale }) }));
+      const found = [...html.matchAll(/<p class="mb-6" data-kf-privacy-consent-events="">([^<]*)<\/p>/g)];
+      // The opening tag is matched whole: a paragraph that gained any other
+      // attribute (an App Store mark, data-kf-iap) would not match.
+      check(found.length === 1 && html.split('data-kf-privacy-consent-events').length === 2, `consent-events ${locale} ${platform}: drawn once, as a plain paragraph (no other attribute)`);
+      const drawn = (found[0]?.[1] || '').replace(/&#x27;|&#39;/g, "'");
+      check(!/[<>&]/.test(drawn), `consent-events ${locale} ${platform}: the sentence is plain text (no tag, no other entity)`);
+      check(drawn === approved, `consent-events ${locale} ${platform}: the drawn sentence is the approved one, byte for byte (sha256 ${sha(drawn)}, ${Buffer.byteLength(drawn)} B; record ${sha(approved)})`);
+    }
+  }
+  let src = read('src/app/[locale]/(site)/privacy/page.tsx');
+  if (PLANT_DRAFT_CONSENT) src = src.replace('Approved by the owner 2026-12-20, as drafted: docs/copy-drafts/ai_consent_events.md is the record.', 'DRAFT, awaiting the owner: docs/copy-drafts/ai_consent_events.md.');
+  const at = src.indexOf('data-kf-privacy-consent-events');
+  const comment = at < 0 ? '' : src.slice(src.lastIndexOf('{/*', at), at);
+  check(at > 0 && comment.includes('public.ai_consent_events') && comment.includes('docs/copy-drafts/ai_consent_events.md'), 'the consent-events paragraph keeps its comment, which points to the record');
+  check(!/DRAFT/.test(comment), 'the consent-events comment carries no DRAFT mark (the sentence is approved)');
+}
+
+console.log(`\n${passed} passed, ${failures.length} failed${PLANT || PLANT_DRAFT || PLANT_DRAFT_CONSENT ? ' (PLANTED run: this must fail)' : ''}`);
 if (failures.length) {
   for (const f of failures) console.log(`  ! ${f}`);
   process.exit(1);

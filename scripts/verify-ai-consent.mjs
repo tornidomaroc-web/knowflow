@@ -342,8 +342,9 @@ need(/<AiConsentCard \/>/.test(src('src/app/[locale]/dashboard/settings/page.tsx
 need(/\{consentCard\}/.test(src('src/components/dashboard/SettingsPanel.tsx')), 'the Settings panel renders it');
 
 const KEYS = Object.keys(en.dashboard.aiConsent);
-// 19 since the camera screen added `photos`, the sentence the version-2 sheet adds.
-need(KEYS.length === 19, `the en sheet has 19 strings (got ${KEYS.length})`);
+// 19 since the camera screen added `photos`, the sentence the version-2 sheet adds;
+// 20 since #397 moved the signed-out line in as `signedOut` (approved 2026-12-20, app v22).
+need(KEYS.length === 20, `the en sheet has 20 strings (got ${KEYS.length})`);
 need(JSON.stringify(Object.keys(ar.dashboard.aiConsent)) === JSON.stringify(KEYS), 'ar has the same keys in the same order');
 for (const [dict, l] of [[en, 'en'], [ar, 'ar']]) {
   const c = dict.dashboard.aiConsent;
