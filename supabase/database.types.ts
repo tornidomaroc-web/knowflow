@@ -45,6 +45,33 @@ export type Database = {
         }
         Relationships: []
       }
+      ai_consent_events: {
+        Row: {
+          created_at: string
+          detail: string | null
+          event: string
+          id: string
+          source: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          detail?: string | null
+          event: string
+          id?: string
+          source: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          detail?: string | null
+          event?: string
+          id?: string
+          source?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       ai_spend: {
         Row: {
           at: string

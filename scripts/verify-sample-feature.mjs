@@ -331,7 +331,7 @@ check(db.rpc === 0 && fetches === 0, `across every case: ${db.rpc} rpc call(s), 
   const home = read('src/components/dashboard/StudentHome.tsx');
   check((home.match(/<SampleFileButton/g) || []).length === 1 && /\{stepsFirst && <SampleFileButton /.test(home), 'StudentHome: the sample button must be drawn once, only inside stepsFirst');
   const btn = read('src/components/dashboard/SampleFileButton.tsx');
-  check(/await ensureAiConsent\(\)/.test(btn) && btn.indexOf('await ensureAiConsent()') < btn.indexOf("fetch('/api/sample'"), 'SampleFileButton: the permission sheet must come before the request');
+  check(/await ensureAiConsent\(null, \{ trigger: 'sample' \}\)/.test(btn) && btn.indexOf("await ensureAiConsent(null, { trigger: 'sample' })") < btn.indexOf("fetch('/api/sample'"), 'SampleFileButton: the permission sheet must come before the request');
   check(/t\.dashboard\.aiConsent\.declined/.test(btn), 'SampleFileButton: "Not now" must show the approved declined sentence');
   check(/disabled=\{adding\}/.test(btn), 'SampleFileButton: the button must be disabled while the sample is added');
   const box = read('src/components/agent/ChatBox.tsx');

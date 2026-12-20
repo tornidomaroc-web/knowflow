@@ -47,7 +47,7 @@ export function SummarySection({ doc }: { doc: SummaryDoc }) {
     if (isLoading) return;
     // Apple 5.1.2(i): the material's text goes to Anthropic only with the
     // student's permission; declined, nothing is sent.
-    if (!(await ensureAiConsent())) {
+    if (!(await ensureAiConsent(null, { trigger: 'summary' }))) {
       setError(t.dashboard.aiConsent.declined);
       return;
     }

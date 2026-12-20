@@ -186,7 +186,7 @@ export const CameraPages = forwardRef<CameraPagesHandle, {
     const tap = performance.now();
     const since = () => performance.now() - tap;
     setPhase('consent');
-    if (!(await ensure(null, { photos: true }))) {
+    if (!(await ensure(null, { photos: true, trigger: 'camera' }))) {
       setPhase('idle');
       setMessage(declined);
       return;

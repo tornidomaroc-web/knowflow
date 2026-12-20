@@ -203,3 +203,12 @@
 # section 7. Applied to production by hand BEFORE the merge, with the owner's
 # yes; while it is missing the route's insert is logged and nothing else changes.
 20261220_iap_events.sql  apply
+# 20261220_ai_consent_events is the commercial gap, step 3: public.ai_consent_events,
+# one row per step a signed-in student takes at the AI permission sheet (shown
+# and what opened it, agreed, not now, superseded, save failed and why, the
+# file tile pressed without the permission). Codes only, no free text. RLS on
+# with NO policy and no grant to anon or authenticated. service_role SELECT and
+# INSERT only (POST /api/consent/event). Proved by scripts/verify-public-grants.mjs
+# section 8. Applied to production by hand BEFORE the merge, with the owner's
+# yes; while it is missing the route's insert is logged and nothing else changes.
+20261220_ai_consent_events.sql  apply

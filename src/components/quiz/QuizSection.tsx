@@ -124,7 +124,7 @@ export function QuizSection({ doc, previewEmpty = false }: { doc: QuizDoc; previ
     // Apple 5.1.2(i): a first quiz sends the material's text to Anthropic, so
     // the permission is asked before the request. (A stored quiz would send
     // nothing, but the page cannot know which it is before asking the route.)
-    if (!(await ensureAiConsent())) {
+    if (!(await ensureAiConsent(null, { trigger: 'quiz' }))) {
       setError(t.dashboard.aiConsent.declined);
       return;
     }

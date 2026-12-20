@@ -240,11 +240,11 @@ const routes = ['agent', 'ingest', 'quiz/generate', 'summarize', 'sample'];
 for (const r of routes) check(/if \(!hasAiConsent\(user\)\)/.test(read(`src/app/api/${r}/route.ts`)), `/api/${r} still requires version 1 only (nobody re-asked)`);
 check(/if \(!hasAiConsent\(user, PAGE_READ_CONSENT_VERSION\)\)/.test(read('src/app/api/page-read/route.ts')), '/api/page-read requires version 2');
 const provider = read('src/components/ai-consent/AiConsentProvider.tsx');
-check(/ensure\(null, \{ photos: true \}\)/.test(read('src/components/upload/CameraPages.tsx')), 'the camera screen asks with { photos: true } before anything is uploaded');
+check(/ensure\(null, \{ photos: true(?:, trigger: 'camera')? \}\)/.test(read('src/components/upload/CameraPages.tsx')), 'the camera screen asks with { photos: true } before anything is uploaded');
 check(/askPhotos && \(/.test(provider) && /labels\.photos/.test(provider) && /PAGE_READ_CONSENT_VERSION : AI_CONSENT_VERSION/.test(provider), 'the sheet adds the photos line and writes version 2 when asked for photos');
 check(/initialPhotosConsented=\{hasAiConsent\(user, PAGE_READ_CONSENT_VERSION\)\}/.test(layout), 'the layout hands the provider whether the account holds version 2');
 const ui = read('src/components/upload/CameraPages.tsx');
-const askAt = ui.indexOf('ensure(null, { photos: true })');
+const askAt = ui.search(/ensure\(null, \{ photos: true(?:, trigger: 'camera')? \}\)/);
 const sendAt = ui.indexOf('sendPageBatch(photos');
 check(askAt > 0 && sendAt > askAt, 'the permission is asked before the batch is sent');
 

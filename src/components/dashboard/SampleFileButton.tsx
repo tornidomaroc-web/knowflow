@@ -55,7 +55,7 @@ export function SampleFileButton({ locale, preview }: { locale: Locale; preview?
   const press = async () => {
     if (adding || preview) return;
     setNotice(null);
-    if (!(await ensureAiConsent())) {
+    if (!(await ensureAiConsent(null, { trigger: 'sample' }))) {
       setNotice({ kind: 'declined', text: t.dashboard.aiConsent.declined });
       return;
     }

@@ -31,6 +31,15 @@ interface SheetProps {
    * relies on its `md:hidden` wrapper.
    */
   portal?: boolean;
+  /**
+   * Whether a tap on the scrim (the dimmed page around the panel) closes the
+   * sheet. On by default, as every sheet did. Off for a sheet that is a
+   * QUESTION, where closing is an answer: the AI permission sheet
+   * (commercial gap, step 3), whose scrim used to count as "Not now" and
+   * released the file the student had just picked. Escape still calls
+   * `onClose` either way (the keyboard's explicit way out).
+   */
+  scrimCloses?: boolean;
   children: ReactNode;
 }
 
@@ -40,12 +49,13 @@ const FOCUSABLE =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /**
- * Lightweight controlled drawer. Overlay-click and Escape close it; aria-modal
+ * Lightweight controlled drawer. Overlay-click (unless `scrimCloses` is off)
+ * and Escape close it; aria-modal
  * is set; and while open it TRAPS focus (P2.4): focus moves into the panel on
  * open, Tab/Shift+Tab cycle within it, and focus is restored to the trigger on
  * close. Required now that Sheet hosts the interactive conversation drawer.
  */
-export function Sheet({ open, onClose, side = 'bottom', className, label, initialFocus = 'first', portal = false, children }: SheetProps) {
+export function Sheet({ open, onClose, side = 'bottom', className, label, initialFocus = 'first', portal = false, scrimCloses = true, children }: SheetProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   // <body> exists in the browser only. On the server and while hydrating a
   // portalled sheet is written in place, as every sheet was (the same HTML);
@@ -130,7 +140,9 @@ export function Sheet({ open, onClose, side = 'bottom', className, label, initia
   const sheet = (
     <div className={cn('fixed inset-0 z-50', !open && 'pointer-events-none')} aria-hidden={!open}>
       <div
-        onClick={onClose}
+        onClick={scrimCloses ? onClose : undefined}
+        data-kf-sheet-scrim=""
+        data-kf-scrim-closes={scrimCloses ? undefined : 'false'}
         // bg-black/40 LEFT OFF THE SWEEP (#93): a modal scrim is black in every
         // theme by definition - it is absence of light, not a palette colour. A
         // tokenised scrim would go pale on the light theme and stop dimming.

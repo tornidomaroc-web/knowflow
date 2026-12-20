@@ -81,6 +81,7 @@ $$;`;
 // table in the same PR, which is the point: a grant moves nowhere unnoticed.
 const INTENDED = {
   account_deletion_orphans: { anon: '',     authenticated: '',     service_role: 'rawd' }, // 20260904
+  ai_consent_events:        { anon: '',     authenticated: '',     service_role: 'ra' },   // 20261220, the AI permission sheet's events: no student reads or writes
   ai_spend:                 { anon: '',     authenticated: 'r',    service_role: 'ra' },   // 20261115, append-only
   apple_subscriptions:      { anon: '',     authenticated: 'r',    service_role: 'raw' },  // 20261118, iOS 1.1 4d
   chunks:                   { anon: 'r',    authenticated: 'rawd', service_role: 'rawd' },
@@ -113,6 +114,7 @@ const ROLES = ['anon', 'authenticated', 'service_role'];
 // The policy names each table must carry, exactly (the migrations' own).
 const POLICIES = {
   account_deletion_orphans: [],
+  ai_consent_events: [],
   ai_spend: ['Users can read own ai spend'],
   apple_subscriptions: ['Users can view own apple subscription'],
   chunks: ['Users can delete own chunks', 'Users can insert own chunks', 'Users can read own chunks'],
@@ -365,7 +367,7 @@ await refused('A DELETEs study_events', () => asA.from('study_events').delete().
 await refused('A INSERTs into account_deletion_orphans (20260904)', () => asA.from('account_deletion_orphans').insert({}));
 await refused('A INSERTs into subscriptions (20261004)', () => asA.from('subscriptions').insert({ user_id: A, status: 'active' }));
 const probeRow = {
-  account_deletion_orphans: {}, ai_spend: { user_id: A, kind: 'answer', usd: 0 }, apple_subscriptions: { user_id: A, status: 'active' }, chunks: { chunk_index: 0, content: 'x' }, conversations: { user_id: A }, documents: { filename: 'x' }, iap_events: { user_id: A, event: 'paywall_opened' },
+  account_deletion_orphans: {}, ai_consent_events: { user_id: A, event: 'agreed', source: 'ask' }, ai_spend: { user_id: A, kind: 'answer', usd: 0 }, apple_subscriptions: { user_id: A, status: 'active' }, chunks: { chunk_index: 0, content: 'x' }, conversations: { user_id: A }, documents: { filename: 'x' }, iap_events: { user_id: A, event: 'paywall_opened' },
   knowledge_bases: { user_id: A, name: 'x' }, messages: { role: 'user', content: 'x' }, profiles: { id: A, email: 'x@example.invalid' },
   quiz_items: { question: 'x', options: ['a'], correct_index: 0, position: 0 }, quiz_mistakes: { user_id: A, quiz_item_id: A, due_on: '2026-12-02' }, quizzes: {}, study_events: { user_id: A, kind: 'quiz_submitted' },
   subscriptions: { user_id: A, status: 'active' }, usage_counters: { user_id: A }, waitlist: { email: 'anon@example.invalid' },
@@ -720,6 +722,79 @@ console.log("7. the paywall's events: the server appends, no student reads or wr
   check('after every refusal the table holds exactly the 22 appended rows', totalRows === '22', totalRows);
   const cascade = admin(`delete from public.profiles where id = '${C}'; delete from auth.users where id = '${C}'; select count(*) from public.iap_events where user_id = '${C}';`).trim();
   check("deleting C's account removes C's rows (on delete cascade)", cascade === '0', cascade);
+}
+
+// --- 8. the AI permission sheet's events (20261220, commercial gap step 3) ---------------
+console.log('');
+console.log("8. the AI permission sheet's events: the server appends, no student reads or writes a row, their own included:");
+{
+  const MIG = 'supabase/migrations/20261220_ai_consent_events.sql';
+  const migText = readFileSync(resolvePath(ROOT, MIG), 'utf8');
+  let rerun = null;
+  try { psqlAs('postgres', migText); } catch (e) { rerun = String(e.stderr || e.message).split('\n')[0]; }
+  check(`${MIG} runs a second time without error`, rerun === null, rerun ?? 'ok', true);
+  const lines = migText.split(/\r?\n/);
+  const q0 = lines.findIndex((l) => l.startsWith('-- VERIFY'));
+  const e0 = lines.findIndex((l) => l.startsWith('-- Expected rows'));
+  const verifySql = lines.slice(q0 + 1, e0).map((l) => l.replace(/^-- ?/, '')).join('\n').trim();
+  const want = lines.slice(e0 + 1).filter((l) => /^-- {3}\w/.test(l)).map((l) => l.replace(/^-- {3}/, '').replace(/\s+\|\s+/, '|').trim());
+  const got = admin(verifySql).trim().split(/\r?\n/).map((l) => l.trim());
+  check(`${MIG}'s VERIFY query returns exactly its ${want.length} expected rows`, JSON.stringify(got) === JSON.stringify(want),
+    `got:\n          ${got.join('\n          ')}\n        want:\n          ${want.join('\n          ')}`, true);
+  check('the "Expected rows (N)" header counts the rows listed', lines[e0] === `-- Expected rows (${want.length}):`, lines[e0]);
+
+  // The lists in the table's checks are the lists the code sends (src/lib/consent-events.ts).
+  const ev = readFileSync(resolvePath(ROOT, 'src/lib/consent-events.ts'), 'utf8');
+  const listOf = (name) => [...(ev.match(new RegExp(`export const ${name} = \\[([\\s\\S]*?)\\] as const`))?.[1] ?? '').replace(/\/\/.*$/gm, '').matchAll(/'([^']+)'/g)].map((m) => m[1]);
+  const EVENTS = listOf('CONSENT_EVENTS');
+  const SOURCES = listOf('CONSENT_TRIGGERS');
+  check(`consent-events.ts names ${EVENTS.length} events and ${SOURCES.length} triggers (6 and 7)`, EVENTS.length === 6 && SOURCES.length === 7, `${EVENTS.join(',')} / ${SOURCES.join(',')}`);
+
+  const D = '0000000d-0000-4000-8000-000000000137';
+  admin(`insert into auth.users (id, email, raw_user_meta_data) values ('${D}', 'd@example.invalid', '{"full_name":"D"}');`);
+  const asService = clientFor(tokenFor(null, 'service_role'));
+  // The earlier sections offer probeRow only to anon and authenticated, which are refused;
+  // count what is here anyway, so the arithmetic below holds whatever they left.
+  const before = Number(admin(`select count(*) from public.ai_consent_events where user_id = '${A}';`).trim());
+  for (const event of EVENTS) {
+    const detail = { sheet_shown: 'first', not_now: 'escape', save_failed: 'http_500', file_tile_pressed: 'sheet-camera' }[event] ?? null;
+    const res = await asService.from('ai_consent_events').insert({ user_id: A, event, source: 'upload', detail });
+    check(`the server appends "${event}" for A (src/lib/consent-events-server.ts recordConsentEvent)`, res.error === null, res.error ? `${res.error.code} ${res.error.message}` : 'ok');
+  }
+  for (const source of SOURCES) {
+    const res = await asService.from('ai_consent_events').insert({ user_id: D, event: 'sheet_shown', source, detail: 'first' });
+    check(`...and a sheet opened by "${source}" for D`, res.error === null, res.error ? `${res.error.code} ${res.error.message}` : 'ok');
+  }
+  const bad = [
+    ['an event outside the list', { user_id: A, event: 'email_seen', source: 'ask' }, 'ai_consent_events_event_check'],
+    ['a trigger outside the list', { user_id: A, event: 'sheet_shown', source: 'pricing' }, 'ai_consent_events_source_check'],
+    ['a row with no trigger', { user_id: A, event: 'agreed' }, null],
+    ['a detail that is text, not a code', { user_id: A, event: 'save_failed', source: 'ask', detail: 'Session expired for a@b.c' }, 'ai_consent_events_detail_code'],
+    ['a detail of 25 characters', { user_id: A, event: 'save_failed', source: 'ask', detail: 'x'.repeat(25) }, 'ai_consent_events_detail_code'],
+    ['an empty detail', { user_id: A, event: 'save_failed', source: 'ask', detail: '' }, 'ai_consent_events_detail_code'],
+  ];
+  for (const [name, row, constraint] of bad) {
+    const res = await asService.from('ai_consent_events').insert(row);
+    const ok = constraint ? res.error?.code === '23514' && res.error.message.includes(constraint) : res.error?.code === '23502';
+    check(`even the server cannot append ${name}: refused by ${constraint ?? 'NOT NULL (23502)'}`, ok, res.error ? `${res.error.code} ${res.error.message}` : 'no error');
+  }
+  const r = await asService.from('ai_consent_events').select('id', { count: 'exact', head: true }).eq('user_id', A).gte('created_at', new Date(Date.now() - 86400000).toISOString());
+  check(`the server counts A's last 24 hours: ${before + EVENTS.length} (the route's daily bound reads this)`, r.error === null && r.count === before + EVENTS.length, r.error ? r.error.message : `count ${r.count}`);
+  await refused('the server UPDATEs a row (append-only)', () => asService.from('ai_consent_events').update({ detail: 'x' }).eq('user_id', A).select());
+  await refused('the server DELETEs a row (append-only)', () => asService.from('ai_consent_events').delete().eq('user_id', A).select());
+
+  await refused('A SELECTs ai_consent_events (their own rows included: no grant)', () => asA.from('ai_consent_events').select('id'));
+  await refused('A INSERTs an event of their own', () => asA.from('ai_consent_events').insert({ user_id: A, event: 'agreed', source: 'ask' }));
+  await refused('A INSERTs an event for D', () => asA.from('ai_consent_events').insert({ user_id: D, event: 'agreed', source: 'ask' }));
+  await refused('A UPDATEs ai_consent_events', () => asA.from('ai_consent_events').update({ detail: 'x' }).eq('user_id', A).select());
+  await refused('A DELETEs ai_consent_events', () => asA.from('ai_consent_events').delete().eq('user_id', A).select());
+  await refused('anon SELECTs ai_consent_events', () => anon.from('ai_consent_events').select('id'));
+  const rls = admin(`begin; grant select on public.ai_consent_events to authenticated; set local role authenticated; select set_config('request.jwt.claims', '{"sub":"${A}","role":"authenticated"}', true); select count(*) from public.ai_consent_events; rollback;`).trim().split(/\r?\n/).pop();
+  check('with a SELECT grant added by mistake, RLS (no policy) still shows a student 0 rows', rls === '0', rls);
+  const totalRows = admin(`select count(*) from public.ai_consent_events;`).trim();
+  check(`after every refusal the table holds exactly the ${before + EVENTS.length + SOURCES.length} appended rows`, totalRows === String(before + EVENTS.length + SOURCES.length), totalRows);
+  const cascade = admin(`delete from public.profiles where id = '${D}'; delete from auth.users where id = '${D}'; select count(*) from public.ai_consent_events where user_id = '${D}';`).trim();
+  check("deleting D's account removes D's rows (on delete cascade)", cascade === '0', cascade);
 }
 
 const total = pass + failures.length;

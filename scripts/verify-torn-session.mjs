@@ -226,7 +226,10 @@ const after = new Map(before);
     check(`(f) src/lib/supabase/${f}.ts installs the log guard`, /^installLogGuard\(\);$/m.test(readFileSync(resolvePath(ROOT, `src/lib/supabase/${f}.ts`), 'utf8').replace(/\r/g, '')));
   }
   const sheet = readFileSync(resolvePath(ROOT, 'src/components/ai-consent/AiConsentProvider.tsx'), 'utf8');
-  check('(f) the sheet saves through saveConsentToAccount', /saveConsentToAccount\(createClient\(\), data\)/.test(sheet) && !/\.updateUser\(/.test(sheet));
+  // Commercial gap, step 3: the sheet calls saveConsent (the same cookie-safe
+  // PUT, which also says why it failed); saveConsentToAccount is its boolean face.
+  const save = readFileSync(resolvePath(ROOT, 'src/lib/ai-consent-save.ts'), 'utf8');
+  check('(f) the sheet saves through saveConsent, the cookie-safe PUT (saveConsentToAccount is its boolean face)', /saveConsent\(createClient\(\), data\)/.test(sheet) && !/\.updateUser\(/.test(sheet) && !/\.updateUser\(/.test(save) && /return \(await saveConsent\(supabase, data\)\) === 'ok';/.test(save) && /method: 'PUT'/.test(save));
 }
 
 if (failures.length === 0) {

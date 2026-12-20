@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { Button, Sheet } from '@/components/ui';
+import { Button, buttonVariants, Sheet } from '@/components/ui';
 import { ClaySectionTitle } from '@/components/clay/ClaySectionTitle';
 import { ClaySpark } from '@/components/clay/ClayIcons';
 import { keepTogether } from '@/lib/keep-together';
@@ -10,13 +10,18 @@ import { FileName } from '@/components/ui/FileName';
 import { LatinText } from '@/components/ui/LatinText';
 import { ClayUploadFile } from '@/components/clay/ClayIcons';
 import { createClient } from '@/lib/supabase/client';
-import { saveConsentToAccount } from '@/lib/ai-consent-save';
+import { saveConsent } from '@/lib/ai-consent-save';
+import { isSessionGone, type ConsentTrigger, type SaveResult } from '@/lib/consent-events';
+import { flushConsentEvents, holdConsentEvent, reportConsentEvent } from '@/lib/consent-events-report';
 import { noteFirstUse } from '@/lib/review/store';
 import { AI_CONSENT_VERSION, AI_CONSENT_WITHDRAWN, aiConsentGrant, PAGE_READ_CONSENT_VERSION } from '@/lib/ai-consent';
 import type { useTranslation } from '@/lib/i18n';
 import { useSingleFlight } from '@/lib/use-single-flight';
 
 export type AiConsentLabels = ReturnType<typeof useTranslation>['dashboard']['aiConsent'];
+
+/** The drop zone's controls that start a file on its way (their `data-kf-upload` names). */
+export type FileTileControl = 'tile' | 'add' | 'sheet-file' | 'sheet-camera';
 
 interface AiConsentValue {
   consented: boolean;
@@ -29,10 +34,19 @@ interface AiConsentValue {
    * `photos` (the camera screen): the permission must be the one whose sheet
    * named photos (PAGE_READ_CONSENT_VERSION); a student who gave only the
    * text permission is asked once more, with the photos sentence added.
+   * `trigger` (commercial gap, step 3): what the student pressed, kept with
+   * the sheet's events (src/lib/consent-events.ts). Required, so a new caller
+   * cannot forget to say what it is.
    */
-  ensure: (held?: { name: string } | null, opts?: { photos?: boolean }) => Promise<boolean>;
+  ensure: (held: { name: string } | null, opts: { photos?: boolean; trigger: ConsentTrigger }) => Promise<boolean>;
   /** Removes the permission from the account; resolves whether it was saved. */
   withdraw: () => Promise<boolean>;
+  /**
+   * The drop zone's file tile was pressed (commercial gap, step 3): one
+   * `file_tile_pressed` event, only while the account has no permission and
+   * never in a preview. `control` names the button by its `data-kf-upload`.
+   */
+  noteFileTile: (control: FileTileControl) => void;
   labels: AiConsentLabels | null;
 }
 
@@ -43,6 +57,7 @@ const NO_PROVIDER: AiConsentValue = {
   consented: true,
   ensure: async () => true,
   withdraw: async () => false,
+  noteFileTile: () => {},
   labels: null,
 };
 
@@ -54,12 +69,21 @@ export function useAiConsent(): AiConsentValue {
 
 // Not `auth.updateUser`: it rewrites the session cookies just as the request
 // waiting on this answer leaves (src/lib/ai-consent-save.ts).
-async function saveToAccount(data: Record<string, unknown>): Promise<boolean> {
+async function saveToAccount(data: Record<string, unknown>): Promise<SaveResult> {
   try {
-    return await saveConsentToAccount(createClient(), data);
+    return await saveConsent(createClient(), data);
   } catch {
-    return false;
+    return 'network';
   }
+}
+
+/** Where "Sign in" goes when the session is gone, and the line above it. */
+export interface AiConsentSignIn {
+  href: string;
+  /** The button: the approved `nav.signIn`. */
+  button: string;
+  /** DRAFT line (src/lib/consent-events.ts, SIGNED_OUT_LINE). */
+  line: string;
 }
 
 /**
@@ -69,10 +93,21 @@ async function saveToAccount(data: Record<string, unknown>): Promise<boolean> {
  * account on the server. The first upload, question, summary or quiz opens
  * the sheet instead of sending anything; it names both companies and what
  * each receives, and only "I agree" writes the permission to the account and
- * lets that request leave. "Not now", the scrim and Escape all leave the
- * account as it was, and the caller shows the `declined` sentence: nothing
- * was sent. The routes refuse on their own as well, so a request that skips
- * this sheet is still refused.
+ * lets that request leave. "Not now" and Escape leave the account as it was,
+ * and the caller shows the `declined` sentence: nothing was sent. The routes
+ * refuse on their own as well, so a request that skips this sheet is still
+ * refused.
+ *
+ * COMMERCIAL GAP, STEP 3 (docs/copy-drafts/ai_consent_events.md):
+ *   - A tap on the scrim no longer answers (`scrimCloses={false}`): it used
+ *     to count as "Not now", invisibly, and released the picked file. Only the
+ *     two buttons answer; Escape stays "Not now".
+ *   - Each step is one event, written by the server with the account
+ *     (src/lib/consent-events.ts): shown (and what opened it), agreed, not
+ *     now (button or Escape), superseded, save failed (and why).
+ *   - When "I agree" fails because the session is gone, the sheet says so and
+ *     its first button becomes "Sign in", instead of "please try again",
+ *     which failed the same way every time. Nothing changes on the account.
  *
  * `preview` (the design preview only) opens the sheet at once unless the
  * permission is already given, and saves
@@ -82,15 +117,21 @@ export function AiConsentProvider({
   initialConsented,
   labels,
   privacyHref,
+  signIn,
+  userId = null,
   preview = false,
   previewHeld,
   initialPhotosConsented = false,
   previewPhotos = false,
+  previewSignedOut = false,
   children,
 }: {
   initialConsented: boolean;
   labels: AiConsentLabels;
   privacyHref: string;
+  signIn: AiConsentSignIn;
+  /** The account the page was drawn for: a "save failed, signed out" event is sent once that account is signed in again. */
+  userId?: string | null;
   preview?: boolean;
   /** PREVIEW ONLY: the sheet opens holding a picked file of this name. */
   previewHeld?: string;
@@ -98,6 +139,8 @@ export function AiConsentProvider({
   initialPhotosConsented?: boolean;
   /** PREVIEW ONLY: the sheet opens as the camera screen asks, with the photos sentence. */
   previewPhotos?: boolean;
+  /** PREVIEW ONLY: the sheet opens as after "I agree" with the session gone. */
+  previewSignedOut?: boolean;
   children: ReactNode;
 }) {
   const [consented, setConsented] = useState(initialConsented);
@@ -112,6 +155,33 @@ export function AiConsentProvider({
   // writes PAGE_READ_CONSENT_VERSION.
   const photosRef = useRef(initialPhotosConsented);
   const [askPhotos, setAskPhotos] = useState(preview && previewPhotos);
+  // The session is gone (`isSessionGone`): the sheet says to sign in again.
+  const [signedOut, setSignedOut] = useState(preview && previewSignedOut);
+  // What opened the open sheet, for its events.
+  const triggerRef = useRef<ConsentTrigger>('settings');
+
+  // One event, from the dashboard only: a preview has no account to write to.
+  // A 401 (the session is gone) holds the event in this tab for the same
+  // account (src/lib/consent-events-report.ts).
+  const send = useCallback(
+    (event: Parameters<typeof reportConsentEvent>[0], trigger: ConsentTrigger, detail: string | null) => {
+      if (preview) return;
+      reportConsentEvent(event, trigger, detail, fetch, () => {
+        if (userId) holdConsentEvent(userId, event, trigger, detail);
+      });
+    },
+    [preview, userId],
+  );
+  const note = useCallback(
+    (event: Parameters<typeof reportConsentEvent>[0], detail: string | null = null) => send(event, triggerRef.current, detail),
+    [send],
+  );
+
+  // A "save failed, signed out" held by this tab is sent once the same account
+  // is signed in again (src/lib/consent-events-report.ts).
+  useEffect(() => {
+    if (!preview && userId) flushConsentEvents(userId);
+  }, [preview, userId]);
 
   // In-app rating (item 4h): this provider mounts once per dashboard visit,
   // so it holds the device's first-use stamp (src/lib/review/store.ts). It
@@ -121,7 +191,7 @@ export function AiConsentProvider({
   }, [preview]);
 
   const persist = useCallback(
-    (data: Record<string, unknown>) => (preview ? Promise.resolve(true) : saveToAccount(data)),
+    (data: Record<string, unknown>): Promise<SaveResult> => (preview ? Promise.resolve('ok') : saveToAccount(data)),
     [preview],
   );
 
@@ -132,20 +202,24 @@ export function AiConsentProvider({
     resolve?.(ok);
   }, []);
 
-  const ensure = useCallback((file?: { name: string } | null, opts?: { photos?: boolean }) => {
-    const photos = Boolean(opts?.photos);
+  const ensure = useCallback((file: { name: string } | null, opts: { photos?: boolean; trigger: ConsentTrigger }) => {
+    const photos = Boolean(opts.photos);
     if (photos ? photosRef.current : consentedRef.current) return Promise.resolve(true);
     setHeld(file?.name ?? null);
     setAskPhotos(photos);
     return new Promise<boolean>((resolve) => {
       // A second ask while the sheet is up supersedes the first, which is
       // answered "not given" so its caller does not wait forever.
+      if (pending.current) note('superseded');
       pending.current?.(false);
       pending.current = resolve;
+      triggerRef.current = opts.trigger;
+      note('sheet_shown', consentedRef.current ? 'photos-again' : 'first');
       setFailed(false);
+      setSignedOut(false);
       setOpen(true);
     });
-  }, []);
+  }, [note]);
 
   // Item 4j: one press, one request (src/lib/single-flight.ts); `busy` is
   // React state and cannot stop a second press that lands before it commits.
@@ -156,20 +230,42 @@ export function AiConsentProvider({
     // The version of the sheet the student read; never lower than one they
     // already gave (a photos permission is not taken back by the text sheet).
     const version = askPhotos || photosRef.current ? PAGE_READ_CONSENT_VERSION : AI_CONSENT_VERSION;
-    const ok = await persist(aiConsentGrant(new Date(), version));
+    const result = await persist(aiConsentGrant(new Date(), version));
     setBusy(false);
-    if (!ok) {
-      setFailed(true);
+    if (result !== 'ok') {
+      if (isSessionGone(result)) {
+        // No session, no row now (the route takes the account from it): the
+        // event waits in this tab for the same account to sign in again.
+        if (!preview && userId) holdConsentEvent(userId, 'save_failed', triggerRef.current, result);
+        setSignedOut(true);
+      } else {
+        note('save_failed', result);
+        setFailed(true);
+      }
       return;
     }
+    note('agreed');
     consentedRef.current = true;
     if (version >= PAGE_READ_CONSENT_VERSION) photosRef.current = true;
     setConsented(true);
     settle(true);
   });
 
+  // "Not now" (the button) and Escape (the Sheet's onClose; the scrim no
+  // longer calls it). Not while saving.
+  const decline = useCallback(
+    (how: 'button' | 'escape') => {
+      // Once per ask: a second press (or a held Escape) before the sheet has
+      // closed answers nothing more and is not counted again.
+      if (!pending.current && !preview) return;
+      note('not_now', how);
+      settle(false);
+    },
+    [note, settle, preview],
+  );
+
   const withdraw = useCallback(async () => {
-    const ok = await persist({ ...AI_CONSENT_WITHDRAWN });
+    const ok = (await persist({ ...AI_CONSENT_WITHDRAWN })) === 'ok';
     if (ok) {
       consentedRef.current = false;
       photosRef.current = false;
@@ -178,12 +274,22 @@ export function AiConsentProvider({
     return ok;
   }, [persist]);
 
+  const noteFileTile = useCallback(
+    (control: FileTileControl) => {
+      if (preview || consentedRef.current) return;
+      send('file_tile_pressed', control === 'sheet-camera' ? 'camera' : 'upload', control);
+    },
+    [preview, send],
+  );
+
   return (
-    <AiConsentContext.Provider value={{ consented, ensure, withdraw, labels }}>
+    <AiConsentContext.Provider value={{ consented, ensure, withdraw, labels, noteFileTile }}>
       {children}
       <Sheet
         open={open}
-        onClose={() => !busy && settle(false)}
+        onClose={() => !busy && decline('escape')}
+        // Only the two buttons answer (commercial gap, step 3); Escape is "Not now".
+        scrimCloses={false}
         side="bottom"
         label={labels.title}
         initialFocus="panel"
@@ -223,16 +329,33 @@ export function AiConsentProvider({
                 {labels.privacyLink}
               </Link>
             </p>
-            {failed && (
+            {failed && !signedOut && (
               <p role="alert" className="mt-3 text-sm font-medium text-danger">
                 <LatinText text={labels.saveFailed} />
               </p>
             )}
+            {signedOut && (
+              /* The session is gone: "I agree" would fail the same way every
+                 time, so the way on is to sign in again. Nothing was saved
+                 and nothing was sent. */
+              <p data-kf-consent-signed-out="" role="alert" className="mt-3 text-sm font-medium text-danger">
+                <LatinText text={keepTogether(signIn.line)} />
+              </p>
+            )}
             <div className="mt-5 flex flex-col gap-2 sm:flex-row-reverse">
-              <Button data-kf-consent="accept" onClick={accept} disabled={busy}>
-                {busy ? labels.saving : labels.accept}
-              </Button>
-              <Button variant="secondary" data-kf-consent="not-now" onClick={() => settle(false)} disabled={busy}>
+              {signedOut ? (
+                /* A plain link, not next/link: a full page load (no prefetch,
+                   no client cache), so the sign-in page starts from the
+                   cookies the browser now holds. */
+                <a data-kf-consent="sign-in" href={signIn.href} className={buttonVariants()}>
+                  {signIn.button}
+                </a>
+              ) : (
+                <Button data-kf-consent="accept" onClick={accept} disabled={busy}>
+                  {busy ? labels.saving : labels.accept}
+                </Button>
+              )}
+              <Button variant="secondary" data-kf-consent="not-now" onClick={() => decline('button')} disabled={busy}>
                 {labels.notNow}
               </Button>
             </div>

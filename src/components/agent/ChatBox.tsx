@@ -201,7 +201,7 @@ export function ChatBox({ kbId, kbName, kbIcon = null, materials = [], initialCo
     // Apple 5.1.2(i): the question goes to Voyage AI and Anthropic only with
     // the student's permission. Declined, nothing is sent and the typed text
     // stays in the box.
-    if (!(await ensureAiConsent())) {
+    if (!(await ensureAiConsent(null, { trigger: 'ask' }))) {
       setMessages(prev => [...prev, { id: Date.now().toString(), role: 'assistant', content: t.dashboard.aiConsent.declined }]);
       return;
     }
