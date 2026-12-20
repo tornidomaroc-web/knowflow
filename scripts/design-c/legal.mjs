@@ -37,7 +37,7 @@
  */
 import { A360 } from './android360.mjs';
 
-export const LEGAL_MARKS = { privacy: ['privacy-processor', 'privacy-delete'], refund: ['refund'] };
+export const LEGAL_MARKS = { privacy: ['privacy-events', 'privacy-processor', 'privacy-delete'], refund: ['refund'] };
 export const APPLE_REFUND = 'https://reportaproblem.apple.com/';
 export const LEGAL_KINDS = ['unmarked', 'planted', 'word', 'web-marked', 'leak'];
 

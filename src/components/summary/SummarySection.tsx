@@ -6,7 +6,7 @@ import { buttonVariants } from '@/components/ui';
 import { cn } from '@/lib/utils';
 import { Locale, useTranslation, resolveLocale } from '@/lib/i18n';
 import { readRefusalCode, readServerLimitMessage } from '@/lib/limit-messages';
-import { ProOfferButton, offersPro } from '@/components/iap/ProOffer';
+import { ProOfferButton, offersProWhereDayCapIsEqual } from '@/components/iap/ProOffer';
 import { useAiConsent } from '@/components/ai-consent/AiConsentProvider';
 import { noteSetback } from '@/lib/review/store';
 import { ClaySummary } from '@/components/clay/ClayIcons';
@@ -87,8 +87,10 @@ export function SummarySection({ doc }: { doc: SummaryDoc }) {
         const fromServer = res.status === 429 || res.status === 403 ? await readServerLimitMessage(res) : null;
         setError(fromServer ?? msg);
         noteSetback();
-        // In-app Pro, shell 2: the offer under a refusal Pro lifts.
-        setOffer(res.status === 429 && offersPro(await readRefusalCode(res)));
+        // In-app Pro, shell 2: the offer under a refusal Pro lifts. The day's
+        // summaries are 5 on both plans, so the day's cap shows none; only the
+        // 30-day AI allowance, which Pro does raise, keeps it.
+        setOffer(res.status === 429 && offersProWhereDayCapIsEqual(await readRefusalCode(res)));
         setIsLoading(false);
         return;
       }
@@ -150,7 +152,7 @@ export function SummarySection({ doc }: { doc: SummaryDoc }) {
         {isLoading ? s.generating : s.generate}
       </button>
       {error && <p className="mt-2 text-xs text-danger">{error}</p>}
-      {error && offer && <ProOfferButton />}
+      {error && offer && <ProOfferButton from="refusal-summary" />}
     </div>
   );
 }

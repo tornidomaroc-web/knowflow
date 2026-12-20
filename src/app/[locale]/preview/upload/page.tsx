@@ -5,7 +5,9 @@ import { AiConsentProvider } from '@/components/ai-consent/AiConsentProvider'
 import { DashboardShell } from '@/components/layout/DashboardShell'
 import { PlatformProvider } from '@/components/platform/PlatformProvider'
 import { MaterialCard } from '@/components/materials/MaterialCard'
-import { resolvePlatform } from '@/lib/platform'
+import { iapAllowed, resolvePlatform } from '@/lib/platform'
+import { currentShellVersion } from '@/lib/platform-server'
+import { PreviewIap } from '@/components/iap/PreviewIap'
 import { Locale, locales, useTranslation } from '@/lib/i18n'
 
 /**
@@ -38,7 +40,9 @@ export function generateStaticParams() {
   return locales.map((locale) => ({ locale }))
 }
 
-const STATES = ['processing', 'failed', 'consent', 'declined'] as const
+// `limit` (commercial gap, step 2): the subject already holds its 10 files;
+// at shell 2 what Pro holds is drawn under the sentence.
+const STATES = ['processing', 'failed', 'consent', 'declined', 'limit'] as const
 type State = (typeof STATES)[number]
 
 export default async function UploadPreview({
@@ -57,6 +61,7 @@ export default async function UploadPreview({
   const raw = sp.state
   const state: State | null = STATES.includes(raw as State) ? (raw as State) : null
   const platform = resolvePlatform(sp.platform)
+  const iap = platform === 'native' && iapAllowed(await currentShellVersion())
   const ar = safeLocale === 'ar'
   const name = ar ? 'تمارين محلولة - الفصل 3.pdf' : 'Solved exercises - Chapter 3.pdf'
   const sd = t.dashboard.subjectDetail
@@ -96,6 +101,7 @@ export default async function UploadPreview({
           signOut: t.dashboard.nav.signOut,
         }}
       >
+        <PreviewIap on={iap} locale={safeLocale} offerLabel={t.dashboard.iap.offerButton}>
         {state ? (
           <div className="mx-auto max-w-4xl space-y-6 [text-wrap:balance]">
             <DropZone kbId="00000000-0000-0000-0000-000000000000" previewFile={{ name, size: 1_200_000, state }} />
@@ -140,6 +146,7 @@ export default async function UploadPreview({
           />
         </div>
         )}
+        </PreviewIap>
       </DashboardShell>
       </PlatformProvider>
     </div>

@@ -88,6 +88,12 @@ const PRICE_STATES = STATES.filter((s) => !['loading', 'unavailable', 'success',
  */
 export const REFUSAL_SURFACES = ['ask', 'summary', 'quiz', 'upload', 'camera'];
 export const REFUSAL_CODES = [['daily', 'daily-limit'], ['allowance', 'ai-allowance-used']];
+/**
+ * Commercial gap, step 2: summaries and quizzes are 5 a day on BOTH plans, so
+ * their daily-limit refusal shows NO offer at shell 2 (an offer there would
+ * sell what Pro does not give). Their AI-allowance refusal keeps it.
+ */
+export const refusalOffers = (surface, code) => !((surface === 'summary' || surface === 'quiz') && code === 'daily-limit');
 const KIND = { ask: 'query', summary: 'summary', quiz: 'quiz', upload: 'upload', camera: 'upload' };
 export const REFUSALS = {
   ar: {
@@ -185,7 +191,7 @@ export async function refusalAct(tab, job, side) {
   }
   const head = refusalText(job).slice(0, 14);
   await tab.waitForFunction((h) => document.body.textContent.replace(/ /g, ' ').includes(h), { timeout: 15000 }, head);
-  if (shellOf(job.s.ua) >= 2 && side === 'after') await tab.waitForSelector('[data-kf-iap="offer"] a', { timeout: 10000 });
+  if (shellOf(job.s.ua) >= 2 && side === 'after' && refusalOffers(surface, job.s.refusal.code)) await tab.waitForSelector('[data-kf-iap="offer"] a', { timeout: 10000 });
   return { act: `refusal-${surface}` };
 }
 
@@ -214,14 +220,50 @@ export function iapScreens(add, { APP, SAFARI, DESK, DESKTOP }, screens) {
     const path = surface === 'ask' ? 'preview/ask' : camera ? 'preview/camera' : 'preview/subject';
     const q = (platform) => ({ platform, ...(surface === 'ask' ? { view: 'app' } : {}), ...(camera ? { view: `refused-${c2}` } : {}) });
     const shot = surface === 'summary' || surface === 'quiz' ? { shot: 'todo' } : {};
-    c(`refusal-${surface}-${c2}-app2`, path, q('native'), APP2, { ...shot, refusal: { surface, code }, iap: { shell: 2, refusal: surface } });
-    c(`refusal-${surface}-${c2}-app2-360`, path, q('native'), APP2, { ...shot, view: A360, refusal: { surface, code }, iap: { shell: 2, refusal: surface } });
+    const offers = refusalOffers(surface, code) ? 1 : 0;
+    c(`refusal-${surface}-${c2}-app2`, path, q('native'), APP2, { ...shot, refusal: { surface, code }, iap: { shell: 2, refusal: surface, offers } });
+    c(`refusal-${surface}-${c2}-app2-360`, path, q('native'), APP2, { ...shot, view: A360, refusal: { surface, code }, iap: { shell: 2, refusal: surface, offers } });
     if (camera) continue; // the camera is shell 2 only: build 8 and the web have none
     c(`refusal-${surface}-${c2}-app1`, path, q('native'), APP, { ...shot, same: true, refusal: { surface, code }, iap: { shell: 1, refusal: surface } });
     c(`refusal-${surface}-${c2}-web`, path, q('web'), SAFARI, { ...shot, same: true, refusal: { surface, code }, iap: { shell: 0, refusal: surface } });
   }
+  // COMMERCIAL GAP, STEP 2 (the way to Pro from the home, and under the two limits Pro raises).
+  // None held to main: main draws no entry, and its previews have no `plan=pro` and no `state=limit`.
+  //   - the home, a free student at shell 2: the first-day home (no subject yet) and the full
+  //     one, at 390 and 360, with ONE entry under the allowance rings (`home: 1`);
+  //   - the home, a Pro student at shell 2 and on the web: NO entry (`home: 0`); at shell 2 the
+  //     plan pill is marked `status` (`proPill`), so check 24's wording rule holds on that home.
+  //     A Pro home in build 8 is not drawn: its plan pill is a purchase word the strict build-8
+  //     rule refuses, as on main (the Settings twin has render.mjs's stated exception);
+  //   - the subject limit (new subject) and the files-in-a-subject limit (the upload tile) at
+  //     shell 2, 390 and 360: the refusal, then what Pro holds (`limit`); in build 8 and on the
+  //     web the same refusal with nothing under it.
+  // The keys start with "home", so homeChecks and check 36 run on the homes as on every home.
+  const H = 'preview/student-home';
+  const entry = (shell, home, more = {}) => ({ same: false, iap: { shell, home, ...more } });
+  c('home-entry-first-app2', H, { platform: 'native' }, APP2, entry(2, 1));
+  c('home-entry-first-app2-360', H, { platform: 'native' }, APP2, { view: A360, ...entry(2, 1) });
+  c('home-entry-free-app2', H, { platform: 'native', state: 'full' }, APP2, entry(2, 1));
+  c('home-entry-free-app2-360', H, { platform: 'native', state: 'full' }, APP2, { view: A360, ...entry(2, 1) });
+  c('home-entry-pro-app2', H, { platform: 'native', state: 'full', plan: 'pro' }, APP2, entry(2, 0, { proPill: true }));
+  c('home-entry-pro-web', H, { platform: 'web', state: 'full', plan: 'pro' }, SAFARI, entry(0, 0));
+  for (const [kind, path] of [['subjects', 'preview/new-subject'], ['files', 'preview/upload']]) {
+    c(`limit-${kind}-app2`, path, { platform: 'native', state: 'limit' }, APP2, { same: false, iap: { shell: 2, limit: kind, limitOn: true } });
+    c(`limit-${kind}-app2-360`, path, { platform: 'native', state: 'limit' }, APP2, { view: A360, same: false, iap: { shell: 2, limit: kind, limitOn: true } });
+    c(`limit-${kind}-app1`, path, { platform: 'native', state: 'limit' }, APP, { same: false, iap: { shell: 1, limit: kind, limitOn: false } });
+    c(`limit-${kind}-web`, path, { platform: 'web', state: 'limit' }, SAFARI, { same: false, iap: { shell: 0, limit: kind, limitOn: false } });
+  }
   return APP2;
 }
+
+/**
+ * The keys above. voiceScreens(), called after iapScreens(), holds every shell-2 screen registered
+ * so far to main's picture; render.mjs releases these right after it, by this pattern.
+ */
+export const PRO_ENTRY_KEYS = /^(home-entry-|limit-(subjects|files)-)/;
+
+/** Pro's ceilings the limit offers must show (src/lib/limits.ts PRO_LIMITS; scripts/verify-pro-entry.mjs compares). */
+export const PRO_LIMIT_FIGURES = { subjects: 50, files: 200 };
 
 /** Check 26's phrases, read from src/lib/keep-together.ts (KEEP_TOGETHER_PAYWALL). */
 export function keepPaywallList(root) {
@@ -319,7 +361,72 @@ export function iapCheck(expect) {
   if (expect.refusal && expect.shell >= 2) {
     const offers = q('[data-kf-iap="offer"] a[href$="/dashboard/pro"]');
     measured.offers = offers.length;
-    if (offers.length !== 1) f.push(`check 24: the ${expect.refusal} refusal shows ${offers.length} "See Pro" link(s) to the paywall, want 1`);
+    const want = expect.offers ?? 1;
+    if (offers.length !== want) f.push(`check 24: the ${expect.refusal} refusal shows ${offers.length} "See Pro" link(s) to the paywall, want ${want}`);
+  }
+  // Commercial gap, step 2. THE HOME: exactly `home` entries; the one entry is inside the allowance
+  // card, after the three rings, with one link to the paywall, 44 pt tall and on one line; its name
+  // on one line; the name, the line and the link inside the row, none over another; the first task
+  // (the Ask card) above it.
+  if (expect.home !== undefined) {
+    const rows = q('[data-kf-iap="home"]');
+    measured.homeEntries = rows.length;
+    if (rows.length !== expect.home) f.push(`check 24: the home shows ${rows.length} way(s) to Pro, want ${expect.home}`);
+    if (expect.proPill && q('[data-kf-iap="status"]').length !== 1) f.push('check 24: the Pro home at shell 2 does not mark its plan pill');
+    const row = rows[0];
+    if (row && expect.home === 1) {
+      const meters = q('[data-kf-meter]');
+      const card = meters[0] && meters[0].closest('section');
+      if (!card || !card.contains(row)) f.push('check 24: the way to Pro is not inside the allowance card');
+      else if (meters.some((m) => m.getBoundingClientRect().bottom > row.getBoundingClientRect().top + 0.5)) f.push('check 24: the way to Pro is not under the three rings');
+      const links = [...row.querySelectorAll('a')];
+      const link = row.querySelector('a[href$="/dashboard/pro"]');
+      const title = row.querySelector('[data-kf-home-pro-title]');
+      const line = row.querySelector('[data-kf-home-pro-line]');
+      if (links.length !== 1 || !link || !title || !line) f.push('check 24: the way to Pro lacks its name, its line or its one link to the paywall');
+      else {
+        const inner = (el) => { const range = document.createRange(); range.selectNodeContents(el); return range.getBoundingClientRect(); };
+        const lr = link.getBoundingClientRect();
+        const tr = inner(title);
+        const pr = inner(line);
+        const rr = row.getBoundingClientRect();
+        measured.homeLink = [Math.round(lr.width), Math.round(lr.height)];
+        if (lr.height < 44) f.push(`check 24: the way to Pro's link is ${lr.height.toFixed(1)} pt tall`);
+        if (lr.height > 48) f.push(`check 24: the way to Pro's button wraps (${lr.height.toFixed(1)} tall)`);
+        if (tr.height > 30) f.push(`check 24: the way to Pro's name wraps (${tr.height.toFixed(1)} tall)`);
+        for (const [name, x] of [['name', tr], ['line', pr], ['link', lr]]) if (x.left < rr.left - 0.5 || x.right > rr.right + 0.5) f.push(`check 24: the way to Pro's ${name} runs out of its card (${x.left.toFixed(1)} to ${x.right.toFixed(1)}, the row ${rr.left.toFixed(1)} to ${rr.right.toFixed(1)})`);
+        const over = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
+        if (over(lr, pr)) f.push("check 24: the way to Pro's line runs under its button");
+        if (over(lr, tr)) f.push("check 24: the way to Pro's name runs under its button");
+        const lh = parseFloat(getComputedStyle(line).lineHeight);
+        measured.homeLineRows = Math.round(pr.height / lh);
+        if (pr.height > lh * 4.5) f.push(`check 24: the way to Pro's line takes ${Math.round(pr.height / lh)} rows`);
+        if (pr.width < 60) f.push(`check 24: the way to Pro's line is squeezed to ${pr.width.toFixed(0)} px`);
+      }
+      const first = document.querySelector('[data-kf-ask-title]');
+      if (first && first.getBoundingClientRect().top > row.getBoundingClientRect().top) f.push("check 24: the way to Pro is above the home's first task");
+    }
+  }
+  // THE TWO LIMITS: the refusal sentence is on screen; at shell 2 exactly one offer of that kind under it,
+  // with Pro's figure and one link to the paywall, 44 pt tall; elsewhere none.
+  if (expect.limit) {
+    const offers = q(`[data-kf-iap="limit-${expect.limit}"]`);
+    measured.limitOffers = offers.length;
+    const want = expect.limitOn ? 1 : 0;
+    if (offers.length !== want) f.push(`check 24: the ${expect.limit} limit shows ${offers.length} offer(s), want ${want}`);
+    if (q('[data-kf-iap^="limit-"]').length !== want) f.push('check 24: a limit offer of another kind is on screen');
+    const o = offers[0];
+    if (o && want) {
+      const figure = { subjects: 50, files: 200 }[expect.limit];
+      const fig = o.querySelector('[data-kf-limit-figure]');
+      measured.limitFigure = fig ? fig.getAttribute('data-kf-limit-figure') : null;
+      if (!fig || fig.getAttribute('data-kf-limit-figure') !== String(figure) || !(fig.textContent || '').includes(String(figure))) f.push(`check 24: the ${expect.limit} limit offer does not show Pro's ${figure}`);
+      const links = [...o.querySelectorAll('a[href$="/dashboard/pro"]')];
+      if (links.length !== 1) f.push(`check 24: the ${expect.limit} limit offer has ${links.length} link(s) to the paywall, want 1`);
+      else if (links[0].getBoundingClientRect().height < 44) f.push(`check 24: the ${expect.limit} limit offer's link is ${links[0].getBoundingClientRect().height.toFixed(1)} pt tall`);
+      const or = o.getBoundingClientRect();
+      if (or.width < 120 || or.right > window.innerWidth + 0.5 || or.left < -0.5) f.push('check 24: the limit offer is off the screen or collapsed');
+    }
   }
   // #338 review (the double gap): a flex button or link in the paywall or a data-kf-iap part holds ONE flex
   // item. A text node beside LatinText's "App Store" isolate makes two, and the button's gap widens the space.

@@ -95,9 +95,16 @@ const FALSE = [
   ['Paddle processes any payment', /processes any payment made for a KnowFlow account/i],
 ];
 const WEB_WAY = /paddle|pricing|website|\bweb\b|browser|checkout|tryknowflow/i;
-const EXPECTED_MARKS = { privacy: ['privacy-processor', 'privacy-delete'], refund: ['refund'] };
+const EXPECTED_MARKS = { privacy: ['privacy-events', 'privacy-processor', 'privacy-delete'], refund: ['refund'] };
 
 const PIECE_CLAUSES = {
+  // Commercial gap, step 2: the paywall's events (public.iap_events).
+  'privacy-events': [
+    ['what is recorded', /records with your account that you opened it and from which screen/],
+    ['the outcome and the App Store error', /completed, cancelled, or failed, with the error the App Store reported/],
+    ['the one use', /only to find where that screen fails and to improve it/],
+    ['not sold, no advertising, deleted with the account', /It is not sold, it is not used for advertising, and it is deleted with your account/],
+  ],
   'privacy-processor': [
     ['names the App Store', /Apple's App Store/],
     ['only for an in-app subscription', /only if you subscribe to KnowFlow Pro in the app/],

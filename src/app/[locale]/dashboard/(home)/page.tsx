@@ -14,10 +14,12 @@ import { DAILY_CAPS } from '@/lib/rate-limit'
 import { keptUploadsToday } from '@/lib/upload-allowance'
 import { formatDate, formatDayDate } from '@/lib/format-date'
 import { accountInitial, buildHomeLabels, buildHomeProgress, buildHrefs, buildMistakesCard, buildOnboarding, buildQuotas } from '@/lib/home-props'
-import { currentPlatform } from '@/lib/platform-server'
+import { currentPlatform, currentShellVersion } from '@/lib/platform-server'
+import { iapAllowed } from '@/lib/platform'
 import { sampleDocuments } from '@/lib/sample-file-server'
 import { markSampleRows } from '@/lib/sample-file'
 import { logPageTiming, startPageTiming } from '@/lib/server-timing'
+import { HomeProOffer } from '@/components/iap/ProOffer'
 
 // Thin server wrapper: auth + data only. Presentation lives in <StudentHome/>
 // (dumb, prop-driven) so it can be reused/storybooked in Phase 8.
@@ -148,6 +150,12 @@ export default async function DashboardPage({
         streak={streak} // P5.3: real number, or null while the zone is unknown (honest ghost).
         // G3 PR 2: the "Today's review" card, only with at least one mistake due.
         mistakes={buildMistakesCard(t.dashboard.mistakes, safeLocale, dueMistakes)}
+        // Commercial gap, step 2: the way to Pro under the allowance rings. The
+        // component shows itself only to a free student in the iOS app whose
+        // store plugin answers; the three strings are the Settings card's.
+        // Shell 2: a Pro student's plan pill is marked, as Settings marks the plan's status.
+        iapMarked={iapAllowed(await currentShellVersion())}
+        proOffer={<HomeProOffer title={t.dashboard.iap.title} body={t.dashboard.iap.offerBody} button={t.dashboard.iap.offerButton} />}
         // Step Redesign-2: the weekday from the real date in the student's zone.
         dateLine={formatDayDate(new Date(), safeLocale, timeZone)}
         {...buildHrefs(safeLocale, platform)}

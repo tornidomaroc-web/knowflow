@@ -5,10 +5,13 @@ import { StudentHome, type SubjectProgress } from '@/components/dashboard/Studen
 import type { ActivityItem } from '@/components/dashboard/RecentActivity'
 import { Locale, locales, useTranslation } from '@/lib/i18n'
 import { pluralize } from '@/lib/i18n/plural'
-import { FREE_LIMITS } from '@/lib/limits'
+import { FREE_LIMITS, PRO_LIMITS } from '@/lib/limits'
 import { DAILY_CAPS } from '@/lib/rate-limit'
 import { accountInitial, buildHomeLabels, buildHomeProgress, buildHrefs, buildMistakesCard, buildOnboarding, buildQuotas } from '@/lib/home-props'
-import { resolvePlatform } from '@/lib/platform'
+import { iapAllowed, resolvePlatform } from '@/lib/platform'
+import { currentShellVersion } from '@/lib/platform-server'
+import { PreviewIap } from '@/components/iap/PreviewIap'
+import { HomeProOffer } from '@/components/iap/ProOffer'
 import { formatDayDate } from '@/lib/format-date'
 import { DashboardShell } from '@/components/layout/DashboardShell'
 import { PlatformProvider } from '@/components/platform/PlatformProvider'
@@ -54,7 +57,7 @@ export default async function StudentHomePreview({
   searchParams,
 }: {
   params: Promise<{ locale: string }>
-  searchParams: Promise<{ state?: string; theme?: string; platform?: string; streak?: string; sample?: string; due?: string; icons?: string }>
+  searchParams: Promise<{ state?: string; theme?: string; platform?: string; streak?: string; sample?: string; due?: string; icons?: string; plan?: string }>
 }) {
   // ── THE GATE. A `noindex` tag is not access control: it asks crawlers not to
   //    list the path, and does nothing about anyone who has the URL. This route
@@ -79,7 +82,7 @@ export default async function StudentHomePreview({
   const t = useTranslation(safeLocale)
   const home = t.dashboard.home
 
-  const { state: rawState, theme: rawTheme, platform: rawPlatform, streak: rawStreak, sample: rawSample, due: rawDue, icons: rawIcons } = await searchParams
+  const { state: rawState, theme: rawTheme, platform: rawPlatform, streak: rawStreak, sample: rawSample, due: rawDue, icons: rawIcons, plan: rawPlan } = await searchParams
   // Subject settings PR 2: `?icons=1` gives three of the four full-home
   // subjects a chosen icon (the first keeps the book, on its position's tint).
   // s2..s4 carry the same icons as preview/subjects, so one subject draws one
@@ -95,6 +98,13 @@ export default async function StudentHomePreview({
   // `?platform=native` shows the home as the app renders it (no Upgrade link),
   // the same switch the settings preview has; the store screenshots use it.
   const platform = resolvePlatform(rawPlatform)
+  // Commercial gap, step 2: the way to Pro under the allowance rings. As on
+  // the real home it is drawn by the shell the REQUEST names (shell 2 on, the
+  // provider as if the store plugin answered), so the shell-1 and web
+  // previews are the tree they were. `?plan=pro` is a Pro account: Pro's
+  // ceilings, the plan pill, and no entry.
+  const iap = platform === 'native' && iapAllowed(await currentShellVersion())
+  const isPro = rawPlan === 'pro'
   // Activation fix 1: `?state=one` is the account both real students reached,
   // one subject and no file, so step 2 leads into that subject.
   const state: State = rawState === 'full' ? 'full' : rawState === 'one' ? 'one' : 'zero'
@@ -106,7 +116,7 @@ export default async function StudentHomePreview({
   // itself; it only keeps the value in its own links.
   const theme: 'dark' | 'light' = rawTheme === 'light' ? 'light' : 'dark'
 
-  const caps = DAILY_CAPS.free
+  const caps = isPro ? DAILY_CAPS.pro : DAILY_CAPS.free
   // #129: the "files" stat and the subject rings come from DOCUMENT ROWS
   // through `buildHomeProgress`, the function the real home calls, with a
   // mix of states: ready with text (R), ready with no text (N), processing
@@ -211,7 +221,7 @@ export default async function StudentHomePreview({
         activeNav="dashboard"
         locale={safeLocale}
         email="student@example.com"
-        isPro={false}
+        isPro={isPro}
         labels={{
           dashboard: t.dashboard.nav.dashboard,
           knowledge: t.dashboard.nav.knowledge,
@@ -223,7 +233,10 @@ export default async function StudentHomePreview({
           signOut: t.dashboard.nav.signOut,
         }}
       >
+        <PreviewIap on={iap} offer={!isPro} locale={safeLocale} offerLabel={t.dashboard.iap.offerButton}>
         <StudentHome
+          iapMarked={iap}
+          proOffer={<HomeProOffer title={t.dashboard.iap.title} body={t.dashboard.iap.offerBody} button={t.dashboard.iap.offerButton} />}
           stats={stats}
           streak={streak}
           {...buildHrefs(safeLocale, platform)}
@@ -236,24 +249,25 @@ export default async function StudentHomePreview({
               : null
           }
           locale={safeLocale}
-          isPro={false}
+          isPro={isPro}
           quotas={buildQuotas(home, used, caps)}
           subjects={subjects}
           subjectsUsed={counts.subjects}
-          subjectsLimit={FREE_LIMITS.knowledge_bases}
+          subjectsLimit={(isPro ? PRO_LIMITS : FREE_LIMITS).knowledge_bases}
           onboarding={buildOnboarding(home, safeLocale, counts)}
           labels={buildHomeLabels({
             home,
             subjectsNavLabel: t.dashboard.nav.knowledge,
             settingsLabel: t.dashboard.nav.settings,
             cont: t.dashboard.continueCard,
-            isPro: false,
+            isPro,
             streakUnit: streak === null ? '' : pluralize(safeLocale, streak, home.streakUnit),
           })}
           recentActivity={recentActivity}
           samplePreview={samplePreview}
           mistakes={buildMistakesCard(t.dashboard.mistakes, safeLocale, due)}
         />
+        </PreviewIap>
       </DashboardShell>
       </PlatformProvider>
     </div>

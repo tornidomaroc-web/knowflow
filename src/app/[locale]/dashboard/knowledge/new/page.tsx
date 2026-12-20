@@ -12,6 +12,8 @@ import { KB_LANGUAGES, type KbLanguage } from '@/types';
 import { subjectCreatedPath } from '@/lib/subject-create';
 import { SUBJECT_NAME_MAX } from '@/lib/subject-icons';
 import { trimSubjectName } from '@/lib/subject-settings';
+import { ProLimitOffer } from '@/components/iap/ProOffer';
+import { useNewSubjectPreviewLimit } from '@/components/dashboard/NewSubjectPreview';
 
 // 16 px below md, 20 px line kept: iOS zooms into a field under 16 px on
 // focus and the zoom stays (Guideline 4.0; see AuthField.tsx).
@@ -51,7 +53,18 @@ export default function NewKnowledgeBasePage({
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [language, setLanguage] = useState<KbLanguage>('ar');
-  const [error, setError] = useState<string | null>(null);
+  // Commercial gap, step 2: the refusal was the subject limit, so the app
+  // shows what Pro holds under it (`ProLimitOffer` draws nothing on the web,
+  // in build 8, on Android or for a Pro account).
+  // PREVIEW ONLY: the limit to start on (undefined on the real route).
+  const previewLimit = useNewSubjectPreviewLimit();
+  const [limitReached, setLimitReached] = useState(previewLimit !== undefined);
+  const [error, setError] = useState<string | null>(
+    previewLimit === undefined
+      ? null
+      : (!purchaseLinksAllowed(platform) ? t.dashboard.newKb.errorLimitApp : t.dashboard.newKb.errorLimitFree).replace('{limit}', String(previewLimit))
+        + (purchaseLinksAllowed(platform) ? ' ' + t.dashboard.newKb.errorLimitUpgrade : '')
+  );
   const [loading, setLoading] = useState(false);
   // Subject settings PR 2: a name that is blank once trimmed gets the
   // approved sentence under the field, and nothing is sent. Before, spaces
@@ -69,6 +82,7 @@ export default function NewKnowledgeBasePage({
     }
     setLoading(true);
     setError(null);
+    setLimitReached(false);
 
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) {
@@ -88,6 +102,7 @@ export default function NewKnowledgeBasePage({
         : tier === 'pro' ? t.dashboard.newKb.errorLimitPro : t.dashboard.newKb.errorLimitFree;
       const upgrade = tier !== 'pro' && purchaseLinksAllowed(platform) ? ' ' + t.dashboard.newKb.errorLimitUpgrade : '';
       setError(template.replace('{limit}', String(limit)) + upgrade);
+      setLimitReached(true);
       setLoading(false);
       return;
     }
@@ -137,6 +152,7 @@ export default function NewKnowledgeBasePage({
               {error}
             </div>
           )}
+          {error && limitReached && <ProLimitOffer kind="subjects" className="mt-0" />}
 
           <div className="flex flex-col gap-2">
             <label htmlFor="kf-new-subject-name" className="text-sm font-medium text-foreground">{t.dashboard.newKb.name}</label>

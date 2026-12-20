@@ -1,6 +1,7 @@
 import { after, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { checkDocumentLimit } from '@/lib/limits-server';
+import { SUBJECT_FILES_REFUSAL } from '@/lib/limits';
 import { enforceUploadLimit } from '@/lib/rate-limit';
 import { defaultLocale, resolveLocale, type Locale } from '@/lib/i18n';
 import { platformFromRequest } from '@/lib/platform';
@@ -138,7 +139,7 @@ export async function POST(request: Request) {
       // Tier-correct: states the tier's actual per-subject cap (publishable in
       // both tiers) and offers the upgrade line to free users only.
       return NextResponse.json(
-        { error: subjectMaterialsMessage(safeLocale, docLimit.limit, docLimit.tier, platformFromRequest(request)) },
+        { error: subjectMaterialsMessage(safeLocale, docLimit.limit, docLimit.tier, platformFromRequest(request)), code: SUBJECT_FILES_REFUSAL },
         { status: 403 }
       );
     }

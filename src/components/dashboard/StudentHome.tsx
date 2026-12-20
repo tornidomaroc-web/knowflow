@@ -145,6 +145,20 @@ export interface StudentHomeProps {
   samplePreview?: SamplePreviewState;
   /** G3 PR 2: the "Today's review" card; null or absent draws the home exactly as before. */
   mistakes?: MistakesCard | null;
+  /**
+   * Commercial gap, step 2: the way to Pro, the last row of the allowance
+   * card (`HomeProOffer`, src/components/iap/ProOffer.tsx). It draws itself
+   * only for a free student in the iOS app with the store plugin; absent, or
+   * anywhere else, the card is exactly the card it was.
+   */
+  proOffer?: React.ReactNode;
+  /**
+   * Shell 2 (the app from build 9): the plan pill of a Pro student is a
+   * purchase word, so there it is marked as Settings marks the plan's status
+   * (`data-kf-iap="status"`, SettingsPanel `iapMarked`). The picture is the
+   * same; on the web and in build 8 the attribute is absent, as before.
+   */
+  iapMarked?: boolean;
 }
 
 /**
@@ -202,6 +216,8 @@ export function StudentHome({
   locale,
   samplePreview,
   mistakes = null,
+  proOffer = null,
+  iapMarked = false,
 }: StudentHomeProps) {
   const stepsLeft = onboarding.filter((s) => !s.done).length;
   const lit = (streak ?? 0) > 0;
@@ -305,6 +321,7 @@ export function StudentHome({
                 student anywhere, the pill stays. */}
             {(isPro || upgradeHref) && (
               <span
+                {...(iapMarked && isPro ? { 'data-kf-iap': 'status' } : {})}
                 className={
                   isPro
                     ? 'kf-gold-sm mt-2 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold'
@@ -438,6 +455,10 @@ export function StudentHome({
               ofWord={labels.ofWord}
             />
           </div>
+          {/* Commercial gap, step 2: under the rings, so the first task and
+              the two cards above keep their place. Nothing on the web, in
+              build 8, on Android or for a Pro student. */}
+          {proOffer}
         </section>
 
         {/* ── Pick up where you left off (register #85, 2.4). ── */}

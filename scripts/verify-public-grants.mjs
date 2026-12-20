@@ -6,7 +6,7 @@
  * no production contact.
  *
  * WHAT IS ASSERTED.
- *   1. THE MATRIX. For each of the 16 tables and each API role (`anon`,
+ *   1. THE MATRIX. For each of the 17 tables and each API role (`anon`,
  *      `authenticated`, `service_role`), which of SELECT, INSERT, UPDATE,
  *      DELETE the role holds, read with `has_table_privilege` by the SAME
  *      statement the production read uses (`scripts/sql/read-public-grants.sql`,
@@ -86,6 +86,7 @@ const INTENDED = {
   chunks:                   { anon: 'r',    authenticated: 'rawd', service_role: 'rawd' },
   conversations:            { anon: 'r',    authenticated: 'raw',  service_role: 'rawd' }, // 20261205 PART B: DELETE revoked (big item 6b, V3)
   documents:                { anon: 'r',    authenticated: 'raw',  service_role: 'rawd' }, // 20261206: DELETE revoked (6b follow-up, V2)
+  iap_events:               { anon: '',     authenticated: '',     service_role: 'ra' },   // 20261220, the paywall's events: no student reads or writes
   knowledge_bases:          { anon: 'r',    authenticated: 'ra',   service_role: 'rawd' }, // 20261203: UPDATE only on (name, icon), COLUMN_UPDATE below; 20261205 PART B: DELETE revoked (6b, V1)
   messages:                 { anon: 'r',    authenticated: 'raw',  service_role: 'rawd' }, // 20261205 PART B: DELETE revoked
   profiles:                 { anon: 'r',    authenticated: 'rawd', service_role: 'rawd' },
@@ -117,6 +118,7 @@ const POLICIES = {
   chunks: ['Users can delete own chunks', 'Users can insert own chunks', 'Users can read own chunks'],
   conversations: ['Users can manage own conversations'],
   documents: ['Users can manage own documents'],
+  iap_events: [],
   knowledge_bases: ['Users can manage own KBs'],
   messages: ['Users can manage own messages'],
   profiles: ['Users can manage own profile'],
@@ -363,7 +365,7 @@ await refused('A DELETEs study_events', () => asA.from('study_events').delete().
 await refused('A INSERTs into account_deletion_orphans (20260904)', () => asA.from('account_deletion_orphans').insert({}));
 await refused('A INSERTs into subscriptions (20261004)', () => asA.from('subscriptions').insert({ user_id: A, status: 'active' }));
 const probeRow = {
-  account_deletion_orphans: {}, ai_spend: { user_id: A, kind: 'answer', usd: 0 }, apple_subscriptions: { user_id: A, status: 'active' }, chunks: { chunk_index: 0, content: 'x' }, conversations: { user_id: A }, documents: { filename: 'x' },
+  account_deletion_orphans: {}, ai_spend: { user_id: A, kind: 'answer', usd: 0 }, apple_subscriptions: { user_id: A, status: 'active' }, chunks: { chunk_index: 0, content: 'x' }, conversations: { user_id: A }, documents: { filename: 'x' }, iap_events: { user_id: A, event: 'paywall_opened' },
   knowledge_bases: { user_id: A, name: 'x' }, messages: { role: 'user', content: 'x' }, profiles: { id: A, email: 'x@example.invalid' },
   quiz_items: { question: 'x', options: ['a'], correct_index: 0, position: 0 }, quiz_mistakes: { user_id: A, quiz_item_id: A, due_on: '2026-12-02' }, quizzes: {}, study_events: { user_id: A, kind: 'quiz_submitted' },
   subscriptions: { user_id: A, status: 'active' }, usage_counters: { user_id: A }, waitlist: { email: 'anon@example.invalid' },
@@ -646,6 +648,78 @@ console.log('6. the ledger learns page_read (one row per photographed page the p
   await refused('the server UPDATEs the page_read row down to 0 (append-only still)', () => asService.from('ai_spend').update({ usd: 0 }).eq('kind', 'page_read').select());
   const total = admin(`select sum(usd)::text || '/' || count(*) from public.ai_spend;`).trim();
   check("the ledger holds A's two earlier rows and the page read: 0.006013/3", total === '0.006013/3', total);
+}
+
+// --- 7. the paywall's events (20261220) ---------------------------------------------------
+console.log('');
+console.log("7. the paywall's events: the server appends, no student reads or writes a row, their own included:");
+{
+  const MIG = 'supabase/migrations/20261220_iap_events.sql';
+  const migText = readFileSync(resolvePath(ROOT, MIG), 'utf8');
+  let rerun = null;
+  try { psqlAs('postgres', migText); } catch (e) { rerun = String(e.stderr || e.message).split('\n')[0]; }
+  check(`${MIG} runs a second time without error`, rerun === null, rerun ?? 'ok', true);
+  const lines = migText.split(/\r?\n/);
+  const q0 = lines.findIndex((l) => l.startsWith('-- VERIFY'));
+  const e0 = lines.findIndex((l) => l.startsWith('-- Expected rows'));
+  const verifySql = lines.slice(q0 + 1, e0).map((l) => l.replace(/^-- ?/, '')).join('\n').trim();
+  const want = lines.slice(e0 + 1).filter((l) => /^-- {3}\w/.test(l)).map((l) => l.replace(/^-- {3}/, '').replace(/\s+\|\s+/, '|').trim());
+  const got = admin(verifySql).trim().split(/\r?\n/).map((l) => l.trim());
+  check(`${MIG}'s VERIFY query returns exactly its ${want.length} expected rows`, JSON.stringify(got) === JSON.stringify(want),
+    `got:\n          ${got.join('\n          ')}\n        want:\n          ${want.join('\n          ')}`, true);
+  check('the "Expected rows (N)" header counts the rows listed', lines[e0] === `-- Expected rows (${want.length}):`, lines[e0]);
+
+  // The lists in the table's checks are the lists the code sends (src/lib/iap/events.ts).
+  const ev = readFileSync(resolvePath(ROOT, 'src/lib/iap/events.ts'), 'utf8');
+  const listOf = (name) => [...(ev.match(new RegExp(`export const ${name} = \\[([\\s\\S]*?)\\] as const`))?.[1] ?? '').matchAll(/'([^']+)'/g)].map((m) => m[1]);
+  const EVENTS = listOf('IAP_EVENTS');
+  const SOURCES = listOf('IAP_SOURCES');
+  check(`events.ts names ${EVENTS.length} events and ${SOURCES.length} places (11 and 10)`, EVENTS.length === 11 && SOURCES.length === 10, `${EVENTS.length}/${SOURCES.length}`);
+
+  const C = '0000000c-0000-4000-8000-000000000137';
+  admin(`insert into auth.users (id, email, raw_user_meta_data) values ('${C}', 'c@example.invalid', '{"full_name":"C"}');`);
+  const asService = clientFor(tokenFor(null, 'service_role'));
+  for (const event of EVENTS) {
+    const res = await asService.from('iap_events').insert({ user_id: A, event, source: 'home', detail: event === 'purchase_failed' ? 'StoreKitError.networkError' : null });
+    check(`the server appends "${event}" for A (src/lib/iap/events-server.ts recordIapEvent)`, res.error === null, res.error ? `${res.error.code} ${res.error.message}` : 'ok');
+  }
+  for (const source of SOURCES) {
+    const res = await asService.from('iap_events').insert({ user_id: C, event: 'paywall_opened', source });
+    check(`...and a visit from "${source}" for C`, res.error === null, res.error ? `${res.error.code} ${res.error.message}` : 'ok');
+  }
+  {
+    const res = await asService.from('iap_events').insert({ user_id: A, event: 'paywall_opened' });
+    const src = admin(`select source from public.iap_events where user_id = '${A}' order by created_at desc, id limit 1;`).trim();
+    check('a row with no place is "direct" (the column default)', res.error === null && src === 'direct', res.error ? res.error.message : src);
+  }
+  const bad = [
+    ['an event outside the list', { user_id: A, event: 'receipt_uploaded' }, 'iap_events_event_check'],
+    ['a place outside the list', { user_id: A, event: 'paywall_opened', source: 'pricing' }, 'iap_events_source_check'],
+    ['a detail of 121 characters', { user_id: A, event: 'purchase_failed', detail: 'x'.repeat(121) }, 'iap_events_detail_length'],
+    ['an empty detail', { user_id: A, event: 'purchase_failed', detail: '' }, 'iap_events_detail_length'],
+  ];
+  for (const [name, row, constraint] of bad) {
+    const res = await asService.from('iap_events').insert(row);
+    check(`even the server cannot append ${name}: refused by ${constraint} (23514)`, res.error?.code === '23514' && res.error.message.includes(constraint), res.error ? `${res.error.code} ${res.error.message}` : 'no error');
+  }
+  let r = await asService.from('iap_events').select('id', { count: 'exact', head: true }).eq('user_id', A).gte('created_at', new Date(Date.now() - 86400000).toISOString());
+  check("the server counts A's last 24 hours: 12 (the route's daily bound reads this)", r.error === null && r.count === 12, r.error ? r.error.message : `count ${r.count}`);
+  await refused('the server UPDATEs a row (append-only)', () => asService.from('iap_events').update({ detail: 'x' }).eq('user_id', A).select());
+  await refused('the server DELETEs a row (append-only)', () => asService.from('iap_events').delete().eq('user_id', A).select());
+
+  await refused('A SELECTs iap_events (their own rows included: no grant)', () => asA.from('iap_events').select('id'));
+  await refused('A INSERTs an event of their own', () => asA.from('iap_events').insert({ user_id: A, event: 'purchase_succeeded' }));
+  await refused("A INSERTs an event for C", () => asA.from('iap_events').insert({ user_id: C, event: 'purchase_succeeded' }));
+  await refused('A UPDATEs iap_events', () => asA.from('iap_events').update({ detail: 'x' }).eq('user_id', A).select());
+  await refused('A DELETEs iap_events', () => asA.from('iap_events').delete().eq('user_id', A).select());
+  await refused('anon SELECTs iap_events', () => anon.from('iap_events').select('id'));
+  // RLS is on with no policy: even with a grant added by mistake a student would see nothing.
+  const rls = admin(`begin; grant select on public.iap_events to authenticated; set local role authenticated; select set_config('request.jwt.claims', '{"sub":"${A}","role":"authenticated"}', true); select count(*) from public.iap_events; rollback;`).trim().split(/\r?\n/).pop();
+  check('with a SELECT grant added by mistake, RLS (no policy) still shows a student 0 rows', rls === '0', rls);
+  const totalRows = admin(`select count(*) from public.iap_events;`).trim();
+  check('after every refusal the table holds exactly the 22 appended rows', totalRows === '22', totalRows);
+  const cascade = admin(`delete from public.profiles where id = '${C}'; delete from auth.users where id = '${C}'; select count(*) from public.iap_events where user_id = '${C}';`).trim();
+  check("deleting C's account removes C's rows (on delete cascade)", cascade === '0', cascade);
 }
 
 const total = pass + failures.length;

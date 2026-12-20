@@ -17,6 +17,9 @@ export default async function PrivacyPage({ params }: { params: Promise<{ locale
 
         <h2 className="text-2xl font-semibold mt-8 mb-4 text-foreground">Information We Collect</h2>
         <p className="mb-6">We collect information you provide directly to us when you create an account, upload materials, or contact us. This includes your name, your email address, and the content of the files you upload to your subjects. When you answer a quiz, we keep which questions you got wrong and when to show them to you again, so you can review them.</p>
+        {/* Commercial gap, step 2 (public.iap_events). DRAFT, awaiting the owner (docs/copy-drafts/pro_entry.md).
+            The web always; the app only where the KnowFlowStore plugin answers (build 9), marked. */}
+        <AppStoreOnly as="p" mark="privacy-events" className="mb-6">When you open the KnowFlow Pro screen in the app, KnowFlow records with your account that you opened it and from which screen, whether the App Store&apos;s offer loaded, and whether you pressed Subscribe or Restore Purchases and how that ended: completed, cancelled, or failed, with the error the App Store reported. We use this record only to find where that screen fails and to improve it. It is not sold, it is not used for advertising, and it is deleted with your account.</AppStoreOnly>
 
         <h2 className="text-2xl font-semibold mt-8 mb-4 text-foreground">How We Use Your Information</h2>
         <p className="mb-6">We use what we collect to run KnowFlow: to store your materials, to answer your questions from them, to generate summaries and quizzes, and to count your usage against <PlatformText web="the limits of your plan" app="your account's limits" />. We do not sell your personal data or the content of your materials, and we do not use them for advertising.</p>

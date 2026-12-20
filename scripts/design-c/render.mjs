@@ -350,7 +350,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { kfWording, KF_WORDING_SRC, KF_PURCHASE_SRC } from '../lib/app-wording.mjs';
-import { iapScreens, iapCheck, iapPlant, shellOf, refusalMock, refusalAct, splitButtons, splitPlant, priceCheck, pricePlant, priceExpect, adjacentIsolates, adjacentPlant, keepPaywallList, keepPlant, PAYWALL_SCOPE } from './iap.mjs';
+import { iapScreens, iapCheck, iapPlant, shellOf, refusalMock, refusalAct, splitButtons, splitPlant, priceCheck, pricePlant, priceExpect, adjacentIsolates, adjacentPlant, keepPaywallList, keepPlant, PAYWALL_SCOPE, PRO_ENTRY_KEYS } from './iap.mjs';
 import { audit } from '../redesign-built/audit.mjs';
 import { pr4Screens, pr4Mock, pr4Act, pr4Checks, phraseChecks, keepTogetherList, keyRing, pageLabelPlant, g2Rules, latinRules, latinPlant, markerLines, markerPlant, orphanLines, orphanPlant } from './pr4.mjs';
 import { activation5Screens, a5Prepare, a5Act, askPathCheck, askPathPlant, dropZoneErrorCheck, dropZoneErrorPlant } from './activation5.mjs';
@@ -478,6 +478,12 @@ cameraScreens(add, { APP, SAFARI, DESK, DESKTOP }, SCREENS);
 iapScreens(add, { APP, SAFARI, DESK, DESKTOP }, SCREENS);
 // Voice input in Ask (voice.mjs): the stubbed plugin at shell 2, the gate; check 22 widened to every shell-2 screen above.
 voiceScreens(add, { APP, SAFARI, DESK, DESKTOP }, SCREENS);
+// Commercial gap, step 2 (iap.mjs): the way to Pro on the home and the two limit offers are new
+// pictures (main draws no entry and its previews have no `plan=pro` and no `state=limit`), so the
+// hold voiceScreens just put on every shell-2 screen is taken off these, by key, and said so.
+const ENTRY_RELEASED = [];
+for (const s of SCREENS) if (PRO_ENTRY_KEYS.test(s.key)) { s.same = false; ENTRY_RELEASED.push(s.key); }
+console.log(`check 22, released on purpose (commercial gap 2, new pictures): ${ENTRY_RELEASED.length} screen(s): ${ENTRY_RELEASED.join(', ') || 'none'}`);
 // Sign in with Apple (apple.mjs): the stubbed plugin at shell 2 on /login, /signup and the delete card; the gate; check 30.
 appleScreens(add, { APP, SAFARI });
 // In-app rating (review.mjs): the Settings row at shell 2 with the KnowFlowReview stub, the gate on Settings and the quiz result; check 31.

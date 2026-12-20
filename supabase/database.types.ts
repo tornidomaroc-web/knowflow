@@ -284,6 +284,33 @@ export type Database = {
           },
         ]
       }
+      iap_events: {
+        Row: {
+          created_at: string
+          detail: string | null
+          event: string
+          id: string
+          source: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          detail?: string | null
+          event: string
+          id?: string
+          source?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          detail?: string | null
+          event?: string
+          id?: string
+          source?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       knowledge_bases: {
         Row: {
           created_at: string | null
