@@ -58,7 +58,7 @@ export default function ResetPasswordPage({ params }: { params: Promise<{ locale
   };
 
   return (
-    <div className="flex min-h-screen" dir={isRtl ? 'rtl' : 'ltr'}>
+    <div data-kf-kb-page="" className="flex min-h-screen" dir={isRtl ? 'rtl' : 'ltr'}>
       <div className="flex w-full items-center justify-center bg-surface p-8">
         <form onSubmit={handleSubmit} className="w-full max-w-sm space-y-6 text-start">
           {/* #103: the product name at every width. The gold panel carried it at lg and up and is gone. */}
@@ -73,14 +73,14 @@ export default function ResetPasswordPage({ params }: { params: Promise<{ locale
                 so its text stays 24 px under the margin box's top, where it was.
               The forgot link's box reaches 12.5 px above its line and the cancel box
               8 px below its own, inside the 24 px between them: no overlap. */}
-          <div className="mb-10 text-center">
+          <div data-kf-kb-hide="" className="mb-10 text-center">
             <h1 className="text-4xl font-bold tracking-tight">
               <Link href={`/${locale}`} className="kf-hit rounded-md py-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                 {t.nav.home.replace('Flow', '')}<span className="text-primary">Flow</span>
               </Link>
             </h1>
           </div>
-          <h2 className="text-3xl font-semibold tracking-tight">{t.auth.resetTitle}</h2>
+          <h2 data-kf-kb-title="" className="text-3xl font-semibold tracking-tight">{t.auth.resetTitle}</h2>
           <p className="mb-8 text-sm text-muted-foreground">{t.auth.resetSubtitle}</p>
 
           {error && <div className="rounded-xl border border-danger-border bg-danger-subtle px-4 py-3 text-sm text-danger [text-wrap:balance]">{error}</div>}
@@ -101,7 +101,7 @@ export default function ResetPasswordPage({ params }: { params: Promise<{ locale
                 required
                 minLength={6}
               />
-              <button type="submit" disabled={loading || hasSession === null} className={cn(buttonVariants({ variant: 'primary' }), 'mt-2 w-full')}>
+              <button type="submit" data-kf-kb-action="stick" disabled={loading || hasSession === null} className={cn(buttonVariants({ variant: 'primary' }), 'mt-2 w-full')}>
                 {loading ? t.auth.resetSaving : t.auth.resetSubmit}
               </button>
               <button type="button" onClick={handleCancel} className="kf-hit !-mb-2 !mt-2 w-full pb-2 pt-4 text-center text-sm text-muted-foreground transition-colors hover:text-primary">

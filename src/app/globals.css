@@ -763,6 +763,59 @@ html[data-kf-keyboard] [data-kf-thread] { flex-shrink: 1; min-height: 0; }
   }
 }
 
+/* Big item 10, B3: the app's other text fields with the keyboard up
+   (src/lib/field-keyboard.ts, inside the iOS app only). The rules above
+   already make the page what the keyboard leaves and take the tab bar away;
+   the value "fields" adds the scroller inside it. A page is a scroller from
+   the top inset (the auth pages, which have no scrim over the clock) or from
+   the top (<main>, whose scrim is fixed and now stays) down to the keyboard. */
+html[data-kf-keyboard="fields"] [data-kf-kb-page] {
+  min-height: 0;
+  margin-top: env(safe-area-inset-top);
+  height: calc(100vh - env(safe-area-inset-top) - var(--kf-keyboard, 0px));
+  height: calc(100dvh - env(safe-area-inset-top) - var(--kf-keyboard, 0px));
+  align-items: flex-start;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+html[data-kf-keyboard="fields"] [data-kf-shell] > main[data-kf-kb-page] {
+  margin-top: 0;
+  height: calc(100vh - var(--kf-keyboard, 0px));
+  height: calc(100dvh - var(--kf-keyboard, 0px));
+}
+html[data-kf-keyboard="fields"] [data-kf-kb-page]:not(main) > * { min-height: 100%; }
+html[data-kf-keyboard="fields"] [data-kf-kb-page] > form { padding-top: 0.5rem; }
+/* Not drawn, but still laid out as nothing: `display: none` would play the
+   page's entrance (`.rise`) again at the close. */
+html[data-kf-keyboard="fields"] [data-kf-kb-hide],
+html[data-kf-kb-tight] [data-kf-kb-head],
+html[data-kf-kb-tight] [data-kf-kb-title] {
+  position: absolute;
+  height: 0;
+  margin: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+/* The button that finishes the form stays above the keyboard where the form
+   is taller than the room; the ground it stands on is painted 12 px around
+   it, so a field going under it is not seen at its corners. */
+html[data-kf-kb-stick] [data-kf-kb-on] [data-kf-kb-action="stick"] {
+  position: sticky;
+  bottom: 0.5rem;
+  z-index: 10;
+}
+html[data-kf-kb-stick] .kf-site [data-kf-kb-action="stick"] { box-shadow: var(--clay-gold), 0 0 0 0.75rem var(--surface); }
+html[data-kf-kb-stick] .kf-clay main [data-kf-kb-action="stick"] { box-shadow: var(--clay-gold), 0 0 0 0.75rem var(--background); }
+html[data-kf-kb-stick] [data-kf-kb-sheet] [data-kf-kb-action="stick"] { background-color: var(--surface); box-shadow: 0 0 0 0.75rem var(--surface); }
+/* A sheet stands on the keyboard, its scrim still over the whole screen. */
+[role="dialog"][data-kf-kb-on] { bottom: var(--kf-keyboard, 0px); }
+[data-kf-kb-on] > [data-kf-kb-sheet] {
+  max-height: calc(100vh - 0.5rem - env(safe-area-inset-top) - var(--kf-keyboard, 0px));
+  max-height: calc(100dvh - 0.5rem - env(safe-area-inset-top) - var(--kf-keyboard, 0px));
+  padding-bottom: 0.5rem;
+}
+
 /* The floating tab bar (spec: a clay pill bar, filled clay icons, the active
    tab a gold clay pill with ink text). No border. */
 .kf-clay .kf-tabbar {

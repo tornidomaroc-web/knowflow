@@ -8,6 +8,7 @@ import { SITE_NAME, SITE_URL } from '@/lib/site';
 import { THEME_BOOT_SCRIPT } from '@/lib/theme';
 import { STORE_BOOT_SCRIPT } from '@/lib/iap/bridge';
 import { ThemeSync } from '@/components/platform/ThemeSync';
+import { FieldKeyboard } from '@/components/platform/FieldKeyboard';
 
 // `viewport-fit=cover` and the theme colour; the object lives in
 // `src/lib/viewport.ts` so the safe-area proof can import it (register #96).
@@ -107,6 +108,8 @@ export default async function LocaleLayout({
         {/* Restores the chosen theme after the 404's client-rendered shell
             (see ThemeSync); a no-op on every other page. */}
         <ThemeSync />
+        {/* The iOS app's text fields with the keyboard up; does nothing on the web. */}
+        <FieldKeyboard />
         {children}
       </body>
     </html>

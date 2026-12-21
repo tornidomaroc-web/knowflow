@@ -153,7 +153,7 @@ export default function NewKnowledgeBasePage({
   return (
     <div>
       <div className="max-w-xl">
-        <h1 className="mb-8 text-2xl font-semibold tracking-tight md:text-3xl">
+        <h1 data-kf-kb-title="" className="mb-8 text-2xl font-semibold tracking-tight md:text-3xl">
           {t.dashboard.newKb.title}
         </h1>
 
@@ -216,7 +216,7 @@ export default function NewKnowledgeBasePage({
             </select>
           </div>
 
-          <button type="submit" disabled={loading} className={buttonVariants({ variant: 'primary' })}>
+          <button type="submit" data-kf-kb-action="stick" disabled={loading} className={buttonVariants({ variant: 'primary' })}>
             {loading ? t.dashboard.newKb.creating : t.dashboard.newKb.create}
           </button>
         </form>

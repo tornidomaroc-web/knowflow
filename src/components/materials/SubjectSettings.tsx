@@ -354,6 +354,7 @@ function SubjectSettingsForm({
         save();
       }}
       data-kf-subject-sheet={state}
+      data-kf-kb-sheet=""
       className="max-h-[92dvh] overflow-y-auto px-5 pt-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] [text-wrap:pretty]"
     >
       <h2 className="text-xl font-extrabold text-foreground">{labels.title}</h2>
@@ -426,7 +427,7 @@ function SubjectSettingsForm({
         </p>
       ) : null}
 
-      <div className="mt-5 flex gap-3">
+      <div data-kf-kb-action="stick" className="mt-5 flex gap-3">
         <button type="button" onClick={onDone} className={cn(buttonVariants({ variant: 'secondary' }), 'flex-1')}>
           {labels.cancel}
         </button>
