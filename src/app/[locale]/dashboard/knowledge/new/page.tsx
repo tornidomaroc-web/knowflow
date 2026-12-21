@@ -216,9 +216,11 @@ export default function NewKnowledgeBasePage({
             </select>
           </div>
 
-          <button type="submit" data-kf-kb-action="stick" disabled={loading} className={buttonVariants({ variant: 'primary' })}>
-            {loading ? t.dashboard.newKb.creating : t.dashboard.newKb.create}
-          </button>
+          <div data-kf-kb-action="stick" className="flex">
+            <button type="submit" disabled={loading} className={buttonVariants({ variant: 'primary' })}>
+              {loading ? t.dashboard.newKb.creating : t.dashboard.newKb.create}
+            </button>
+          </div>
         </form>
       </div>
     </div>

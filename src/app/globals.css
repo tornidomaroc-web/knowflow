@@ -779,6 +779,9 @@ html[data-kf-keyboard="fields"] [data-kf-kb-page] {
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+/* Forgot and reset are painted with the surface to the very top: so is the
+   strip under the clock their scroller leaves. */
+html[data-kf-keyboard="fields"] [data-kf-kb-page="surface"] { box-shadow: 0 calc(-1 * env(safe-area-inset-top)) 0 0 var(--surface); }
 html[data-kf-keyboard="fields"] [data-kf-shell] > main[data-kf-kb-page] {
   margin-top: 0;
   height: calc(100vh - var(--kf-keyboard, 0px));
@@ -806,8 +809,10 @@ html[data-kf-kb-stick] [data-kf-kb-on] [data-kf-kb-action="stick"] {
   z-index: 10;
 }
 html[data-kf-kb-stick] .kf-site [data-kf-kb-action="stick"] { box-shadow: var(--clay-gold), 0 0 0 0.75rem var(--surface); }
-html[data-kf-kb-stick] .kf-clay main [data-kf-kb-action="stick"] { box-shadow: var(--clay-gold), 0 0 0 0.75rem var(--background); }
-html[data-kf-kb-stick] [data-kf-kb-sheet] [data-kf-kb-action="stick"] { background-color: var(--surface); box-shadow: 0 0 0 0.75rem var(--surface); }
+/* In <main> and in a sheet the scroller's own 0.5rem of padding is the breath
+   under the button; the whole row is painted, not the button's width alone. */
+html[data-kf-kb-stick] main[data-kf-kb-on] [data-kf-kb-action="stick"] { bottom: 0; background-color: var(--background); box-shadow: 0 0 0 0.75rem var(--background); }
+html[data-kf-kb-stick] [data-kf-kb-on] [data-kf-kb-sheet] [data-kf-kb-action="stick"] { bottom: 0; background-color: var(--surface); box-shadow: 0 0 0 0.75rem var(--surface); }
 /* A sheet stands on the keyboard, its scrim still over the whole screen. */
 [role="dialog"][data-kf-kb-on] { bottom: var(--kf-keyboard, 0px); }
 [data-kf-kb-on] > [data-kf-kb-sheet] {

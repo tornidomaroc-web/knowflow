@@ -58,7 +58,7 @@ export default function ResetPasswordPage({ params }: { params: Promise<{ locale
   };
 
   return (
-    <div data-kf-kb-page="" className="flex min-h-screen" dir={isRtl ? 'rtl' : 'ltr'}>
+    <div data-kf-kb-page="surface" className="flex min-h-screen" dir={isRtl ? 'rtl' : 'ltr'}>
       <div className="flex w-full items-center justify-center bg-surface p-8">
         <form onSubmit={handleSubmit} className="w-full max-w-sm space-y-6 text-start">
           {/* #103: the product name at every width. The gold panel carried it at lg and up and is gone. */}

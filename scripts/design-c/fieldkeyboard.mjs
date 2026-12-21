@@ -25,7 +25,7 @@
  * AFTER is judged; BEFORE is read and logged, and at least one screen of each
  * kind fixed must be flagged on it while it lacks the fix. Forced cases on
  * AFTER, each of which must be flagged under its own name:
- *   nofix   the state taken away       page or button
+ *   nofix   the state taken away       page, button or tabgone
  *   gap     60 px short of the keyboard  nogap
  *   button  the button pushed down     button
  *   clock   the top edge let go        statusbar
@@ -90,9 +90,10 @@ const PLANTS = {
     want: ['statusbar'],
     css: (k) => (k === 'sheet' ? '[data-kf-kb-on] > [data-kf-kb-sheet] { max-height: none !important; }' : SHELL.includes(k) ? '.kf-topfade { display: none !important; }' : 'html[data-kf-keyboard] [data-kf-kb-page] { margin-top: 0 !important; }'),
   },
-  title: { on: (k) => TITLED.includes(k), want: ['titlewhole'], css: () => 'html[data-kf-keyboard] [data-kf-kb-title] { position: static !important; visibility: visible !important; height: auto !important; transform: translateY(-160px) !important; }' },
+  title: { on: (k) => TITLED.includes(k), want: ['titlewhole'], css: () => 'html[data-kf-keyboard] [data-kf-kb-title] { position: static !important; visibility: visible !important; height: auto !important; flex-shrink: 0 !important; transform: translateY(-160px) !important; }' },
   tab: { on: (k) => SHELL.includes(k), want: ['tabgone'], css: () => 'html[data-kf-keyboard] .kf-tabbar { display: grid !important; }' },
-  nofix: { want: ['page', 'button'], any: true, css: () => '' },
+  // tabgone: the new-subject form fits a 440 x 956 screen as it is; there the tab bar alone was wrong.
+  nofix: { want: ['page', 'button', 'tabgone'], any: true, css: () => '' },
 };
 
 /** Reset draws its form only with a session: one the browser holds, valid for an hour, sent nowhere. */
@@ -219,7 +220,9 @@ async function screen(browser, eng, side, kind, locale, v, isWeb) {
     const { by, up } = await cycle(page, kind, v.kb, { shot });
     screens.push({ key, up, by });
     if (isWeb) {
-      web[key] = by['kb-open'].result;
+      // Without what this commit adds by design: the title's mark, and React's own id of the field.
+      const { titleKept: _k, active: _a, ...rest } = JSON.parse(by['kb-open'].result);
+      web[key] = JSON.stringify(rest);
       if (up.answered) findings.push(`${key}: the web was given the app's keyboard state`);
       return;
     }

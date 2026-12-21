@@ -59,9 +59,9 @@ for (const p of ['login', 'signup']) {
 }
 for (const p of ['forgot-password', 'reset-password']) {
   const s = read(`src/app/[locale]/${p}/page.tsx`);
-  check(count(s, 'data-kf-kb-page=""') === 1 && count(s, 'data-kf-kb-title=""') === 1 && count(s, 'data-kf-kb-hide=""') === 1 && /<button type="submit" data-kf-kb-action="stick"/.test(s), `${p}: one scroller, one title, the logo not drawn, the button kept`);
+  check(count(s, 'data-kf-kb-page="surface"') === 1 && count(s, 'data-kf-kb-title=""') === 1 && count(s, 'data-kf-kb-hide=""') === 1 && /<button type="submit" data-kf-kb-action="stick"/.test(s), `${p}: one scroller, one title, the logo not drawn, the button kept`);
 }
-check(/<button type="submit" data-kf-kb-action="stick"/.test(read('src/app/[locale]/dashboard/knowledge/new/page.tsx')), 'new subject: its button is kept above the keyboard');
+check(/<div data-kf-kb-action="stick" className="flex">\n\s*<button type="submit"/.test(read('src/app/[locale]/dashboard/knowledge/new/page.tsx')), 'new subject: its button is kept above the keyboard');
 check(/data-kf-kb-page=\{native \? '' : undefined\}/.test(read('src/components/layout/DashboardShell.tsx')), "the signed-in <main> is a scroller inside the app only");
 {
   const s = read('src/components/materials/SubjectSettings.tsx');

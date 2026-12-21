@@ -211,7 +211,10 @@ export function watchFieldKeyboard(): { sync: () => void; stop: () => void } {
 
   // A drag on a page that fits moves the whole page under a keyboard
   // (AskScrollLock.tsx), so while the state is on a drag may only move what
-  // can still scroll that way.
+  // can still scroll that way. A sideways one is free only over something that
+  // scrolls sideways (a long address in its field); a move of 0 px over a
+  // scroller is let through (3D Touch sends one, and WebKit may judge the
+  // whole drag by it).
   let x = 0;
   let y = 0;
   const onTouchStart = (e: TouchEvent) => { const t = e.touches[0]; if (t) { x = t.clientX; y = t.clientY; } };
@@ -222,13 +225,14 @@ export function watchFieldKeyboard(): { sync: () => void; stop: () => void } {
     const dy = t.clientY - y;
     x = t.clientX;
     y = t.clientY;
-    if (Math.abs(dx) > Math.abs(dy)) return;
+    const side = Math.abs(dx) > Math.abs(dy);
     for (let el = e.target instanceof Element ? e.target : null; el && el !== document.body; el = el.parentElement) {
+      if (side && el.scrollWidth > el.clientWidth + 1 && (el === textField(el) || /^(auto|scroll)$/.test(getComputedStyle(el).overflowX))) return;
       if (el.scrollHeight <= el.clientHeight + 1) continue;
       if (el.tagName !== 'TEXTAREA' && !/^(auto|scroll)$/.test(getComputedStyle(el).overflowY)) continue;
       const atTop = el.scrollTop <= 0;
       const atEnd = el.scrollTop + el.clientHeight >= el.scrollHeight - 1;
-      if ((dy > 0 && !atTop) || (dy < 0 && !atEnd)) return;
+      if (!((dy > 0 && atTop) || (dy < 0 && atEnd))) return;
     }
     e.preventDefault();
   };
