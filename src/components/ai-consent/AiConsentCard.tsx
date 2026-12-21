@@ -45,7 +45,7 @@ export function AiConsentCard() {
             {labels.withdrawButton}
           </Button>
         ) : (
-          <Button data-kf-consent="allow" onClick={() => void ensure()}>
+          <Button data-kf-consent="allow" onClick={() => void ensure(null, { trigger: 'settings' })}>
             {labels.allowButton}
           </Button>
         )}

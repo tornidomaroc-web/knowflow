@@ -60,7 +60,10 @@
  *     Meta campaign's page, added the six of appPage, PROPOSED in public
  *     v6 on 2026-12-14 and awaiting the owner's review; 579 after the
  *     summary ceiling fix added dashboard.summary.errors.notCounted, wired
- *     as a draft and approved by the owner 2026-12-16 in app v21).
+ *     as a draft and approved by the owner 2026-12-16 in app v21; 580 after
+ *     the consent PR (#397) moved the AI permission sheet's signed-out line
+ *     into the dictionaries as dashboard.aiConsent.signedOut, approved by the
+ *     owner 2026-12-20 in app v22).
  *  7. RETIRED KEYS. A key the app no longer has is listed in RETIRED with the
  *     ruling that removed it. Its rows stay in the batch files, which are the
  *     owner's approved record and are never edited; they are read and checked
@@ -204,7 +207,7 @@ console.error(`${approved.size} keys asserted, ${superseded} earlier rows supers
   const onlyEn = [...E.keys()].filter((k) => !A.has(k)).sort();
   check(onlyAr.join() === [...pluralOnly].sort().join(), `keys only in ar.ts: ${onlyAr.join(', ') || '(none)'}; expected the eight Arabic-only plural forms`);
   check(onlyEn.length === 0, `keys missing from ar.ts: ${onlyEn.join(', ')}`);
-  check(A.size === 579, `ar.ts has ${A.size} leaves, expected 579`);
+  check(A.size === 580, `ar.ts has ${A.size} leaves, expected 580`);
 }
 
 // 3. Placeholders on every key.

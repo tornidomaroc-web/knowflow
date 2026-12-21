@@ -98,7 +98,7 @@ section('2. The permission sheet releases its caller as soon as the save answers
 // Item 4j: accept() may be wrapped by the one-press guard (`once(async () => {...})`, src/lib/single-flight.ts).
 const accept = provider.match(/const accept = (?:once\()?async \(\) => \{([\s\S]*?)\n  \}\)?;/);
 const acc = accept ? accept[1] : '';
-check((acc.match(/\bawait\b/g) || []).length === 1 && /const ok = await persist\(/.test(acc), 'accept() awaits one thing, the save to the account');
+check((acc.match(/\bawait\b/g) || []).length === 1 && /const (?:ok|result) = await persist\(/.test(acc), 'accept() awaits one thing, the save to the account');
 check(/settle\(true\);\s*$/.test(acc.trim()), 'and then settles the waiting ensure() (settle(true) is its last step)');
 const settle = provider.match(/const settle = useCallback\(\(ok: boolean\) => \{([\s\S]*?)\}, \[\]\);/);
 check(Boolean(settle) && !/\bawait\b/.test(settle[1]) && /resolve\?\.\(ok\)/.test(settle[1]), 'settle() resolves the pending promise synchronously (no await)');
@@ -106,7 +106,7 @@ const sendFn = camera.match(/const send = async \(\) => \{([\s\S]*?)\n  \};/);
 const send = sendFn ? sendFn[1] : '';
 const awaitsBeforeBatch = send.slice(0, send.indexOf('await sendPageBatch(')).match(/await [^;]*/g) || [];
 check(
-  awaitsBeforeBatch.length === 2 && /ensure\(null, \{ photos: true \}\)/.test(awaitsBeforeBatch[0]) && /supabase\.auth\.getSession\(\)/.test(awaitsBeforeBatch[1]),
+  awaitsBeforeBatch.length === 2 && /ensure\(null, \{ photos: true(?:, trigger: 'camera')? \}\)/.test(awaitsBeforeBatch[0]) && /supabase\.auth\.getSession\(\)/.test(awaitsBeforeBatch[1]),
   `between the tap and the batch the screen awaits the permission and the session, nothing else: ${awaitsBeforeBatch.map((a) => a.slice(0, 48)).join(' | ')}`
 );
 

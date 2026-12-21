@@ -20,6 +20,9 @@ export default async function PrivacyPage({ params }: { params: Promise<{ locale
         {/* Commercial gap, step 2 (public.iap_events). Approved by the owner 2026-12-20, as drafted: docs/copy-drafts/pro_entry.md is the record.
             The web always; the app only where the KnowFlowStore plugin answers (build 9), marked. */}
         <AppStoreOnly as="p" mark="privacy-events" className="mb-6">When you open the KnowFlow Pro screen in the app, KnowFlow records with your account that you opened it and from which screen, whether the App Store&apos;s offer loaded, and whether you pressed Subscribe or Restore Purchases and how that ended: completed, cancelled, or failed, with the error the App Store reported. We use this record only to find where that screen fails and to improve it. It is not sold, it is not used for advertising, and it is deleted with your account.</AppStoreOnly>
+        {/* Commercial gap, step 3 (public.ai_consent_events). Approved by the owner 2026-12-20, as drafted: docs/copy-drafts/ai_consent_events.md is the record.
+            The web and the app alike: the sheet is the same in both. */}
+        <p className="mb-6" data-kf-privacy-consent-events="">When KnowFlow asks your permission to send your content to Anthropic and Voyage AI, it records with your account that it asked and what you were doing when it asked, which answer you gave, and whether saving your answer failed and why. While you have not given that permission, it also records when you tap to add a file. This record never holds what your materials or your questions contain. We use it only to find where that step fails and to improve it. It is not sold, it is not used for advertising, and it is deleted with your account.</p>
 
         <h2 className="text-2xl font-semibold mt-8 mb-4 text-foreground">How We Use Your Information</h2>
         <p className="mb-6">We use what we collect to run KnowFlow: to store your materials, to answer your questions from them, to generate summaries and quizzes, and to count your usage against <PlatformText web="the limits of your plan" app="your account's limits" />. We do not sell your personal data or the content of your materials, and we do not use them for advertising.</p>
@@ -38,11 +41,11 @@ export default async function PrivacyPage({ params }: { params: Promise<{ locale
           <li><strong>Vercel</strong> hosts the website and handles every request made to it.</li>
           <li><strong>Railway</strong> runs the service that reads your uploaded file and turns it into text.</li>
           <li><strong>Google</strong>, only if you choose Sign in with Google. If you sign in with an email address and a password, Google is not involved.</li>
-          {/* DRAFT (Sign in with Apple, item 4f): docs/copy-drafts/siwa_v1.md. */}
+          {/* Sign in with Apple, item 4f: approved by the owner 2026-11-20 (PR #341); docs/copy/ARABIC_STRINGS_app_v14.md ("Not dictionary keys") is the record. */}
           <li><strong>Apple</strong>, only if you choose Sign in with Apple in the app. Apple gives KnowFlow an email address, which can be a private address that forwards to yours, and your name the first time you sign in. When you delete your account in the app, KnowFlow asks Apple to end its access.</li>
         </ul>
         <p className="mb-6"><strong>Anthropic and Voyage AI receive the text of your materials and your questions. They do not receive your name or your email address</strong>, because KnowFlow does not send those along with the text.</p>
-        {/* DRAFT (the camera screen): docs/copy-drafts/camera_screen.md. */}
+        {/* The camera screen: approved by the owner 2026-11-18; docs/copy-drafts/camera_screen.md is the record. */}
         <p className="mb-6"><strong>If you photograph pages in the app, Anthropic also receives those photos, to read their text.</strong> KnowFlow deletes each photo from its storage once it has been read, and asks your permission for photos before the first one is sent.</p>
         <p className="mb-6" data-kf-privacy-voice="">When you ask with your voice in the app, Apple&apos;s speech recognition turns your question into text, on your phone when it can and otherwise on Apple&apos;s servers. KnowFlow receives only the text you choose to send, never the recording.</p>
         <p className="mb-6"><strong>We ask your permission before anything is sent to Anthropic or Voyage AI.</strong> The first time you upload a file, ask a question, or ask for a summary or a quiz, KnowFlow shows you who receives what and sends nothing until you agree. You can withdraw the permission at any time in Settings; from then on nothing new is sent, and uploading, asking, summaries and quizzes are unavailable until you give it again.</p>

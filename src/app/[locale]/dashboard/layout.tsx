@@ -10,6 +10,7 @@ import { currentPlatform, currentShellVersion } from '@/lib/platform-server';
 import { PlatformProvider } from '@/components/platform/PlatformProvider';
 import { AiConsentProvider } from '@/components/ai-consent/AiConsentProvider';
 import { hasAiConsent, PAGE_READ_CONSENT_VERSION } from '@/lib/ai-consent';
+import { consentSignIn } from '@/lib/consent-events';
 import { iapAllowed } from '@/lib/platform';
 import { IapProvider } from '@/components/iap/IapProvider';
 import { logPageTiming, startPageTiming } from '@/lib/server-timing';
@@ -80,6 +81,8 @@ export default async function DashboardLayout({
       initialPhotosConsented={hasAiConsent(user, PAGE_READ_CONSENT_VERSION)}
       labels={t.dashboard.aiConsent}
       privacyHref={`/${safeLocale}/privacy`}
+      signIn={consentSignIn(safeLocale, t.nav.signIn)}
+      userId={user.id}
     >
     <DashboardShell locale={safeLocale} email={user.email || ''} isPro={isPro} labels={labels} platform={platform}>
       {passwordReplaced && (

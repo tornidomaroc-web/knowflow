@@ -316,12 +316,12 @@ if (has('src/lib/upload-consent.ts')) {
 }
 {
   const src = read('src/components/upload/DropZone.tsx');
-  check(/afterConsent\(picked, await ensureAiConsent\(\{ name: picked\.name \}\)\)/.test(src), 'DropZone: the held file must go through afterConsent with the permission answer, its name on the sheet');
+  check(/afterConsent\(picked, await ensureAiConsent\(\{ name: picked\.name \}, \{ trigger: 'upload' \}\)\)/.test(src), 'DropZone: the held file must go through afterConsent with the permission answer, its name on the sheet');
   check(/formData\.append\('file', step\.send\)/.test(src), 'DropZone: the file sent must be the one afterConsent returns');
   check(/e\.target\.value = ''/.test(src), 'DropZone: the file input must be emptied once read, so the same file can be picked again');
   check(!/setErrorMsg\(t\.dashboard\.aiConsent\.declined\)/.test(src), 'DropZone: "Not now" must not end in the failure box');
   const prov = read('src/components/ai-consent/AiConsentProvider.tsx');
-  check(/ensure: \(held\?: \{ name: string \}(?: \| null)?(?:, opts\?: \{ photos\?: boolean \})?\) => Promise<boolean>/.test(prov) && /data-kf-consent-file/.test(prov), 'the permission sheet must name the held file');
+  check(/ensure: \(held\??: \{ name: string \}(?: \| null)?(?:, opts\??: \{ photos\?: boolean(?:; trigger: ConsentTrigger)? \})?\) => Promise<boolean>/.test(prov) && /data-kf-consent-file/.test(prov), 'the permission sheet must name the held file');
 
   // The drop zone's preview states, rendered by the real component.
   globalThis.__tsxHooksParams = { locale: 'ar' };

@@ -138,7 +138,7 @@ export function DropZone({ kbId, onSuccess, previewFile, previewCamera }: DropZo
     try { setTouch(window.matchMedia('(pointer: coarse)').matches); } catch { /* no matchMedia: a keyboard and a mouse */ }
   }, []);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const { ensure: ensureAiConsent, consented } = useAiConsent();
+  const { ensure: ensureAiConsent, consented, noteFileTile } = useAiConsent();
 
   // A one-second clock while processing, so the sentence and the bar move.
   // A preview stands still, so its picture is the same on every render.
@@ -185,7 +185,7 @@ export function DropZone({ kbId, onSuccess, previewFile, previewCamera }: DropZo
       setFile({ name: picked.name, size: picked.size });
       setState('consent');
     }
-    const step = afterConsent(picked, await ensureAiConsent({ name: picked.name }));
+    const step = afterConsent(picked, await ensureAiConsent({ name: picked.name }, { trigger: 'upload' }));
     if (!step.send) {
       setFile(null);
       setNotice(step.notice);
@@ -357,7 +357,7 @@ export function DropZone({ kbId, onSuccess, previewFile, previewCamera }: DropZo
           {camera ? (
             <button
               type="button"
-              onClick={(e) => { e.stopPropagation(); setChoiceOpen(true); }}
+              onClick={(e) => { e.stopPropagation(); noteFileTile('add'); setChoiceOpen(true); }}
               data-kf-upload="add"
               aria-haspopup="dialog"
               className="kf-streak pressable flex min-h-[4.75rem] w-full items-center gap-3.5 rounded-[1.375rem] px-4 py-3.5 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -369,7 +369,7 @@ export function DropZone({ kbId, onSuccess, previewFile, previewCamera }: DropZo
           ) : (
           <button
             type="button"
-            onClick={(e) => { e.stopPropagation(); fileInputRef.current?.click(); }}
+            onClick={(e) => { e.stopPropagation(); fileInputRef.current?.click(); noteFileTile('tile'); }}
             data-kf-upload="tile"
             className="kf-streak pressable flex min-h-[4.75rem] w-full items-center gap-3.5 rounded-[1.375rem] px-4 py-3.5 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
@@ -494,7 +494,7 @@ export function DropZone({ kbId, onSuccess, previewFile, previewCamera }: DropZo
                   <button
                     type="button"
                     data-kf-upload="sheet-file"
-                    onClick={(e) => { e.stopPropagation(); fileInputRef.current?.click(); setChoiceOpen(false); }}
+                    onClick={(e) => { e.stopPropagation(); fileInputRef.current?.click(); noteFileTile('sheet-file'); setChoiceOpen(false); }}
                     className="kf-streak pressable flex min-h-[9.5rem] flex-col items-start gap-2 rounded-[1.375rem] p-4 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <ClayUploadFile />
@@ -504,7 +504,7 @@ export function DropZone({ kbId, onSuccess, previewFile, previewCamera }: DropZo
                   <button
                     type="button"
                     data-kf-upload="sheet-camera"
-                    onClick={(e) => { e.stopPropagation(); cameraRef.current?.capture(); setChoiceOpen(false); setCameraOpen(true); }}
+                    onClick={(e) => { e.stopPropagation(); cameraRef.current?.capture(); noteFileTile('sheet-camera'); setChoiceOpen(false); setCameraOpen(true); }}
                     className="kf-streak pressable flex min-h-[9.5rem] flex-col items-start gap-2 rounded-[1.375rem] p-4 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <ClayCamera />

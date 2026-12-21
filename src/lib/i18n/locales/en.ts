@@ -595,6 +595,8 @@ export const en = {
       notNow: "Not now",
       saving: "Saving…",
       saveFailed: "Your choice could not be saved, and nothing was sent. Please try again.",
+      // Approved by the owner 2026-12-20 (docs/copy/ARABIC_STRINGS_app_v22.md): the sheet after "I agree" when the session is gone.
+      signedOut: "You are signed out, so your answer was not saved and nothing was sent. Sign in again, then try once more.",
       declined: "Nothing was sent. Uploading, asking, summaries and quizzes need your permission to use Anthropic and Voyage AI. You can give it next time, or in Settings.",
       heading: "AI processing",
       stateOn: "Allowed. Your materials and questions are sent to Anthropic and Voyage AI when you upload, ask, summarise or make a quiz.",

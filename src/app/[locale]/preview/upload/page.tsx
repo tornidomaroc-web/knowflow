@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { DropZone } from '@/components/upload/DropZone'
 import { AiConsentProvider } from '@/components/ai-consent/AiConsentProvider'
+import { consentSignIn } from '@/lib/consent-events'
 import { DashboardShell } from '@/components/layout/DashboardShell'
 import { PlatformProvider } from '@/components/platform/PlatformProvider'
 import { MaterialCard } from '@/components/materials/MaterialCard'
@@ -154,7 +155,7 @@ export default async function UploadPreview({
   // The sheet opens at once over the held file, as it does after a pick; in
   // preview mode it saves nowhere.
   return state === 'consent' ? (
-    <AiConsentProvider initialConsented={false} labels={t.dashboard.aiConsent} privacyHref={`/${safeLocale}/privacy`} preview previewHeld={name}>
+    <AiConsentProvider initialConsented={false} labels={t.dashboard.aiConsent} privacyHref={`/${safeLocale}/privacy`} signIn={consentSignIn(safeLocale, t.nav.signIn)} preview previewHeld={name}>
       {page}
     </AiConsentProvider>
   ) : (

@@ -26,8 +26,8 @@ name: design-c
 # once. Each one checks out both commits, builds both, serves both (about 2.5
 # minutes measured), and builds the WHOLE screen list exactly as one machine
 # did. Eight then render one slice each (a round-robin over the job names in
-# code-point order, about 204 screens), and the ninth runs the two passes that
-# are not screens (checks 38 and 39). Every screen's before and after stay on
+# code-point order, about 205 screens), and the ninth runs the three passes
+# that are not screens (checks 38, 39 and 48). Every screen's before and after stay on
 # one machine, in one Chrome, in today's order, so each per-screen check,
 # check 22's pixel compare and its bound included, is exactly today's. Each
 # shard composes its own side-by-sides and uploads its renders and its
@@ -35,7 +35,7 @@ name: design-c
 # job name this check always had, refuses a missing, extra, foreign or
 # duplicated shard. It proves that the slices are the job list (count and
 # names), adds the counters up, and judges every run-wide check once, over
-# all 1634 screens: each "check N was never forced", each "caught on X of Y",
+# all screens (1642 since the consent PR's eight): each "check N was never forced", each "caught on X of Y",
 # check 22's count, one font set. It fails if any shard did not succeed, and
 # it uploads the two artifacts this workflow always made, design-c and
 # design-c-side-by-side, merged.
@@ -74,7 +74,8 @@ jobs:
     name: Shard ${{ matrix.spec }} (no secrets)
     runs-on: ubuntu-24.04
     # One slice took 9.3 to 10.5 minutes of rendering when measured from the
-    # 2026-12-20 runs, the passes 8.3; the job limit is margin, not a target.
+    # 2026-12-20 runs, the passes 8.3 (before check 48 joined them; not yet
+    # measured with it); the job limit is margin, not a target.
     timeout-minutes: 60
     strategy:
       # Every shard runs to its end even when another fails, so the gate and

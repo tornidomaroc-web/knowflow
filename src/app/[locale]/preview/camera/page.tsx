@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { DropZone } from '@/components/upload/DropZone'
 import { AiConsentProvider } from '@/components/ai-consent/AiConsentProvider'
+import { consentSignIn } from '@/lib/consent-events'
 import { DashboardShell } from '@/components/layout/DashboardShell'
 import { PlatformProvider } from '@/components/platform/PlatformProvider'
 import { MaterialCard } from '@/components/materials/MaterialCard'
@@ -148,7 +149,7 @@ export default async function CameraPreviewPage({
   // The camera's first send, for a student who gave the text permission only:
   // the sheet opens with the photos sentence; in preview mode it saves nowhere.
   return view === 'consent' ? (
-    <AiConsentProvider initialConsented initialPhotosConsented={false} previewPhotos labels={t.dashboard.aiConsent} privacyHref={`/${safeLocale}/privacy`} preview>
+    <AiConsentProvider initialConsented initialPhotosConsented={false} previewPhotos labels={t.dashboard.aiConsent} privacyHref={`/${safeLocale}/privacy`} signIn={consentSignIn(safeLocale, t.nav.signIn)} preview>
       {page}
     </AiConsentProvider>
   ) : (

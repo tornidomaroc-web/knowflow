@@ -270,6 +270,20 @@ jobs:
       # subscription terms; the paywall's Terms link lands on them; the web
       # shows them, build 8 never, build 9 only inside data-kf-iap. The planted
       # run (the section unmarked in the app twin) comes first and MUST fail.
+      # Commercial gap, step 3: the AI permission sheet. A tap on the scrim no
+      # longer answers it; its events are codes only, the same lists as the
+      # table's checks, written by the server with the session's account; a
+      # dead session shows "Sign in" instead of an endless "try again"; the
+      # /privacy sentence and the signed-out line are the record's, approved by
+      # the owner 2026-12-20. The planted run (the sheet's scrim given back) MUST fail.
+      - name: Verify the consent proof fails when the sheet's scrim answers it again (commercial gap 3)
+        run: |
+          if KF_CONSENT_PLANT=1 node --experimental-strip-types scripts/verify-consent-events.mjs; then
+            echo "the scrim given back to the permission sheet was NOT caught: the proof is blind"; exit 1
+          fi
+          echo "planted scrim caught, as it must be"
+      - name: Verify the AI permission sheet's events, scrim and signed-out state (commercial gap 3)
+        run: node --experimental-strip-types scripts/verify-consent-events.mjs
       - name: Verify the App Store terms proof fails on the section leaked into the app twin (store step 1)
         run: |
           if KF_TERMS_PLANT=1 node --experimental-strip-types scripts/verify-terms-iap.mjs; then
@@ -304,6 +318,18 @@ jobs:
             cat "$RUNNER_TEMP/legal-draft.log"; echo "the planted DRAFT run failed on more than the DRAFT check"; exit 1
           fi
           echo "DRAFT mark caught, and only it, as it must be"
+      # The consent events sentence (#397), approved by the owner 2026-12-20:
+      # its DRAFT comment put back MUST fail, on that DRAFT check alone.
+      - name: Verify the legal pages proof fails on the consent events sentence's DRAFT mark left in place
+        run: |
+          if KF_LEGAL_PLANT_DRAFT_CONSENT=1 node --experimental-strip-types scripts/verify-legal-iap.mjs > "$RUNNER_TEMP/legal-draft-consent.log"; then
+            cat "$RUNNER_TEMP/legal-draft-consent.log"; echo "the consent DRAFT mark was NOT caught: the legal proof is blind"; exit 1
+          fi
+          grep -F '  FAIL  the consent-events comment carries no DRAFT mark' "$RUNNER_TEMP/legal-draft-consent.log"
+          if [ "$(grep -c '^  FAIL  ' "$RUNNER_TEMP/legal-draft-consent.log")" != "1" ]; then
+            cat "$RUNNER_TEMP/legal-draft-consent.log"; echo "the planted consent DRAFT run failed on more than the DRAFT check"; exit 1
+          fi
+          echo "consent DRAFT mark caught, and only it, as it must be"
       - name: Verify /privacy and /refund from build 9 (store step 2)
         run: node --experimental-strip-types scripts/verify-legal-iap.mjs
 

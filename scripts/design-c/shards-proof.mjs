@@ -11,10 +11,14 @@
  *      key; a string, boolean or null that differs is refused.
  *   3. The gate refuses: a missing shard, an extra state file, a shard that
  *      built another job list, a slice not the one assigned, a job rendered
- *      twice, a passes shard without checks 38 and 39, a render shard that
- *      ran them, other font files, a missing result row.
+ *      twice, a passes shard without checks 38, 39 and 48 (or with a pass
+ *      it does not know, or whose failures it left out of its count), a
+ *      render shard that ran them, other font files, a missing result row.
  *   4. render.mjs: its counter registry is every counter it declares
- *      (declaredCounters), so no counter is left out of the merge.
+ *      (declaredCounters), so no counter is left out of the merge; and every
+ *      browser pass it runs is in PASS_NAMES, runs only where RUN_PASSES
+ *      allows, is stored in the passes shard's state, is read back by the
+ *      gate, and has its failures counted once.
  *
  * Usage: node scripts/design-c/shards-proof.mjs
  */
@@ -22,7 +26,7 @@ import { mkdtempSync, writeFileSync, readFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { RENDER_SHARDS, STATE_VERSION, allSpecs, parseShard, sliceNames, namesDigest, assertUnique, addInto, loadStates, declaredCounters } from './shards.mjs';
+import { RENDER_SHARDS, STATE_VERSION, PASS_NAMES, allSpecs, parseShard, sliceNames, namesDigest, assertUnique, addInto, loadStates, declaredCounters } from './shards.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 let passed = 0; const failures = [];
@@ -57,10 +61,12 @@ console.log('\n3. The gate refuses every bad set of states');
 {
   const names = Array.from({ length: 40 }, (_, k) => `job-${k}`);
   const fontHashes = { 'rubik-400.woff2': 'abc' };
+  // A pass's result as its *Run() returns it: { failures, rows, forced }.
+  const R = (failures) => ({ failures, rows: [], forced: {} });
   const good = () => allSpecs().map((spec) => {
     const p = parseShard(spec);
     const done = p.kind === 'render' ? sliceNames(names, p.i, p.n) : [];
-    return { version: STATE_VERSION, shard: spec, n: RENDER_SHARDS, total: names.length, digest: namesDigest(names), fontHashes, commits: { before: "a".repeat(40), after: "b".repeat(40) }, done, scalars: { failures: 0 }, counters: {}, fontSets: ['x'], results: done.map((name) => ({ name })), passes: p.kind === 'passes' ? { sheetPortal: { failures: 0 }, subjectDelete: { failures: 0 } } : null };
+    return { version: STATE_VERSION, shard: spec, n: RENDER_SHARDS, total: names.length, digest: namesDigest(names), fontHashes, commits: { before: "a".repeat(40), after: "b".repeat(40) }, done, scalars: { failures: 0 }, counters: {}, fontSets: ['x'], results: done.map((name) => ({ name })), passes: p.kind === 'passes' ? { sheetPortal: R(0), subjectDelete: R(0), consentScrim: R(0) } : null };
   });
   const write = (states, extra = []) => {
     const dir = mkdtempSync(join(tmpdir(), 'kf-shards-'));
@@ -83,7 +89,19 @@ console.log('\n3. The gate refuses every bad set of states');
   refuse('a shard that built another job list', good().map((s) => (s.shard === 'render-2-of-8' ? { ...s, digest: namesDigest([...names, 'extra']), total: 41 } : s)), /render-2-of-8: built a different job list/);
   refuse('a slice that is not the one assigned (a job left out)', good().map((s) => (s.shard === 'render-0-of-8' ? { ...s, done: s.done.slice(1), results: s.results.slice(1) } : s)), /render-0-of-8: rendered 4 job\(s\), not its 5[\s\S]*rendered by no shard: job-0/);
   refuse('a job rendered twice', good().map((s) => (s.shard === 'render-1-of-8' ? { ...s, done: [...s.done, 'job-0'], results: [...s.results, { name: 'job-0' }] } : s)), /job job-0 rendered by render-0-of-8 and render-1-of-8/);
-  refuse('a passes shard without checks 38 and 39', good().map((s) => (s.shard === 'passes' ? { ...s, passes: { sheetPortal: null, subjectDelete: { failures: 0 } } } : s)), /checks 38 and 39 did not both run/);
+  refuse('a passes shard without check 38', good().map((s) => (s.shard === 'passes' ? { ...s, passes: { sheetPortal: null, subjectDelete: R(0), consentScrim: R(0) } } : s)), /checks 38, 39 and 48 did not all run \(no result for sheetPortal\)/);
+  refuse('a passes shard without check 48 (a state written before check 48 was wired)', good().map((s) => (s.shard === 'passes' ? { ...s, passes: { sheetPortal: R(0), subjectDelete: R(0) } } : s)), /checks 38, 39 and 48 did not all run \(no result for consentScrim\)/);
+  refuse('a passes shard whose check 48 is not a result', good().map((s) => (s.shard === 'passes' ? { ...s, passes: { ...s.passes, consentScrim: true } } : s)), /no result for consentScrim/);
+  refuse('a passes shard with a pass this split does not know', good().map((s) => (s.shard === 'passes' ? { ...s, passes: { ...s.passes, other: R(0) } } : s)), /passes this split does not know \(other\)/);
+  refuse('a passes shard that left check 48\'s failures out of its count', good().map((s) => (s.shard === 'passes' ? { ...s, scalars: { failures: 1 }, passes: { ...s.passes, consentScrim: R(2) } } : s)), /count of 1 failure\(s\) leaves out the passes' 2/);
+  refuse('a passes shard whose check 48 result has no forced cases (the gate\'s tail would crash on it)', good().map((s) => (s.shard === 'passes' ? { ...s, passes: { ...s.passes, consentScrim: { failures: 0, rows: [] } } } : s)), /no forced cases or rows in the result of consentScrim/);
+  refuse('a passes shard whose check 48 result has no rows', good().map((s) => (s.shard === 'passes' ? { ...s, passes: { ...s.passes, consentScrim: { failures: 0, forced: {} } } } : s)), /no forced cases or rows in the result of consentScrim/);
+  refuse('a passes shard whose check 48 recorded no failure count', good().map((s) => (s.shard === 'passes' ? { ...s, passes: { ...s.passes, consentScrim: { rows: [], forced: {} } } } : s)), /a pass recorded no failure count/);
+  {
+    let msg = '';
+    try { loadStates(write(good().map((s) => (s.shard === 'passes' ? { ...s, scalars: { failures: 2 }, passes: { ...s.passes, consentScrim: R(2) } } : s))), { names, fontHashes }); } catch (e) { msg = e.message; }
+    check(!msg, `accepted: a passes shard whose count holds check 48's failures (the gate then fails on them)${msg ? ` (REFUSED: ${msg})` : ''}`);
+  }
   refuse('a render shard that ran the passes', good().map((s) => (s.shard === 'render-3-of-8' ? { ...s, passes: { sheetPortal: {}, subjectDelete: {} } } : s)), /render-3-of-8: ran the passes/);
   refuse('other font files', good().map((s) => (s.shard === 'render-4-of-8' ? { ...s, fontHashes: { 'rubik-400.woff2': 'zzz' } } : s)), /render-4-of-8: other font files/);
   refuse('a missing result row', good().map((s) => (s.shard === 'render-6-of-8' ? { ...s, results: s.results.slice(1) } : s)), /render-6-of-8: 4 result rows for 5 job\(s\)/);
@@ -112,6 +130,30 @@ console.log('\n4. render.mjs: the counter registry is every counter it declares'
   const left = registered.filter((x) => !covered.has(x));
   const askc = objs(state).includes('askcMain');
   check(!left.length && askc, `every registered counter, and check 45's askcMain, travels from the shard to the gate${left.length ? ` (left out: ${left.join(', ')})` : ''}`);
+  // The passes (shards.mjs PASS_NAMES): each one gated, stored, read back and counted the same way.
+  const gated = [...src.matchAll(/^const (\w+) = MERGE_DIR \? MERGED_PASSES\.(\w+) : RUN_PASSES && \(!ONLY \|\| ONLY\.test\('[\w-]+'\)\)\n\s+\? await (\w+)Run\(\{ browser,/gm)];
+  // Every *Run identifier outside the import lines is one call of one pass: no second call in another spelling.
+  const runs = src.split('\n').filter((l) => !/^import /.test(l)).flatMap((l) => [...l.matchAll(/\b([A-Za-z_$][\w$]*)Run\b/g)].map((m) => m[1]));
+  check(gated.length === PASS_NAMES.length && gated.every((m) => m[1] === m[2] && m[3] === m[1]) && JSON.stringify(gated.map((m) => m[1])) === JSON.stringify(PASS_NAMES), `every browser pass is gated by RUN_PASSES and read back from MERGED_PASSES in the gate: ${gated.map((m) => m[1]).join(', ') || '(none found)'}`);
+  check(JSON.stringify(runs) === JSON.stringify(PASS_NAMES), `render.mjs names no other *Run outside its imports, and calls each pass once: ${runs.join(', ')}`);
+  // Every write to MERGED_PASSES, wherever it sits on its line: only the declaration and the read-back are allowed.
+  const writes = [...src.matchAll(/MERGED_PASSES(?:\s*=(?!=)[^;\n]*|\s*(?:\?\.|\.)\s*[\w$]+(?:\s*\.\s*[\w$]+)*\s*(?:=(?!=)|\+=|-=)[^;\n]*|\s*\[[^;\n]*)|(?:Object\.assign|delete)\s*\(?\s*MERGED_PASSES[^;\n]*/g)].map((m) => m[0].trim());
+  const readBack = (src.match(/\n {4}if \(st\.passes\) MERGED_PASSES = st\.passes;\n/g) || []).length;
+  const otherWrites = writes.filter((x) => x !== 'MERGED_PASSES = st.passes' && x !== 'MERGED_PASSES = null');
+  check(readBack === 1 && !otherWrites.length && /\nlet MERGED_PASSES = null;\n/.test(src), `the gate takes the passes shard's results whole (if (st.passes) MERGED_PASSES = st.passes;), and nothing else writes them${otherWrites.length ? ` (also: ${otherWrites.join(' | ')})` : ''}`);
+  const stored = /passes: SHARD\.kind === 'passes' \? \{ ([^}]*) \} : null/.exec(src);
+  check(stored && JSON.stringify(objs(stored)) === JSON.stringify([...PASS_NAMES].sort()), `the passes shard stores every pass in its state (${stored ? stored[1] : 'not found'})`);
+  const counted = PASS_NAMES.filter((k) => src.includes(`\nif (${k} && !MERGE_DIR) failures += ${k}.failures;\n`) && (src.match(new RegExp(`failures\\s*\\+=[^;\\n]*\\b${k}\\b`, 'g')) || []).length === 1 && !new RegExp(`failures\\s*=[^=;\\n]*\\b${k}\\b`).test(src));
+  check(counted.length === PASS_NAMES.length, `each pass's failures are added once, where it ran, never again in the gate, in no other spelling (${counted.join(', ')})`);
+  // Order: each pass runs and is stored before a shard writes its state and exits; each is judged after, in the run-wide tail.
+  const exitAt = src.indexOf('\nif (SHARD) {\n  mkdirSync(join(out, \'shards\')');
+  const judges = PASS_NAMES.map((k) => {
+    const m = new RegExp(`\\nfor \\(const k of (\\w+)_KINDS\\) \\{\\n  const c = ${k} \\? ${k}\\.forced\\[k\\] : null;\\n  if \\(!c \\|\\| !c\\.ran\\) never\\([^\\n]*\\n  else if \\(c\\.caught !== c\\.ran\\) never\\(`).exec(src);
+    return { k, runAt: src.indexOf(`\nconst ${k} = MERGE_DIR`), judgeAt: m ? m.index : -1 };
+  });
+  check(exitAt > 0 && judges.every((j) => j.runAt > 0 && j.runAt < exitAt), `each pass runs before a shard writes its state and exits (${judges.map((j) => `${j.k} ${j.runAt < exitAt ? 'before' : 'AFTER'}`).join(', ')})`);
+  check(judges.every((j) => j.judgeAt > exitAt), `the run-wide tail judges every pass's forced cases, never forced and blind both failing the run (${judges.map((j) => `${j.k} ${j.judgeAt > exitAt ? 'judged' : 'NOT JUDGED'}`).join(', ')})`);
+  check(/\nconst RUN_PASSES = !MERGE_DIR && \(!SHARD \|\| SHARD\.kind === 'passes'\);\n/.test(src), 'RUN_PASSES is false on a render shard and in the gate');
   check(throws(() => declaredCounters('no block here'), /counters block/), 'declaredCounters refuses a render.mjs without the counters block');
   check(throws(() => declaredCounters('x\nconst results = [];\nlet a = 0, b = 0;\nasync function shoot('), /more than one counter declared on one line/) && JSON.stringify(declaredCounters('x\nconst results = [];\nconst o = { ran: 0, caught: 0 };\nasync function shoot(')) === JSON.stringify(['results', 'o']), 'two counters on one line are refused; an object of counts is one counter');
 }
