@@ -344,6 +344,16 @@
  *      failed, since the screens that force them may be left out. The run
  *      FAILS at start if it is set while CI or GITHUB_ACTIONS is "true", so a
  *      partial run can never pass a forced case in CI.
+ * SHARDS (scripts/design-c/shards.mjs; design-c.yml runs nine at once):
+ *      KF_DESIGN_C_SHARD=render-<i>-of-8 renders one slice of the jobs (the
+ *      whole list is built first, then sliced), KF_DESIGN_C_SHARD=passes runs
+ *      checks 38 and 39 and no job; either writes <out>/shards/<spec>.json and
+ *      judges no run-wide check. `--merge DIR` (the gate) renders nothing: it
+ *      refuses a missing, extra or foreign shard state in DIR, proves the
+ *      slices are the job list, adds the counters up and runs the run-wide
+ *      tail over the sums. `--list FILE` writes the list and its split as JSON
+ *      (no browser) and exits. With neither, one process runs everything, as
+ *      before. KF_DESIGN_C_ONLY cannot be combined with a shard or the merge.
  */
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
@@ -375,6 +385,7 @@ import { rateScreens, rateExpect, rateStubSrc, rateCheck, ratePlant, rateHref, r
 import { tapScreens, realUrl, skelRead, realRead, skelVerdict, skelPlant, skelPlantCaught, tapHold, tapAct, tapVerdict } from './tap.mjs';
 import { mistakesScreens, mistakesExpect, mistakesMock, mistakesAct, mistakesCheck, mistakesPlant, MISTAKES_KINDS } from './mistakes.mjs';
 import { subjectSettingsScreens, subjectSettingsData, subjectSettingsExpect, subjectSettingsAct, subjectSettingsCheck, subjectSettingsPlant, SS_KINDS } from './subjectsettings.mjs';
+import { RENDER_SHARDS, allSpecs, parseShard, sliceNames, namesDigest, assertUnique, addInto, loadStates, declaredCounters, STATE_VERSION } from './shards.mjs';
 
 const args = process.argv.slice(2);
 const out = resolve(args[args.indexOf('--out') + 1] || 'design-c-renders');
@@ -646,6 +657,47 @@ if (process.env.KF_DESIGN_C_ONLY && (process.env.CI === 'true' || process.env.GI
 const ONLY = process.env.KF_DESIGN_C_ONLY ? new RegExp(process.env.KF_DESIGN_C_ONLY) : null;
 if (ONLY) JOBS.splice(0, JOBS.length, ...JOBS.filter((j) => ONLY.test(j.name)));
 if (ONLY) console.log(`KF_DESIGN_C_ONLY=${ONLY.source}: a partial local run of ${JOBS.length} job(s); the run-wide forced-case assertions are reported, not failed`);
+
+// SHARDS (scripts/design-c/shards.mjs, design-c.yml). The whole list above is
+// built on every machine; only now does a shard keep its slice. A shard
+// (KF_DESIGN_C_SHARD=render-<i>-of-<n> or passes) writes its counters to
+// <out>/shards/<spec>.json instead of judging the run-wide tail; the gate
+// (--merge DIR) renders nothing, checks the shards' states and runs the tail
+// over their sums. --list prints the split (no browser) and exits.
+const ALL_NAMES = JOBS.map((j) => j.name);
+assertUnique(ALL_NAMES);
+const JOB_INDEX = new Map(ALL_NAMES.map((x, k) => [x, k]));
+const SHARD = parseShard(process.env.KF_DESIGN_C_SHARD);
+const MERGE_DIR = args.includes('--merge') ? resolve(args[args.indexOf('--merge') + 1]) : null;
+if ((SHARD || MERGE_DIR) && ONLY) { console.log('FAIL KF_DESIGN_C_ONLY is a local partial run: it cannot be combined with a shard or the merge'); process.exit(1); }
+if (SHARD && MERGE_DIR) { console.log('FAIL a shard renders, the merge does not: KF_DESIGN_C_SHARD and --merge together'); process.exit(1); }
+if (SHARD?.kind === 'render' && SHARD.n !== RENDER_SHARDS) { console.log(`FAIL ${SHARD.spec}: this split has ${RENDER_SHARDS} render shards (shards.mjs RENDER_SHARDS)`); process.exit(1); }
+// The registry of the run-wide counters the merge adds up. Every counter
+// declared in the block before shoot() must be here (declaredCounters reads
+// the source), or no run starts: an unregistered counter would read zero in
+// the gate.
+const COUNTER_NAMES = ['results', 'failures', 'fontSets', 'dottedForced', 'authForced', 'sampleForced', 'wholeForced', 'a360Forced', 'askwForced', 'asksForced', 'shift22Seen', 'askpForced', 'pill22Seen', 'same22Forced', 'cameraForced', 'iapForced', 'priceForced', 'splitForced', 'adjacentForced', 'keepForced', 'sameSeen', 'voiceForced', 'stackForced', 'phraseForced', 'appleForced', 'rateForced', 'termsForced', 'legalForced', 'pricingForced', 'mistakesForced', 'ssForced', 'skelForced', 'tapSeen'];
+{
+  const declared = declaredCounters(readFileSync(new URL(import.meta.url), 'utf8'));
+  const unregistered = declared.filter((x) => !COUNTER_NAMES.includes(x));
+  const gone = COUNTER_NAMES.filter((x) => !declared.includes(x));
+  if (unregistered.length || gone.length) { console.log(`FAIL the shard merge's counter registry is out of date: declared but not registered ${JSON.stringify(unregistered)}, registered but not declared ${JSON.stringify(gone)} (render.mjs COUNTER_NAMES)`); process.exit(1); }
+}
+if (args.includes('--list')) {
+  const shards = allSpecs().map((spec) => { const p = parseShard(spec); const names = p.kind === 'render' ? sliceNames(ALL_NAMES, p.i, p.n) : []; return { spec, count: names.length, names }; });
+  // --list FILE: the split as JSON, written to FILE (the screen registration above prints to stdout).
+  const listFile = resolve(args[args.indexOf('--list') + 1] || 'design-c-list.json');
+  writeFileSync(listFile, JSON.stringify({ total: ALL_NAMES.length, digest: namesDigest(ALL_NAMES), names: ALL_NAMES, passes: ['sheet-portal', 'subject-delete'], fontHashes, shards }, null, 2) + '\n');
+  console.log(`list: ${ALL_NAMES.length} job(s) in ${allSpecs().length} shard(s), sha256 of the names ${namesDigest(ALL_NAMES)}, written to ${listFile}`);
+  process.exit(0);
+}
+if (SHARD) {
+  const keep = SHARD.kind === 'render' ? new Set(sliceNames(ALL_NAMES, SHARD.i, SHARD.n)) : new Set();
+  JOBS.splice(0, JOBS.length, ...JOBS.filter((j) => keep.has(j.name)));
+  console.log(`shard ${SHARD.spec}: ${JOBS.length} of ${ALL_NAMES.length} job(s)${SHARD.kind === 'passes' ? ', and the passes of checks 38 and 39' : ''}; the run-wide checks are judged by the gate (--merge)`);
+}
+// The two browser passes run unsharded, or on the passes shard; never on a render shard or in the gate.
+const RUN_PASSES = !MERGE_DIR && (!SHARD || SHARD.kind === 'passes');
 
 /**
  * THE HOME'S LAYOUT, ASSERTED (the owner's review of PR #299, 2026-11-04).
@@ -1311,7 +1363,8 @@ function appChecks() {
   return out;
 }
 
-const browser = await puppeteer.launch({ executablePath: process.env.CHROME || 'google-chrome', args: ['--no-sandbox', '--hide-scrollbars', '--font-render-hinting=none'] });
+// The gate renders nothing: no browser.
+const browser = MERGE_DIR ? null : await puppeteer.launch({ executablePath: process.env.CHROME || 'google-chrome', args: ['--no-sandbox', '--hide-scrollbars', '--font-render-hinting=none'] });
 mkdirSync(join(out, 'before'), { recursive: true });
 mkdirSync(join(out, 'after'), { recursive: true });
 const results = [];
@@ -1766,7 +1819,25 @@ async function shoot(side, job) {
   return { url, landed, status: res.status(), fonts, anim, theme, a, home, lines, gate, tiles, pr3, picker, review, plant, acted, pr4, hidden, shotCard: job.s.shot ? !!card : undefined, phrases, ring, labelPlant, latin, markers, orphans, firstView, firstPlant, stepsView, stepsPlant, crossLink, askPath, askPlant, dzError, dzPlant, runs15, runs15Plant, auth16, auth16Plant, sample17, sample17Plant, whole18, whole18Plant, whole18Revert, stats19, stats19Plant, note20, note20Plant, term20Plant, chipCut, camera21, camera21Plant, iap24, iap24Plant, price25, price25Plant, split24Plant, adjacent24Plant, paywall26, keep26Plant, voice27, voice27Plant, voice28, voice28Plant, voice29, voice29Plant, apple30, apple30Plant, rate31, rate31Plant, terms34, terms34Plant, legal35, legal35Plant, pricing40, pricing40Plant, mistakes36, mistakes36Plant, ss37, ss37Plant, skel32, tap33, askw41, askw41Plant, same22, asks42, asks42Plant, shift22, pill22, askp44, askp44Plant, askc45 };
 }
 
-for (const job of JOBS) {
+// THE GATE (--merge): every shard's state checked (shards.mjs loadStates), then
+// its counters added into this process's, so the tail below judges the sums.
+let MERGED_PASSES = null;
+if (MERGE_DIR) {
+  const states = loadStates(MERGE_DIR, { names: ALL_NAMES, fontHashes });
+  const counters = { sampleForced, wholeForced, a360Forced, asksForced, shift22Seen, askpForced, pill22Seen, same22Forced, keepForced, sameSeen, voiceForced, stackForced, phraseForced, appleForced, rateForced, termsForced, legalForced, pricingForced, mistakesForced, ssForced, skelForced, tapSeen, askcMain };
+  for (const st of states) {
+    addInto(counters, st.counters, `${st.shard}.counters`);
+    failures += st.scalars.failures; dottedForced += st.scalars.dottedForced; authForced += st.scalars.authForced; askwForced += st.scalars.askwForced;
+    cameraForced += st.scalars.cameraForced; iapForced += st.scalars.iapForced; priceForced += st.scalars.priceForced; splitForced += st.scalars.splitForced; adjacentForced += st.scalars.adjacentForced;
+    for (const f of st.fontSets) fontSets.add(f);
+    results.push(...st.results);
+    if (st.passes) MERGED_PASSES = st.passes;
+    console.log(`merge: shard ${st.shard}: ${st.done.length} job(s), ${st.scalars.failures} failure(s)${st.passes ? ', checks 38 and 39' : ''}`);
+  }
+  results.sort((a, b) => JOB_INDEX.get(a.name) - JOB_INDEX.get(b.name));
+  console.log(`merge: ${states.length} shard(s); the slices are the job list exactly: ${results.length} of ${ALL_NAMES.length} jobs, each once (sha256 of the names ${namesDigest(ALL_NAMES)}); every shard built BEFORE ${states[0].commits.before} and AFTER ${states[0].commits.after}`);
+}
+for (const job of MERGE_DIR ? [] : JOBS) {
   const row = { name: job.name, sides: {} };
   for (const side of ['before', 'after']) {
     const r = await shoot(side, job);
@@ -2033,20 +2104,38 @@ for (const job of JOBS) {
   results.push(row);
 }
 // Check 38 (sheetportal.mjs): the subject settings sheet opened from the page, motion on. AFTER judged, BEFORE the witness.
-const sheetPortal = !ONLY || ONLY.test('sheet-portal')
+// In the gate both passes come from the passes shard, whose failures its state already counts.
+const sheetPortal = MERGE_DIR ? MERGED_PASSES.sheetPortal : RUN_PASSES && (!ONLY || ONLY.test('sheet-portal'))
   ? await sheetPortalRun({ browser, sides: SIDES, out, font: { PIN, FONT_HOST, fontFiles, FAMILY, WEIGHTS }, ua: { APP, SAFARI, ANDROID: ANDROID_UA }, views: { PHONE, A360: A360_VIEW } })
   : null;
-if (sheetPortal) failures += sheetPortal.failures;
+if (sheetPortal && !MERGE_DIR) failures += sheetPortal.failures;
 // Check 39 (subjectdelete.mjs): the delete button and its confirm view, driven for real, motion on. AFTER judged, BEFORE the witness.
 const KEEP39 = keepSubjectDeleteList(resolve('.'));
 if (KEEP39.length !== 5) throw new Error('check 39: KEEP_TOGETHER_SUBJECT_DELETE in src/lib/keep-together.ts is not five phrases (three button labels, then the warning page name in ar and en)');
 // The owner's iPhone width (iPhone 14/15/16, 393 x 852 pt), where 9298eb8's Arabic warning split "Ask page".
 const P393 = { ...PHONE, width: 393, height: 852 };
-const subjectDelete = !ONLY || ONLY.test('subject-delete')
+const subjectDelete = MERGE_DIR ? MERGED_PASSES.subjectDelete : RUN_PASSES && (!ONLY || ONLY.test('subject-delete'))
   ? await subjectDeleteRun({ browser, sides: SIDES, out, font: { PIN, FONT_HOST, fontFiles, FAMILY, WEIGHTS }, ua: { APP, SAFARI, ANDROID: ANDROID_UA }, views: { PHONE, P393, A360: A360_VIEW }, strings: SS37.strings, keep: KEEP39 })
   : null;
-if (subjectDelete) failures += subjectDelete.failures;
-await browser.close();
+if (subjectDelete && !MERGE_DIR) failures += subjectDelete.failures;
+if (browser) await browser.close();
+// A SHARD stops here: its counters go to the gate, which judges the tail below over every shard's sum.
+if (SHARD) {
+  mkdirSync(join(out, 'shards'), { recursive: true });
+  const state = {
+    version: STATE_VERSION, shard: SHARD.spec, n: RENDER_SHARDS, total: ALL_NAMES.length, digest: namesDigest(ALL_NAMES), fontHashes,
+    // The two commits this shard checked out and built (design-c.yml sets them); the gate refuses a mix.
+    commits: { before: process.env.KF_DESIGN_C_BEFORE_SHA || null, after: process.env.KF_DESIGN_C_AFTER_SHA || null },
+    done: JOBS.map((j) => j.name),
+    scalars: { failures, dottedForced, authForced, askwForced, cameraForced, iapForced, priceForced, splitForced, adjacentForced },
+    counters: { sampleForced, wholeForced, a360Forced, asksForced, shift22Seen, askpForced, pill22Seen, same22Forced, keepForced, sameSeen, voiceForced, stackForced, phraseForced, appleForced, rateForced, termsForced, legalForced, pricingForced, mistakesForced, ssForced, skelForced, tapSeen, askcMain },
+    fontSets: [...fontSets], results,
+    passes: SHARD.kind === 'passes' ? { sheetPortal, subjectDelete } : null,
+  };
+  writeFileSync(join(out, 'shards', `${SHARD.spec}.json`), JSON.stringify(state) + '\n');
+  console.log(`\nshard ${SHARD.spec}: ${failures} failure(s) on AFTER across ${JOBS.length} screen(s)${state.passes ? ' and checks 38 and 39' : ''}; the run-wide checks are judged by the gate`);
+  process.exit(failures ? 1 : 0);
+}
 if (fontSets.size !== 1) { console.log(`FAIL the pages loaded different static font sets: ${[...fontSets].join(' | ')}`); failures++; }
 // A run-wide forced case never exercised fails the run; in a partial local run (KF_DESIGN_C_ONLY) it is reported only.
 const never = (msg) => { console.log(`${ONLY ? 'not judged (partial run):' : 'FAIL'} ${msg}`); if (!ONLY) failures++; };
