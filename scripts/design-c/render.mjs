@@ -347,7 +347,7 @@
  * SHARDS (scripts/design-c/shards.mjs; design-c.yml runs nine at once):
  *      KF_DESIGN_C_SHARD=render-<i>-of-8 renders one slice of the jobs (the
  *      whole list is built first, then sliced), KF_DESIGN_C_SHARD=passes runs
- *      checks 38 and 39 and no job; either writes <out>/shards/<spec>.json and
+ *      checks 38, 39 and 48 and no job; either writes <out>/shards/<spec>.json and
  *      judges no run-wide check. `--merge DIR` (the gate) renders nothing: it
  *      refuses a missing, extra or foreign shard state in DIR, proves the
  *      slices are the job list, adds the counters up and runs the run-wide
@@ -694,16 +694,16 @@ if (args.includes('--list')) {
   const shards = allSpecs().map((spec) => { const p = parseShard(spec); const names = p.kind === 'render' ? sliceNames(ALL_NAMES, p.i, p.n) : []; return { spec, count: names.length, names }; });
   // --list FILE: the split as JSON, written to FILE (the screen registration above prints to stdout).
   const listFile = resolve(args[args.indexOf('--list') + 1] || 'design-c-list.json');
-  writeFileSync(listFile, JSON.stringify({ total: ALL_NAMES.length, digest: namesDigest(ALL_NAMES), names: ALL_NAMES, passes: ['sheet-portal', 'subject-delete'], fontHashes, shards }, null, 2) + '\n');
+  writeFileSync(listFile, JSON.stringify({ total: ALL_NAMES.length, digest: namesDigest(ALL_NAMES), names: ALL_NAMES, passes: ['sheet-portal', 'subject-delete', 'consent-scrim'], fontHashes, shards }, null, 2) + '\n');
   console.log(`list: ${ALL_NAMES.length} job(s) in ${allSpecs().length} shard(s), sha256 of the names ${namesDigest(ALL_NAMES)}, written to ${listFile}`);
   process.exit(0);
 }
 if (SHARD) {
   const keep = SHARD.kind === 'render' ? new Set(sliceNames(ALL_NAMES, SHARD.i, SHARD.n)) : new Set();
   JOBS.splice(0, JOBS.length, ...JOBS.filter((j) => keep.has(j.name)));
-  console.log(`shard ${SHARD.spec}: ${JOBS.length} of ${ALL_NAMES.length} job(s)${SHARD.kind === 'passes' ? ', and the passes of checks 38 and 39' : ''}; the run-wide checks are judged by the gate (--merge)`);
+  console.log(`shard ${SHARD.spec}: ${JOBS.length} of ${ALL_NAMES.length} job(s)${SHARD.kind === 'passes' ? ', and the passes of checks 38, 39 and 48' : ''}; the run-wide checks are judged by the gate (--merge)`);
 }
-// The two browser passes run unsharded, or on the passes shard; never on a render shard or in the gate.
+// The three browser passes (shards.mjs PASS_NAMES) run unsharded, or on the passes shard; never on a render shard or in the gate.
 const RUN_PASSES = !MERGE_DIR && (!SHARD || SHARD.kind === 'passes');
 
 /**
@@ -1839,7 +1839,7 @@ if (MERGE_DIR) {
     for (const f of st.fontSets) fontSets.add(f);
     results.push(...st.results);
     if (st.passes) MERGED_PASSES = st.passes;
-    console.log(`merge: shard ${st.shard}: ${st.done.length} job(s), ${st.scalars.failures} failure(s)${st.passes ? ', checks 38 and 39' : ''}`);
+    console.log(`merge: shard ${st.shard}: ${st.done.length} job(s), ${st.scalars.failures} failure(s)${st.passes ? ', checks 38, 39 and 48' : ''}`);
   }
   results.sort((a, b) => JOB_INDEX.get(a.name) - JOB_INDEX.get(b.name));
   console.log(`merge: ${states.length} shard(s); the slices are the job list exactly: ${results.length} of ${ALL_NAMES.length} jobs, each once (sha256 of the names ${namesDigest(ALL_NAMES)}); every shard built BEFORE ${states[0].commits.before} and AFTER ${states[0].commits.after}`);
@@ -2111,7 +2111,7 @@ for (const job of MERGE_DIR ? [] : JOBS) {
   results.push(row);
 }
 // Check 38 (sheetportal.mjs): the subject settings sheet opened from the page, motion on. AFTER judged, BEFORE the witness.
-// In the gate both passes come from the passes shard, whose failures its state already counts.
+// In the gate the three passes (checks 38, 39 and 48) come from the passes shard, whose failures its state already counts.
 const sheetPortal = MERGE_DIR ? MERGED_PASSES.sheetPortal : RUN_PASSES && (!ONLY || ONLY.test('sheet-portal'))
   ? await sheetPortalRun({ browser, sides: SIDES, out, font: { PIN, FONT_HOST, fontFiles, FAMILY, WEIGHTS }, ua: { APP, SAFARI, ANDROID: ANDROID_UA }, views: { PHONE, A360: A360_VIEW } })
   : null;
@@ -2127,11 +2127,13 @@ const subjectDelete = MERGE_DIR ? MERGED_PASSES.subjectDelete : RUN_PASSES && (!
 if (subjectDelete && !MERGE_DIR) failures += subjectDelete.failures;
 // Check 48 (consentscrim.mjs): the AI permission sheet answered by its buttons only (a tap on the scrim leaves it
 // open, Escape closes it) and its signed-out state. AFTER judged, BEFORE (the first-ask sheet only) the witness.
+// Like checks 38 and 39 it is a pass, not a job: it runs unsharded or on the passes shard, and in the gate it is read
+// back from the passes shard's state (its failures already in that shard's count; shards.mjs PASS_NAMES).
 const STR48 = consentStrings(resolve('.'));
-const consentScrim = !ONLY || ONLY.test('consent-scrim')
+const consentScrim = MERGE_DIR ? MERGED_PASSES.consentScrim : RUN_PASSES && (!ONLY || ONLY.test('consent-scrim'))
   ? await consentScrimRun({ browser, sides: SIDES, out, font: { PIN, FONT_HOST, fontFiles, FAMILY, WEIGHTS }, ua: { APP, SAFARI }, views: { PHONE }, strings: STR48 })
   : null;
-if (consentScrim) failures += consentScrim.failures;
+if (consentScrim && !MERGE_DIR) failures += consentScrim.failures;
 if (browser) await browser.close();
 // A SHARD stops here: its counters go to the gate, which judges the tail below over every shard's sum.
 if (SHARD) {
@@ -2144,10 +2146,10 @@ if (SHARD) {
     scalars: { failures, dottedForced, authForced, askwForced, cameraForced, iapForced, priceForced, splitForced, adjacentForced },
     counters: { sampleForced, wholeForced, a360Forced, asksForced, shift22Seen, askpForced, pill22Seen, same22Forced, keepForced, sameSeen, voiceForced, stackForced, phraseForced, appleForced, rateForced, termsForced, legalForced, pricingForced, mistakesForced, ssForced, skelForced, tapSeen, askcMain },
     fontSets: [...fontSets], results,
-    passes: SHARD.kind === 'passes' ? { sheetPortal, subjectDelete } : null,
+    passes: SHARD.kind === 'passes' ? { sheetPortal, subjectDelete, consentScrim } : null,
   };
   writeFileSync(join(out, 'shards', `${SHARD.spec}.json`), JSON.stringify(state) + '\n');
-  console.log(`\nshard ${SHARD.spec}: ${failures} failure(s) on AFTER across ${JOBS.length} screen(s)${state.passes ? ' and checks 38 and 39' : ''}; the run-wide checks are judged by the gate`);
+  console.log(`\nshard ${SHARD.spec}: ${failures} failure(s) on AFTER across ${JOBS.length} screen(s)${state.passes ? ' and checks 38, 39 and 48' : ''}; the run-wide checks are judged by the gate`);
   process.exit(failures ? 1 : 0);
 }
 if (fontSets.size !== 1) { console.log(`FAIL the pages loaded different static font sets: ${[...fontSets].join(' | ')}`); failures++; }
