@@ -10,7 +10,7 @@
  * in shell 2 on iOS only (html[data-kf-store], set by the head's boot script).
  *
  * WHAT IS DRIVEN: the real login, signup, forgot-password and reset-password,
- * ar and en, at AI_PHONES (every top inset an iPhone on iOS 15 or later has),
+ * ar and en, at AI_PHONES (iPhone sizes from the SE to the Pro Max and the Air),
  * the inset set through CDP so env(safe-area-inset-top) is real, the shell
  * stubbed (Capacitor says ios, KnowFlowStore and KnowFlowApple answer; no
  * call leaves the page). The keyboard is what the page can know of one: the
@@ -50,6 +50,7 @@ export const AI_PHONES = [
   { key: 'se', name: 'iPhone SE (2, 3)', width: 375, height: 667, top: 20, bottom: 0, kb: 304 },
   { key: 'x', name: 'iPhone X, XS, 11 Pro', width: 375, height: 812, top: 44, bottom: 34, kb: 380 },
   { key: '14', name: 'iPhone 12, 13, 14', width: 390, height: 844, top: 47, bottom: 34, kb: 403 },
+  { key: 'xr', name: 'iPhone XR, 11', width: 414, height: 896, top: 48, bottom: 34, kb: 409 },
   { key: 'mini', name: 'iPhone 12, 13 mini', width: 375, height: 812, top: 50, bottom: 34, kb: 380 },
   { key: '16', name: 'iPhone 15, 16 (Island)', width: 393, height: 852, top: 59, bottom: 34, kb: 403 },
   { key: '17', name: 'iPhone 16 Pro, 17, 17 Pro (Island)', width: 402, height: 874, top: 62, bottom: 34, kb: 403 },
@@ -200,6 +201,8 @@ async function one(browser, base, c, font, dir) {
       await tab.evaluate(async (family, weights) => { await Promise.all(weights.map((w) => document.fonts.load(`${w} 16px "${family}"`, 'اب ab'))); await document.fonts.ready; }, font.FAMILY, font.WEIGHTS);
     }
     await tab.waitForSelector('form input', { timeout: 10000 });
+    // Apple's button comes after mount and is 118 px of the form: a reading before it is of another page.
+    if (c.kf) await tab.waitForSelector('[data-kf-apple-signin]', { timeout: 10000 });
     await frames(tab);
     const read = () => tab.evaluate(authInsetRead);
     const force = async (kind, on, off, judge) => {

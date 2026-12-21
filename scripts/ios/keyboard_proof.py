@@ -90,7 +90,7 @@ button. `field_checks(by, prefix, kind)`:
   titlewhole  a title the screen keeps ([data-kf-kb-title]) is whole or gone;
 and with no keyboard, before the cycle, on login and sign-up:
   rest        the app icon starts at or under the top inset (the status bar
-              and the Dynamic Island), the page at its top;
+              and the Dynamic Island), read as if the page were at its top;
 and after the close, always (a tall page too, which `checks` lets off):
   innerH, fixed, tab, scroll, title, fieldback, closed, cleared.
 
