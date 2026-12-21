@@ -346,6 +346,11 @@
  * shell 2 free, and no offer at shell 1, on the web or for Pro; the offer
  * removed, or planted where none may be, must be flagged.
  *
+ * THE SIGN-IN PAGES UNDER THE STATUS BAR (authinset.mjs, CHECK 52, a pass):
+ * login, signup, forgot and reset in the iOS app, ar and en, at every
+ * iPhone's top inset, keyboard down and up: icon, title and scroller at or
+ * under the inset; the web and Android where they were.
+ *
  * Usage: node scripts/design-c/render.mjs --out DIR
  * Env: BEFORE (default http://127.0.0.1:3001), AFTER (default
  *      http://127.0.0.1:3000), CHROME, PUPPETEER_DIR, FONT_DIR (the
@@ -358,7 +363,7 @@
  * SHARDS (scripts/design-c/shards.mjs; design-c.yml runs nine at once):
  *      KF_DESIGN_C_SHARD=render-<i>-of-8 renders one slice of the jobs (the
  *      whole list is built first, then sliced), KF_DESIGN_C_SHARD=passes runs
- *      checks 38, 39 and 48 and no job; either writes <out>/shards/<spec>.json and
+ *      checks 38, 39, 48 and 52 and no job; either writes <out>/shards/<spec>.json and
  *      judges no run-wide check. `--merge DIR` (the gate) renders nothing: it
  *      refuses a missing, extra or foreign shard state in DIR, proves the
  *      slices are the job list, adds the counters up and runs the run-wide
@@ -382,6 +387,7 @@ import { ANDROID as ANDROID_UA, A360 as A360_VIEW } from './android360.mjs';
 import { sheetPortalRun, SP_KINDS } from './sheetportal.mjs';
 import { subjectDeleteRun, SD_KINDS, SD_WITNESSES, keepSubjectDeleteList } from './subjectdelete.mjs';
 import { consentScreens, consentStrings, consentScrimRun, CS_KINDS } from './consentscrim.mjs';
+import { authInsetRun, AI_KINDS } from './authinset.mjs';
 import { android360Screens, statRowCheck, statRowPlant, signupNoteCheck, signupNotePlant, signupTermPlant, chipCutPlant } from './android360.mjs';
 import { cameraScreens, cameraCheck, cameraPlant, sameCheck, STRAY, NO_STRAY } from './camera.mjs';
 import { voiceScreens, voiceExpect, voiceStubSrc, voiceMock, voiceAct, voiceCheck, voicePlant, voiceStackCheck, voiceStackPlant, keepVoiceList, voicePhraseCheck, voicePhrasePlant } from './voice.mjs';
@@ -713,9 +719,9 @@ if (args.includes('--list')) {
 if (SHARD) {
   const keep = SHARD.kind === 'render' ? new Set(sliceNames(ALL_NAMES, SHARD.i, SHARD.n)) : new Set();
   JOBS.splice(0, JOBS.length, ...JOBS.filter((j) => keep.has(j.name)));
-  console.log(`shard ${SHARD.spec}: ${JOBS.length} of ${ALL_NAMES.length} job(s)${SHARD.kind === 'passes' ? ', and the passes of checks 38, 39 and 48' : ''}; the run-wide checks are judged by the gate (--merge)`);
+  console.log(`shard ${SHARD.spec}: ${JOBS.length} of ${ALL_NAMES.length} job(s)${SHARD.kind === 'passes' ? ', and the passes of checks 38, 39, 48 and 52' : ''}; the run-wide checks are judged by the gate (--merge)`);
 }
-// The three browser passes (shards.mjs PASS_NAMES) run unsharded, or on the passes shard; never on a render shard or in the gate.
+// The four browser passes (shards.mjs PASS_NAMES) run unsharded, or on the passes shard; never on a render shard or in the gate.
 const RUN_PASSES = !MERGE_DIR && (!SHARD || SHARD.kind === 'passes');
 
 /**
@@ -1888,7 +1894,7 @@ if (MERGE_DIR) {
     for (const f of st.fontSets) fontSets.add(f);
     results.push(...st.results);
     if (st.passes) MERGED_PASSES = st.passes;
-    console.log(`merge: shard ${st.shard}: ${st.done.length} job(s), ${st.scalars.failures} failure(s)${st.passes ? ', checks 38, 39 and 48' : ''}`);
+    console.log(`merge: shard ${st.shard}: ${st.done.length} job(s), ${st.scalars.failures} failure(s)${st.passes ? ', checks 38, 39, 48 and 52' : ''}`);
   }
   results.sort((a, b) => JOB_INDEX.get(a.name) - JOB_INDEX.get(b.name));
   console.log(`merge: ${states.length} shard(s); the slices are the job list exactly: ${results.length} of ${ALL_NAMES.length} jobs, each once (sha256 of the names ${namesDigest(ALL_NAMES)}); every shard built BEFORE ${states[0].commits.before} and AFTER ${states[0].commits.after}`);
@@ -2173,7 +2179,7 @@ for (const job of MERGE_DIR ? [] : JOBS) {
   results.push(row);
 }
 // Check 38 (sheetportal.mjs): the subject settings sheet opened from the page, motion on. AFTER judged, BEFORE the witness.
-// In the gate the three passes (checks 38, 39 and 48) come from the passes shard, whose failures its state already counts.
+// In the gate the four passes (checks 38, 39, 48 and 52) come from the passes shard, whose failures its state already counts.
 const sheetPortal = MERGE_DIR ? MERGED_PASSES.sheetPortal : RUN_PASSES && (!ONLY || ONLY.test('sheet-portal'))
   ? await sheetPortalRun({ browser, sides: SIDES, out, font: { PIN, FONT_HOST, fontFiles, FAMILY, WEIGHTS }, ua: { APP, SAFARI, ANDROID: ANDROID_UA }, views: { PHONE, A360: A360_VIEW } })
   : null;
@@ -2196,6 +2202,12 @@ const consentScrim = MERGE_DIR ? MERGED_PASSES.consentScrim : RUN_PASSES && (!ON
   ? await consentScrimRun({ browser, sides: SIDES, out, font: { PIN, FONT_HOST, fontFiles, FAMILY, WEIGHTS }, ua: { APP, SAFARI }, views: { PHONE }, strings: STR48 })
   : null;
 if (consentScrim && !MERGE_DIR) failures += consentScrim.failures;
+// Check 52 (authinset.mjs): login, signup, forgot and reset in the iOS app start under the top inset on every iPhone,
+// keyboard down and up; the web and Android keep their place. AFTER judged, BEFORE the witness. A pass, as check 48.
+const authInset = MERGE_DIR ? MERGED_PASSES.authInset : RUN_PASSES && (!ONLY || ONLY.test('auth-inset'))
+  ? await authInsetRun({ browser, sides: SIDES, out, font: { PIN, FONT_HOST, fontFiles, FAMILY, WEIGHTS }, ua: { SAFARI, APP2: `${SAFARI} KnowFlowApp/2` } })
+  : null;
+if (authInset && !MERGE_DIR) failures += authInset.failures;
 if (browser) await browser.close();
 // A SHARD stops here: its counters go to the gate, which judges the tail below over every shard's sum.
 if (SHARD) {
@@ -2208,10 +2220,10 @@ if (SHARD) {
     scalars: { failures, dottedForced, authForced, askwForced, cameraForced, iapForced, priceForced, splitForced, adjacentForced },
     counters: { sampleForced, wholeForced, a360Forced, asksForced, shift22Seen, askpForced, pill22Seen, same22Forced, keepForced, sameSeen, voiceForced, stackForced, phraseForced, appleForced, rateForced, termsForced, shiftForced, offerForced, legalForced, pricingForced, mistakesForced, ssForced, skelForced, tapSeen, askcMain },
     fontSets: [...fontSets], results,
-    passes: SHARD.kind === 'passes' ? { sheetPortal, subjectDelete, consentScrim } : null,
+    passes: SHARD.kind === 'passes' ? { sheetPortal, subjectDelete, consentScrim, authInset } : null,
   };
   writeFileSync(join(out, 'shards', `${SHARD.spec}.json`), JSON.stringify(state) + '\n');
-  console.log(`\nshard ${SHARD.spec}: ${failures} failure(s) on AFTER across ${JOBS.length} screen(s)${state.passes ? ' and checks 38, 39 and 48' : ''}; the run-wide checks are judged by the gate`);
+  console.log(`\nshard ${SHARD.spec}: ${failures} failure(s) on AFTER across ${JOBS.length} screen(s)${state.passes ? ' and checks 38, 39, 48 and 52' : ''}; the run-wide checks are judged by the gate`);
   process.exit(failures ? 1 : 0);
 }
 if (fontSets.size !== 1) { console.log(`FAIL the pages loaded different static font sets: ${[...fontSets].join(' | ')}`); failures++; }
@@ -2384,6 +2396,17 @@ if (consentScrim) {
   const of = (side) => consentScrim.rows.filter((r) => r.side === side);
   console.log(`check 48: AFTER ${of('after').filter((r) => !r.findings.length).length} of ${of('after').length} case(s) without a finding; BEFORE (the witness, not judged) ${of('before').filter((r) => r.findings.length).length} of ${of('before').length} case(s) with a finding`);
 }
+// Check 52 (authinset.mjs): every forced kind ran and was caught on every AFTER case it ran on.
+for (const k of AI_KINDS) {
+  const c = authInset ? authInset.forced[k] : null;
+  if (!c || !c.ran) never(`check 52 was never forced for "${k}": no AFTER case of the sign-in pages ran it`);
+  else if (c.caught !== c.ran) never(`check 52 is blind for "${k}": caught on ${c.caught} of ${c.ran} AFTER case(s)`);
+  else console.log(`check 52 (the sign-in pages under the top inset in the iOS app), forced case "${k}": caught on ${c.caught} of ${c.ran} AFTER case(s)`);
+}
+if (authInset) {
+  const of = (side) => authInset.rows.filter((r) => r.side === side);
+  console.log(`check 52: AFTER ${of('after').filter((r) => !r.findings.length).length} of ${of('after').length} case(s) without a finding; BEFORE (the witness, not judged) ${of('before').filter((r) => r.findings.length).length} of ${of('before').length} case(s) with a finding`);
+}
 // Check 49 (homeshift.mjs): the forced 103 px push ran and was caught on every AFTER render of the shift screens.
 if (!shiftForced.ran) never('check 49 was never forced: no AFTER home render planted a push into the allowance card');
 else if (shiftForced.caught !== shiftForced.ran) never(`check 49 is blind: the planted ${SHIFT49_PX} px push was flagged on ${shiftForced.caught} of ${shiftForced.ran} AFTER render(s)`);
@@ -2399,7 +2422,7 @@ for (const k of OFFER50_KINDS) {
 }
 if (!sameSeen.compared) never('check 22 compared no screen');
 else console.log(`check 22 (shell 1, the web, and shell 2 without the plugin unchanged): ${sameSeen.same} of ${sameSeen.compared} screen(s) the same picture before and after; ${sameSeen.stray.length} of them by the stray bound (at most ${STRAY.max} pixel(s) over 3/255, none over ${STRAY.worst}/255): ${sameSeen.stray.join(', ') || 'none'}`);
-writeFileSync(join(out, 'report.json'), JSON.stringify({ fonts: { family: FAMILY, package: '@fontsource/rubik@5.2.5', weights: WEIGHTS, files: fontHashes }, results, sheetPortal: sheetPortal ? sheetPortal.rows : null, subjectDelete: subjectDelete ? subjectDelete.rows : null, consentScrim: consentScrim ? consentScrim.rows : null }, null, 2) + '\n');
+writeFileSync(join(out, 'report.json'), JSON.stringify({ fonts: { family: FAMILY, package: '@fontsource/rubik@5.2.5', weights: WEIGHTS, files: fontHashes }, results, sheetPortal: sheetPortal ? sheetPortal.rows : null, subjectDelete: subjectDelete ? subjectDelete.rows : null, consentScrim: consentScrim ? consentScrim.rows : null, authInset: authInset ? authInset.rows : null }, null, 2) + '\n');
 console.log(`\nfonts: one static set on every page (${[...fontSets][0]}), ${Object.keys(fontHashes).length} files hashed`);
 console.log(`${failures} failure(s) on AFTER across ${JOBS.length} screens (${JOBS.length * 2} renders)`);
 process.exit(failures ? 1 : 0);

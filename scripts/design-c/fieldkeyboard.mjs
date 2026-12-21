@@ -199,6 +199,8 @@ async function screen(browser, eng, side, kind, locale, v, isWeb) {
     const page = await ctx.newPage();
     // The shell as the page sees it: Capacitor says ios, and Apple's button is drawn.
     if (!isWeb) await page.addInitScript(appleStubSrc());
+    // Shell 2 as the head's boot script sees it (data-kf-store): login and sign-up clear the top inset only under it.
+    if (!isWeb && !k.q) await page.addInitScript(() => { const p = window.Capacitor; window.Capacitor = { ...p, isPluginAvailable: (n) => n === 'KnowFlowStore' || p.isPluginAvailable(n) }; });
     if (k.session) await page.addInitScript(sessionStub);
     const top = eng === 'chromium' && !isWeb ? v.top : 0;
     if (top) {

@@ -12,6 +12,9 @@
  *   2. Every fixed bar accounts for its inset: the mobile top bar and the
  *      marketing header for the top, the bottom tab bar for the bottom, and the
  *      dashboard canvas and the Ask screen's height for both.
+ *   3. Login and sign-up, which have no bar, start under the top inset in the
+ *      iOS app at rest, by one rule in globals.css that reaches the form both
+ *      pages draw; design-c's check 52 measures it.
  *
  * Tier 0: no network, no credential, no database, no app.
  *
@@ -67,8 +70,19 @@ const read = (p) => readFileSync(resolvePath(ROOT, p), 'utf8');
   check(/safe-area-inset-top/.test(siteHeader), 'the marketing header does not pad by safe-area-inset-top');
 }
 
+// 3. Login and sign-up.
+{
+  const css = read('src/app/globals.css').replace(/\r\n/g, '\n').replace(/\/\*[\s\S]*?\*\//g, '');
+  const rule = css.match(/\nhtml\[data-kf-store\]:not\(\[data-kf-keyboard="fields"\]\) \.kf-site\[data-kf-kb-page\] > form \{([^}]*)\}/)?.[1] ?? '';
+  check(/padding-top: max\(2\.5rem, calc\(env\(safe-area-inset-top\) \+ 0\.5rem\)\);/.test(rule), 'globals.css does not start login and sign-up under the top inset in the iOS app');
+  for (const p of ['login', 'signup']) {
+    const page = read(`src/app/[locale]/${p}/page.tsx`).replace(/\r\n/g, '\n');
+    check(/<div data-kf-kb-page="" className="kf-site [^"]*"[^>]*>\n\s*<ClayDefs \/>\n\s*<form /.test(page), `${p}: its form is not the direct child of .kf-site[data-kf-kb-page], so the top-inset rule does not reach it`);
+  }
+}
+
 if (failures.length === 0) {
-  console.log('PASS: viewport-fit=cover is declared and every fixed bar accounts for its safe-area inset.');
+  console.log('PASS: viewport-fit=cover is declared and every fixed bar and the sign-in pages account for their safe-area inset.');
   process.exit(0);
 }
 console.log(`FAIL: ${failures.length} problem(s)`);
