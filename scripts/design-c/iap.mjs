@@ -253,6 +253,25 @@ export function iapScreens(add, { APP, SAFARI, DESK, DESKTOP }, screens) {
     c(`limit-${kind}-app1`, path, { platform: 'native', state: 'limit' }, APP, { same: false, iap: { shell: 1, limit: kind, limitOn: false } });
     c(`limit-${kind}-web`, path, { platform: 'web', state: 'limit' }, SAFARI, { same: false, iap: { shell: 0, limit: kind, limitOn: false } });
   }
+  // D3 ITEM 1, CHECK 49 (homeshift.mjs): the home's Pro row decided before first paint. `?iap=live` mounts the
+  // in-app Pro context as the dashboard does, so the row follows the real (stubbed) KnowFlowStore plugin and the
+  // head's boot attribute; `store.stub` injects the plugin before the page loads (terms.mjs's stub, not
+  // `terms.stub`, which would run check 34). Main ignores `?iap=live` (it draws the preview row): none held to main.
+  const live = (home, stub, more = {}) => ({ same: false, shift: { want: 0 }, ...(stub ? { store: { stub: true } } : {}), iap: { shell: 2, home }, ...more });
+  c('home-entry-live-free-app2', H, { platform: 'native', state: 'full', iap: 'live' }, APP2, live(1, true));
+  c('home-entry-live-free-app2-360', H, { platform: 'native', state: 'full', iap: 'live' }, APP2, live(1, true, { view: A360 }));
+  c('home-entry-live-first-app2', H, { platform: 'native', iap: 'live' }, APP2, live(1, true));
+  c('home-entry-live-free-app2-nostub', H, { platform: 'native', state: 'full', iap: 'live' }, APP2, live(0, false));
+  // D3 ITEM 2, CHECK 50 (homeshift.mjs): the sample file refused at the subject limit (`?sample=limit`, 5 of 5
+  // subjects), with the subjects offer as the refusal's next sibling where #395 shows it (shell 2, free) and nowhere
+  // else. Check 24's limit branch judges the offer; check 17 (`sample: 'home'`) the button, on the free homes at 390 in the app only
+  // (no zero-state home at 360, on the web at 390 or with the Pro pill has been held to check 17's first view).
+  const sampleLimit = (shell, limitOn, more = {}) => ({ same: false, offer50: { limitOn }, ...more, iap: { shell, limit: 'subjects', limitOn, ...(more.iap || {}) } });
+  c('home-entry-sample-limit-app2', H, { platform: 'native', sample: 'limit' }, APP2, sampleLimit(2, true, { sample: 'home', iap: { home: 1 } }));
+  c('home-entry-sample-limit-app2-360', H, { platform: 'native', sample: 'limit' }, APP2, sampleLimit(2, true, { view: A360, iap: { home: 1 } }));
+  c('home-entry-sample-limit-pro-app2', H, { platform: 'native', sample: 'limit', plan: 'pro' }, APP2, sampleLimit(2, false, { iap: { home: 0, proPill: true } }));
+  c('home-entry-sample-limit-app1', H, { platform: 'native', sample: 'limit' }, APP, sampleLimit(1, false, { sample: 'home' }));
+  c('home-entry-sample-limit-web', H, { platform: 'web', sample: 'limit' }, SAFARI, sampleLimit(0, false));
   return APP2;
 }
 

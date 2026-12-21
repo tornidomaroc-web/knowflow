@@ -11,10 +11,12 @@ import { AI_CONSENT_REFUSAL } from '@/lib/ai-consent';
 import { useTranslation, type Locale } from '@/lib/i18n';
 import { purchaseLinksAllowed } from '@/lib/platform';
 import { SAMPLE_SUBJECT_LIMIT, sampleAskHref } from '@/lib/sample-file';
+import { FREE_LIMITS, PRO_LIMITS } from '@/lib/limits';
+import { ProLimitOffer } from '@/components/iap/ProOffer';
 import { isSubjectId } from '@/lib/subject-create';
 
 /** PREVIEW ONLY (the design previews): the card frozen in one of its states, with no request. */
-export type SamplePreviewState = 'adding' | 'declined' | 'failed';
+export type SamplePreviewState = 'adding' | 'declined' | 'failed' | 'limit' | 'limit-pro';
 
 /**
  * "TRY WITH A SAMPLE FILE" (audit cause 9, docs/plans/sample-file.md).
@@ -38,12 +40,6 @@ export function SampleFileButton({ locale, preview }: { locale: Locale; preview?
   const router = useRouter();
   const { ensure: ensureAiConsent } = useAiConsent();
   const [adding, setAdding] = useState(preview === 'adding');
-  const [notice, setNotice] = useState<{ kind: 'declined' | 'failed' | 'limit' | 'exists'; text: string } | null>(
-    preview === 'declined' ? { kind: 'declined', text: t.dashboard.aiConsent.declined }
-      : preview === 'failed' ? { kind: 'failed', text: home.sampleFailed }
-        : null
-  );
-
   const limitText = (limit: unknown, tier: unknown) => {
     // The new-subject page's own sentence, tier-correct; inside the app no plan is named.
     const k = t.dashboard.newKb;
@@ -51,6 +47,14 @@ export function SampleFileButton({ locale, preview }: { locale: Locale; preview?
     const upgrade = tier !== 'pro' && purchaseLinksAllowed(platform) ? ' ' + k.errorLimitUpgrade : '';
     return template.replace('{limit}', String(limit)) + upgrade;
   };
+
+  const [notice, setNotice] = useState<{ kind: 'declined' | 'failed' | 'limit' | 'exists'; text: string } | null>(
+    preview === 'declined' ? { kind: 'declined', text: t.dashboard.aiConsent.declined }
+      : preview === 'failed' ? { kind: 'failed', text: home.sampleFailed }
+        : preview === 'limit' ? { kind: 'limit', text: limitText(FREE_LIMITS.knowledge_bases, 'free') }
+          : preview === 'limit-pro' ? { kind: 'limit', text: limitText(PRO_LIMITS.knowledge_bases, 'pro') }
+          : null
+  );
 
   const press = async () => {
     if (adding || preview) return;
@@ -115,6 +119,11 @@ export function SampleFileButton({ locale, preview }: { locale: Locale; preview?
           <LatinText text={keepTogether(notice.text)} />
         </p>
       )}
+      {/* D3 item 2: under the subject-limit refusal, the same Pro offer as the
+          new-subject form shows under the same limit (#395), beside the red
+          box, never inside the <p>. It draws itself only at shell 2, free,
+          with the store plugin (useOfferVisible); nowhere else. */}
+      {notice?.kind === 'limit' && <ProLimitOffer kind="subjects" className="mt-0" />}
     </div>
   );
 }

@@ -29,3 +29,24 @@ export function storeBridge(): NativeCall | null {
   const native = C.nativePromise;
   return (method, options) => native(IAP_PLUGIN, method, options ?? {});
 }
+
+/**
+ * THE HOME'S PRO ROW, DECIDED BEFORE FIRST PAINT (D3 item 1).
+ *
+ * The iOS shell injects the Capacitor bridge and every registered plugin's
+ * header at document start (WKUserScript `.atDocumentStart`; KnowFlowStore is
+ * registered in MainViewController's capacitorDidLoad, before the first
+ * load), so an inline script in <head> sees the same answer `storeBridge()`
+ * gives after mount. This one sets `data-kf-store` on <html> when that answer
+ * is yes; globals.css shows `[data-kf-home-pro]` only under it, so the row is
+ * in the server markup and visible from the first frame on the iOS app, and
+ * display:none from the first frame everywhere else: the cards below it never
+ * move. React never renders the attribute, so it never resets it (the
+ * data-theme rule, src/lib/theme.ts), and it survives in-app navigation.
+ *
+ * The predicate is `storeBridge`'s, test for test (scripts/verify-pro-entry.mjs
+ * runs both over the same stubs and requires the same answer).
+ */
+export const STORE_ATTRIBUTE = 'data-kf-store';
+
+export const STORE_BOOT_SCRIPT = `(function(){try{var C=window.Capacitor;if(C&&C.isNativePlatform&&C.isNativePlatform()&&(!C.getPlatform||C.getPlatform()==='ios')&&C.isPluginAvailable&&C.isPluginAvailable('${IAP_PLUGIN}')&&C.nativePromise){document.documentElement.setAttribute('${STORE_ATTRIBUTE}','')}}catch(e){}})()`;

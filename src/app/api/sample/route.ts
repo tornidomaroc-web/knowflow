@@ -3,6 +3,7 @@ import path from 'node:path';
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { checkKBLimit } from '@/lib/limits-server';
+import { PRO_LIMITS, subjectLimitRefusal } from '@/lib/limits';
 import { AI_CONSENT_REFUSAL, aiConsentRefusalMessage, hasAiConsent } from '@/lib/ai-consent';
 import { resolveLocale, useTranslation as dictionaryFor, type Locale } from '@/lib/i18n';
 import { documentStorageKey } from '@/lib/storage-key';
@@ -138,6 +139,16 @@ export async function POST(request: Request) {
         .insert({ user_id: user.id, name: home.sampleSubjectName, description: null, language: lang })
         .select('id')
         .single();
+      // KF001: the database's own subject limit (20261221_subject_limit.sql)
+      // refused it, e.g. another request made the 5th meanwhile: the same
+      // refusal as the check above, with the limit the database applied.
+      const dbLimit = subjectLimitRefusal(kbError, limit.limit);
+      if (dbLimit !== null) {
+        return NextResponse.json(
+          { success: false, code: SAMPLE_SUBJECT_LIMIT, limit: dbLimit, tier: dbLimit === PRO_LIMITS.knowledge_bases ? 'pro' : 'free' },
+          { status: 403 }
+        );
+      }
       if (kbError || !createdKb) {
         console.error('Sample: the subject insert failed:', kbError?.message);
         return NextResponse.json({ success: false, code: SAMPLE_FAILED }, { status: 500 });

@@ -16,8 +16,11 @@ import { postVerify, syncPending, type NativeCall } from '@/lib/iap/flow';
  * Inside, every purchase control ALSO needs the native plugin
  * (`useStore()`), read after mount: the server cannot know whether this web
  * view has it (the Android shell sends `KnowFlowApp/2` and has none), so
- * nothing purchase-related is in the server markup; it appears once the
- * plugin answers.
+ * every purchase control but one appears once the plugin answers. The one is
+ * the home's Pro row (HomeProOffer, D3 item 1): it is in the server markup
+ * and shown by CSS only under html[data-kf-store], which the head's boot
+ * script sets before paint where the plugin answers (src/lib/iap/bridge.ts),
+ * so it never moves the cards; elsewhere it is display:none, then removed.
  */
 interface IapContextValue {
   userId: string;
@@ -31,10 +34,14 @@ interface IapContextValue {
 
 const IapContext = createContext<IapContextValue | null>(null);
 
-export function IapProvider({ userId, offer, locale, offerLabel, preview, children }: IapContextValue & { children: ReactNode }) {
+export function IapProvider({ userId, offer, locale, offerLabel, preview, sync = true, children }: IapContextValue & {
+  /** Design previews in live mode only (PreviewIap `live`): false skips the launch sync. */
+  sync?: boolean;
+  children: ReactNode;
+}) {
   return (
     <IapContext.Provider value={{ userId, offer, locale, offerLabel, preview }}>
-      {!preview && <IapSync />}
+      {!preview && sync && <IapSync />}
       {children}
     </IapContext.Provider>
   );
