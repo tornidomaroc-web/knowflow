@@ -90,7 +90,7 @@ export function RenameMaterialFields({
         ) : null}
       </div>
       <p className="text-xs text-muted-foreground">{labels.hint}</p>
-      <div className="flex flex-wrap gap-2 pt-1">
+      <div data-kf-kb-action="" className="flex flex-wrap gap-2 pt-1">
         <Button size="sm" onClick={onSave} disabled={busy || value.trim() === ''}>
           {busy ? labels.saving : labels.saveButton}
         </Button>

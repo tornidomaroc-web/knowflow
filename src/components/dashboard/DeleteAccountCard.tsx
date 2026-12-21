@@ -307,7 +307,7 @@ export function DeleteAccountCard({ labels, homeHref, showBillingNote, appleNote
               />
             </>
           )}
-          <div className="flex flex-wrap gap-2">
+          <div data-kf-kb-action="" className="flex flex-wrap gap-2">
             <Button variant="danger" onClick={onConfirm} disabled={busy || (!appleWay && typed.trim() === '')}>
               {busy ? labels.deleting : labels.confirmButton}
             </Button>

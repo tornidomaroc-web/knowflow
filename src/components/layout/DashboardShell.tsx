@@ -71,6 +71,8 @@ export function DashboardShell({
         (0.75rem + 4.25rem + a 0.5rem gap) plus the bottom inset.
       */}
       <main
+        // The app's text fields with the keyboard up (src/lib/field-keyboard.ts).
+        data-kf-kb-page={native ? '' : undefined}
         className={cn(
           'min-h-screen bg-background p-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] text-foreground md:ms-60 md:p-8',
           // Big item 10, Ask follow-up 2: inside the app the breath under the

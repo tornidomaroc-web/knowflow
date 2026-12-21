@@ -376,6 +376,13 @@ jobs:
       - name: Verify the Ask keyboard-up layout (rule, wiring, CSS, proofs)
         run: node --experimental-strip-types scripts/verify-ask-keyboard.mjs
 
+      # Big item 10, B3: the app's other text fields with the keyboard up: the
+      # scroll rule, where the watcher runs, the marks each screen carries, the
+      # CSS, and that check 51 and the simulator cycles judge it. It also builds
+      # the signed-in run's step list from the workflow's own text.
+      - name: Verify the text-field keyboard-up layout (rule, wiring, CSS, proofs)
+        run: node --experimental-strip-types scripts/verify-field-keyboard.mjs
+
       # Sign in with Apple, item 4f PR 1 (native, app only, no web OAuth): the plugin
       # gate, the nonce, signInWithIdToken and the first-sign-in name, the ES256 client
       # secret, the code exchange and revoke against stubs (wrong sub, expired code,

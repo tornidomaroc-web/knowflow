@@ -36,6 +36,12 @@ name: ios-signed-in
 # 52b4f69 failed five of them (run 50442251283: scrollTop 403, the tab bar
 # and 46 pt under the composer); keyboard_proof.py --self-test holds that.
 #
+# THE OTHER TEXT FIELDS (big item 10, B3; src/lib/field-keyboard.ts): login,
+# sign-up, the new-subject form and a subject's settings sheet run a cycle of
+# their own (kbl-, kbs-, kbn-, kbt- steps): the focused field and the button
+# that finishes the form are both whole above the keyboard, the page has not
+# moved, nothing is under the clock, and the close gives everything back.
+#
 # SECRETS, AND WHERE THEY CAN BE READ. The reviewer account's e-mail and
 # password are the two secrets of the GitHub environment `reviewer`, which
 # deploys from `main` alone (gh api repos/{owner}/{repo}/environments/reviewer:
@@ -362,6 +368,36 @@ jobs:
           python3 scripts/ios/keyboard_proof.py --insert ask "$RUNNER_TEMP/steps.json" --after ask-voice
           # Ask follow-up 8: the same on the Arabic Ask screen (kbar- steps).
           python3 scripts/ios/keyboard_proof.py --insert ask "$RUNNER_TEMP/steps.json" --after ar-ask --prefix kbar
+          # Big item 10, B3: the app's other text fields. Login's own form
+          # before the sign-in, then sign-up and back, the new-subject form and
+          # a subject's settings sheet (closed with Cancel). Fields are focused
+          # and let go; nothing is typed, sent or saved in these steps.
+          python3 scripts/ios/keyboard_proof.py --insert login "$RUNNER_TEMP/steps.json" --after apple-login --prefix kbl
+          python3 - "$RUNNER_TEMP/steps.json" <<'PY'
+          import json, sys
+          p = sys.argv[1]
+          steps = json.load(open(p, encoding="utf-8"))
+          tap = lambda sel, what: "(function(){var a=document.querySelector(" + json.dumps(sel) + ");if(!a){return 'no " + what + "'}a.click();return 'clicked " + what + "'})()"
+          def after(name, new):
+              at = [s["name"] for s in steps].index(name) + 1
+              steps[at:at] = new
+          after("kbl-clean", [
+              {"name": "to-signup", "until": "/(en|ar)/signup$", "wait": 2500, "js": tap("[data-kf-create-account]", "create account")},
+              {"name": "back-to-login", "until": "/(en|ar)/login$", "wait": 2500, "js": tap('form a[href$="/login"]', "the login link")},
+          ])
+          after("subjects", [
+              {"name": "to-new-subject", "until": "/dashboard/knowledge/new$", "wait": 4000, "js": "(function(){location.assign('/en/dashboard/knowledge/new');return 'assigned the new-subject form'})()"},
+              {"name": "back-to-subjects", "until": "/dashboard/knowledge$", "wait": 5000, "js": "(function(){location.assign('/en/dashboard/knowledge');return 'assigned the subjects'})()"},
+          ])
+          after("subject", [
+              {"name": "sheet-open", "wait": 1500, "js": tap("[data-kf-subject-settings]", "the subject settings")},
+              {"name": "sheet-close", "wait": 1500, "js": "(function(){var s=document.querySelector('[data-kf-subject-save]');if(!s){return 'no sheet'}s.parentElement.querySelector('button').click();return 'clicked cancel'})()"},
+          ])
+          json.dump(steps, open(p, "w", encoding="utf-8"), ensure_ascii=False)
+          PY
+          python3 scripts/ios/keyboard_proof.py --insert signup "$RUNNER_TEMP/steps.json" --after to-signup --prefix kbs
+          python3 scripts/ios/keyboard_proof.py --insert new "$RUNNER_TEMP/steps.json" --after to-new-subject --prefix kbn
+          python3 scripts/ios/keyboard_proof.py --insert sheet "$RUNNER_TEMP/steps.json" --after sheet-open --prefix kbt
           steps=$(base64 < "$RUNNER_TEMP/steps.json" | tr -d '\n')
           xcrun simctl install "$UDID" "$APP_PATH"
           data=$(xcrun simctl get_app_container "$UDID" com.knowflow.app data)
@@ -379,7 +415,9 @@ jobs:
           # 540: the web keyboard (iOS 1.1.1) added seven readings. Ask follow-up
           # 8 adds nine more (a range step, then the Arabic cycle), about 13 s;
           # run 50442251283 took about 405 s of the 540.
-          for i in $(seq 1 540); do
+          # 840: the other text fields (B3) add four cycles and six moves, 42
+          # steps, about 130 s; run 50731290619 took about 425 s before them.
+          for i in $(seq 1 840); do
             f=$(sf smoke.jsonl); n=0; [ -n "$f" ] && n=$(wc -l < "$f" | tr -d ' ')
             if [ "$n" -gt "$seen" ]; then
               seen=$n
@@ -563,6 +601,13 @@ jobs:
           for ok, msg, _ in keyboard_checks(by, "kbar"):
               need(ok, msg)
           need(re.search(r"/ar/dashboard/agent$", url(P("kbar-after"))), f"the keyboard cycle ran on the Arabic Ask screen: {P('kbar-after').get('href')}")
+          # Big item 10, B3: login, sign-up, the new-subject form and the subject
+          # settings sheet, each with its keyboard up on the screen it names.
+          from keyboard_proof import field_checks
+          for prefix, kind, path in (("kbl", "login", r"/(en|ar)/login$"), ("kbs", "signup", r"/(en|ar)/signup$"), ("kbn", "new", r"/en/dashboard/knowledge/new$"), ("kbt", "sheet", r"/dashboard/knowledge/[0-9a-f-]{36}$")):
+              for ok, msg, _ in field_checks(by, prefix, kind):
+                  need(ok, msg)
+              need(re.search(path, url(P(f"{prefix}-after"))), f"the {kind} keyboard cycle ran on its screen: {P(f'{prefix}-after').get('href')}")
           # Step Wording-1: the legal and site twins and the main screens in
           # Arabic too, each read on the page it was sent to (a bounce to the
           # login page would read clean and prove nothing).

@@ -76,7 +76,7 @@ const si = read('.github/workflows/ios-signed-in.yml');
 }
 check(/python3 scripts\/ios\/keyboard_proof\.py --insert ask "\$RUNNER_TEMP\/steps\.json" --after ask-voice\n/.test(si) && si.indexOf('--after ask-voice\n') < si.indexOf('steps=$(base64 < "$RUNNER_TEMP/steps.json"'), 'ios-signed-in writes the Ask keyboard steps in after ask-voice, before it encodes them');
 check(/from keyboard_proof import checks as keyboard_checks\n\s*for ok, msg, _ in keyboard_checks\(by\):\n\s*need\(ok, msg\)/.test(si) && /the keyboard cycle ran on the English Ask screen/.test(si), 'ios-signed-in asserts keyboard_proof.checks, on the English Ask screen');
-check((si.match(/keyboard_proof\.py --insert/g) || []).length === 2 && /keyboard_proof\.py --insert ask "\$RUNNER_TEMP\/steps\.json" --after ar-ask --prefix kbar\n\s*steps=\$\(base64/.test(si), 'ios-signed-in runs the keyboard cycle twice, on the English and the Arabic Ask screen (the screens scenario only)');
+check((si.match(/keyboard_proof\.py --insert ask/g) || []).length === 2 && /keyboard_proof\.py --insert ask "\$RUNNER_TEMP\/steps\.json" --after ar-ask --prefix kbar\n/.test(si) && si.indexOf('--after ar-ask --prefix kbar\n') < si.indexOf('steps=$(base64 < "$RUNNER_TEMP/steps.json"'), 'ios-signed-in runs the keyboard cycle twice, on the English and the Arabic Ask screen (the screens scenario only)');
 check(/for ok, msg, _ in keyboard_checks\(by, "kbar"\):\n\s*need\(ok, msg\)/.test(si) && /the keyboard cycle ran on the Arabic Ask screen/.test(si), 'ios-signed-in asserts the Arabic cycle too');
 
 // 4. The asserter's self-test.

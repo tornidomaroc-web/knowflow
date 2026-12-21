@@ -20,6 +20,11 @@ name: ask-pills-webkit
 # scripts/ios/keyboard_proof.py, the simulator run's own asserter, judges it.
 # Its header says what is drawn and what only a simulator or a phone proves.
 #
+# CHECK 51 (big item 10, B3): every other text-field screen of the app with
+# the keyboard up (login, sign-up, forgot, reset, new subject, the subject
+# settings sheet, delete account, a file's rename), the same way, in the same
+# job: scripts/design-c/fieldkeyboard.mjs. Its header says what is drawn.
+#
 # NO SECRET. The Supabase values are placeholders pointing at a closed local
 # port: the preview routes make no Supabase call. Nothing is deployed and no
 # production data is read. Linux only.
@@ -39,6 +44,24 @@ on:
       - 'scripts/design-c/askpills-webkit.mjs'
       - 'scripts/design-c/askkeyboard.mjs'
       - 'scripts/ios/keyboard_proof.py'
+      - 'scripts/design-c/fieldkeyboard.mjs'
+      - 'src/lib/field-keyboard.ts'
+      - 'src/components/platform/FieldKeyboard.tsx'
+      - 'src/components/ui/Sheet.tsx'
+      - 'src/components/ui/Input.tsx'
+      - 'src/components/materials/SubjectSettings.tsx'
+      - 'src/components/materials/RenameMaterialControl.tsx'
+      - 'src/components/dashboard/DeleteAccountCard.tsx'
+      - 'src/app/*/layout.tsx'
+      - 'src/components/auth/**'
+      - 'src/app/*/preview/new-subject/**'
+      - 'src/app/*/preview/subject/**'
+      - 'src/app/*/preview/settings/**'
+      - 'src/app/*/login/**'
+      - 'src/app/*/signup/**'
+      - 'src/app/*/forgot-password/**'
+      - 'src/app/*/reset-password/**'
+      - 'src/app/*/dashboard/knowledge/new/**'
       - '.github/workflows/ask-pills-webkit.yml'
   workflow_dispatch:
     inputs:
@@ -132,6 +155,23 @@ jobs:
         run: |
           python3 scripts/ios/keyboard_proof.py --self-test | tail -n 1
           node scripts/design-c/askkeyboard.mjs --out "$RUNNER_TEMP/ask-keyboard"
+
+      # The app's other text-field screens: the same servers, its own report.
+      - name: Check 51, the other text-field screens with the keyboard up, on both sides
+        if: ${{ !cancelled() }}
+        working-directory: after
+        env:
+          PW_DIR: ${{ runner.temp }}/pw
+        run: node scripts/design-c/fieldkeyboard.mjs --out "$RUNNER_TEMP/field-keyboard"
+
+      - name: Keep the field keyboard report and renders
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: field-keyboard
+          path: ${{ runner.temp }}/field-keyboard
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Keep the keyboard report and renders
         if: always()

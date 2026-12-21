@@ -71,6 +71,26 @@ A kb-range step then asks the page to scroll as far as it goes and puts it
 back: printed as information (what a programmatic scroll may do under a
 keyboard is WebKit's; the drag is AskScrollLock's and design-c check 42's).
 
+THE OTHER TEXT FIELDS (big item 10, B3; src/lib/field-keyboard.ts). A kind of
+FIELD_KINDS (login, signup, new, sheet, forgot, reset, delete, rename) names
+one screen's fields and the button that finishes them. Its cycle marks them
+(`-pick`), focuses the first, reads, focuses the last WITHOUT closing the
+keyboard, reads again (`-open2`), and closes; it never types and never taps the
+button. `field_checks(by, prefix, kind)`:
+  valid       as above, for both fields;
+  page        the page did not move: a fixed top:0 marker is where it was and
+              visualViewport.offsetTop is 0;
+  field       the focused field is whole between the top inset and the
+              keyboard, and nothing covers its middle;
+  button      so is the button;
+  statusbar   nothing of the page is under the clock: what scrolls starts
+              under the inset, or the app's own scrim covers it;
+  nogap       what scrolls ends at the keyboard, 0 to GAP_MAX;
+  tabgone     below 768 pt wide the tab bar is not drawn;
+  titlewhole  a title the screen keeps ([data-kf-kb-title]) is whole or gone;
+and after the close, always (a tall page too, which `checks` lets off):
+  innerH, fixed, tab, scroll, title, fieldback, closed, cleared.
+
 A second cycle takes a prefix (`--prefix kbar`, the Arabic Ask screen): the
 steps are then kbar-before ... and `checks(by, "kbar")` reads them.
 
@@ -86,7 +106,10 @@ judges its drawn keyboard with these same assertions, not a copy of them.
 
 Usage:
   python3 scripts/ios/keyboard_proof.py --insert smoke|ask STEPS.json --after STEP [--prefix kbar]
+  python3 scripts/ios/keyboard_proof.py --insert login|signup|new|sheet|... STEPS.json --after STEP --prefix P
   python3 scripts/ios/keyboard_proof.py --judge FILE
+  python3 scripts/ios/keyboard_proof.py --judge-fields FILE   ({case: {"kind": KIND, "by": {step: ...}}})
+  python3 scripts/ios/keyboard_proof.py --field-js   ({kind: {"pick": js, "focus": js, "focus2": js or null}})
   python3 scripts/ios/keyboard_proof.py --read-js   (the reading, as the steps run it)
   python3 scripts/ios/keyboard_proof.py --self-test
 """
@@ -117,17 +140,24 @@ READ = (
     "var t=mk('kf-kb-top','position:fixed;top:0;left:0;width:1px;height:1px;box-sizing:content-box;padding-top:env(safe-area-inset-top);visibility:hidden;pointer-events:none');"
     "var b=mk('kf-kb-bottom','position:fixed;bottom:0;left:0;width:1px;height:1px;visibility:hidden;pointer-events:none');"
     "var se=document.scrollingElement||document.documentElement;var vv=window.visualViewport;"
-    "var h=document.querySelector('main h1.kf-title')||document.querySelector('main h1')||document.querySelector('h1');var hr=h?h.getBoundingClientRect():null;"
+    "var h=document.querySelector('[data-kf-kb-title]')||document.querySelector('main h1.kf-title')||document.querySelector('main h1')||document.querySelector('h1');var hr=h?h.getBoundingClientRect():null;"
     "var tb=document.querySelector('nav.kf-tabbar');var tr=tb?tb.getBoundingClientRect():null;"
     "var a=document.activeElement;"
     "var st=parseFloat(getComputedStyle(t).paddingTop);"
     "var col=document.querySelector('[data-kf-ask-col]');var cr=col?col.getBoundingClientRect():null;"
     "var cp=document.querySelector('[data-kf-ask-col] [data-kf-composer]');var pr=cp?cp.getBoundingClientRect():null;"
     "var th=document.querySelector('[data-kf-ask-col] [data-kf-thread]');var hh=th?th.getBoundingClientRect():null;"
+    "var rc=function(e){return e?e.getBoundingClientRect():null};"
+    "var hit=function(e,q){if(!e||!q){return null}var x=document.elementFromPoint(q.left+q.width/2,q.top+q.height/2);return !!x&&(x===e||e.contains(x))};"
+    "var fl=a&&a.hasAttribute&&a.hasAttribute('data-kf-proof-field')?a:document.querySelector('[data-kf-proof-field]');var fr=rc(fl);"
+    "var bt=document.querySelector('[data-kf-proof-button]');var br=rc(bt);"
+    "var sc=document.querySelector('[data-kf-kb-on]');var sr=rc(sc);var tfr=rc(document.querySelector('.kf-topfade'));"
     "return JSON.stringify({innerH:innerHeight,screenH:screen.height,vvH:vv?vv.height:null,scrollTop:se.scrollTop,scrollH:se.scrollHeight,"
     "fixedTop:t.getBoundingClientRect().top,fixedBottom:b.getBoundingClientRect().bottom,titleTop:hr?hr.top:null,tabBottom:tr?tr.bottom:null,"
     "innerW:innerWidth,vvTop:vv?vv.offsetTop:null,safeTop:isNaN(st)?null:st,colTop:cr?cr.top:null,compTop:pr?pr.top:null,compBottom:pr?pr.bottom:null,"
-    "threadTop:hh?hh.top:null,threadH:hh?hh.height:null,threadScroll:th?th.scrollTop:null,titleH:hr?hr.height:null,tabH:tr?tr.height:null,kbOn:document.documentElement.hasAttribute('data-kf-keyboard'),"
+    "threadTop:hh?hh.top:null,threadH:hh?hh.height:null,threadScroll:th?th.scrollTop:null,titleH:hr?(getComputedStyle(h).visibility==='hidden'?0:hr.height):null,tabH:tr?tr.height:null,kbOn:document.documentElement.hasAttribute('data-kf-keyboard'),"
+    "fldTop:fr?fr.top:null,fldBottom:fr?fr.bottom:null,fldHit:hit(fl,fr),btnTop:br?br.top:null,btnBottom:br?br.bottom:null,btnHit:hit(bt,br),"
+    "scopeTop:sr?sr.top:null,scopeBottom:sr?sr.bottom:null,scopeOn:!!sc,fadeTop:tfr?tfr.top:null,fadeH:tfr?tfr.height:null,titleKept:!!(h&&h.hasAttribute('data-kf-kb-title')),"
     "active:a?a.tagName+(a.id?'#'+a.id:''):null,path:location.pathname})"
     "}catch(e){return JSON.stringify({error:String(e)})}})()"
 )
@@ -144,6 +174,49 @@ FOCUS = {
     "ask": "(function(){var t=document.querySelector('[data-kf-composer] textarea');if(!t){return 'no composer textarea'}t.focus();return 'focused '+(document.activeElement===t)})()",
 }
 
+# One screen's fields (the first and the last in the form) and the button that
+# finishes them. The selectors are the screens' own, never the fix's markers,
+# so main's page is read the same way.
+FIELD_KINDS = {
+    "login": ("form input", "form button[type=submit]"),
+    "signup": ("form input", "form button[type=submit]"),
+    "forgot": ("form input", "form button[type=submit]"),
+    "reset": ("form input", "form button[type=submit]"),
+    "new": ("main form input,main form textarea", "main form button[type=submit]"),
+    "sheet": ("[role=dialog] [data-kf-subject-name]", "[role=dialog] [data-kf-subject-save]"),
+    "delete": ("#confirm-email", "[data-kf-delete-card] button"),
+    "rename": ("[data-rename-row] input", None),
+}
+
+
+def pick_js(kind):
+    fields, button = FIELD_KINDS[kind]
+    # Delete's own button takes no touch until the address is typed, so its row is read.
+    # The rename panel's Save: the first button of the panel the field is in.
+    b = f"document.querySelector({json.dumps(button)})" if button else "f[0].closest('.kf-well').querySelector('button')"
+    return (
+        "(function(){var f=Array.prototype.slice.call(document.querySelectorAll(" + json.dumps(fields) + "));"
+        "if(!f.length){return 'no field'}" + ("f=[f[0]];" if kind == "rename" else "") +
+        "var b=" + b + ";if(!b){return 'no button'}" + ("b=b.parentElement;" if kind == "delete" else "") +
+        "f[0].setAttribute('data-kf-proof-field','1');if(f.length>1){f[f.length-1].setAttribute('data-kf-proof-field','2')}"
+        "b.setAttribute('data-kf-proof-button','');return 'picked '+f.length})()"
+    )
+
+
+def focus_js(n):
+    return (
+        "(function(){var t=document.querySelector('[data-kf-proof-field=\"" + str(n) + "\"]');"
+        "if(!t){return 'no field'}t.focus();return 'focused '+(document.activeElement===t)})()"
+    )
+
+
+TWO_FIELDS = ("login", "signup", "new")
+
+UNPICK = (
+    "(function(){Array.prototype.slice.call(document.querySelectorAll('[data-kf-proof-field],[data-kf-proof-button]')).forEach(function(e){"
+    "e.removeAttribute('data-kf-proof-field');e.removeAttribute('data-kf-proof-button')});"
+)
+
 # How far the page goes when asked to scroll, with the keyboard up; put back.
 RANGE = (
     "(function(){try{var se=document.scrollingElement||document.documentElement;var y=se.scrollTop;window.scrollTo(0,100000);var r=se.scrollTop;window.scrollTo(0,y);"
@@ -155,9 +228,31 @@ BLUR = "(function(){var a=document.activeElement;if(a&&a.blur){a.blur()}return '
 CLEAN = "(function(){var n=0;Array.prototype.slice.call(document.querySelectorAll('[data-kf-kb]')).forEach(function(e){e.remove();n++});return 'removed '+n})()"
 
 
+def field_steps(kind, p):
+    out = [
+        {"name": f"{p}-pick", "wait": 300, "js": pick_js(kind)},
+        {"name": f"{p}-before", "wait": 800, "js": READ},
+        {"name": f"{p}-focus", "wait": 2500, "js": focus_js(1)},
+        {"name": f"{p}-open", "wait": 300, "js": READ},
+    ]
+    if kind in TWO_FIELDS:
+        out += [
+            {"name": f"{p}-focus2", "wait": 1500, "js": focus_js(2)},
+            {"name": f"{p}-open2", "wait": 300, "js": READ},
+        ]
+    return out + [
+        {"name": f"{p}-blur", "wait": 2500, "js": BLUR},
+        {"name": f"{p}-after", "wait": 300, "js": READ},
+        {"name": f"{p}-after-idle", "wait": 1500, "js": READ},
+        {"name": f"{p}-clean", "wait": 300, "js": UNPICK + CLEAN[len("(function(){"):]},
+    ]
+
+
 def steps(kind, prefix="kb"):
+    if kind in FIELD_KINDS:
+        return field_steps(kind, prefix)
     if kind not in FOCUS:
-        raise SystemExit(f"unknown kind {kind!r}: smoke or ask")
+        raise SystemExit(f"unknown kind {kind!r}: smoke, ask or one of {', '.join(FIELD_KINDS)}")
     p = prefix
     out = []
     if kind == "smoke":
@@ -266,6 +361,49 @@ def checks(by, prefix="kb"):
     return out
 
 
+def field_checks(by, p, kind):
+    """One field cycle of the app's other text-field screens (FIELD_KINDS)."""
+    b, a, i = (_r(by, f"{p}-{n}") for n in ("before", "after", "after-idle"))
+    out = []
+    pairs = [("focus", "open", "the first field")]
+    if kind in TWO_FIELDS:
+        pairs.append(("focus2", "open2", "the last field"))
+    phone = _num(b.get("innerW")) and b["innerW"] < PHONE_BELOW
+    for fstep, ostep, who in pairs:
+        o = _r(by, f"{p}-{ostep}")
+        focus = str((by.get(f"{p}-{fstep}") or {}).get("result", ""))
+        w = f"{p} ({kind}, {who})."
+        vis, inset = o.get("vvH"), o.get("safeTop")
+        drop = b["vvH"] - vis if _num(b.get("vvH")) and _num(vis) else None
+        out.append((focus == "focused true" and drop is not None and drop >= MIN_DROP, f"{w} a web keyboard is up for it: {focus}; visualViewport {b.get('vvH')} -> {vis} (drop {drop}, needs >= {MIN_DROP})", "valid"))
+        out.append((_same(o.get("fixedTop"), b.get("fixedTop")) and _same(o.get("vvTop"), 0), f"{w} the page has not moved: a fixed top:0 marker {b.get('fixedTop')} -> {o.get('fixedTop')}, visualViewport.offsetTop {o.get('vvTop')}", "page"))
+        for name, t, e, h in (("field", "fldTop", "fldBottom", "fldHit"), ("button", "btnTop", "btnBottom", "btnHit")):
+            whole = all(_num(v) for v in (o.get(t), o.get(e), vis, inset)) and o[t] >= inset - TOL and o[e] <= vis + TOL and o[e] > o[t]
+            out.append((whole and o.get(h) is True, f"{w} ...the {name} is whole and uncovered between the inset {inset} and the keyboard at {vis}: {o.get(t)} to {o.get(e)}, reachable {o.get(h)}", name))
+        scrim = _same(o.get("fadeTop"), 0) and _num(o.get("fadeH")) and _num(inset) and o["fadeH"] >= inset - TOL
+        under = _num(o.get("scopeTop")) and _num(inset) and o["scopeTop"] >= inset - TOL
+        out.append((under or (scrim and kind != "sheet"), f"{w} ...nothing is under the clock: what scrolls starts at {o.get('scopeTop')} (inset {inset}), the scrim at {o.get('fadeTop')}, {o.get('fadeH')} tall", "statusbar"))
+        gap = vis - o["scopeBottom"] if _num(vis) and _num(o.get("scopeBottom")) else None
+        out.append((gap is not None and -TOL <= gap <= GAP_MAX, f"{w} ...nothing stands between the screen and the keyboard: it ends at {o.get('scopeBottom')} of {vis} (gap {gap})", "nogap"))
+        # A sheet's page stays as it is behind the scrim, its tab bar under the keyboard.
+        if phone and kind != "sheet" and _num(b.get("tabH")) and b["tabH"] > 0:
+            out.append((_num(o.get("tabH")) and o["tabH"] <= TOL, f"{w} ...the tab bar is not drawn: its height {b.get('tabH')} -> {o.get('tabH')}", "tabgone"))
+        # Main has no marker: its title is judged where the screen is one that keeps it.
+        if kind in ("login", "signup", "forgot", "reset", "new"):
+            gone = _num(o.get("titleH")) and o["titleH"] <= TOL
+            whole = all(_num(v) for v in (o.get("titleTop"), o.get("titleH"), inset, vis)) and o["titleTop"] >= inset - TOL and o["titleTop"] + o["titleH"] <= vis + TOL
+            out.append((gone or whole, f"{w} ...the title is whole or gone, never cut: top {o.get('titleTop')}, height {o.get('titleH')}", "titlewhole"))
+    for tag, r in (("after the close", a), ("idle", i)):
+        w = f"{p} ({kind}), {tag}."
+        out.append((r.get("active") is not None and not str(r.get("active")).startswith(("INPUT", "TEXTAREA")), f"{w} the field let go: active element {r.get('active')}", "closed"))
+        for key, name, cid in (("innerH", "innerHeight", "innerH"), ("fixedBottom", "a fixed bottom:0 marker", "fixed"), ("scrollTop", "scrollTop", "scroll"), ("titleTop", "the title's top", "title"), ("fldTop", "the field's top", "fieldback")):
+            out.append((_same(r.get(key), b.get(key)), f"{w} {name} is the one before: {b.get(key)} -> {r.get(key)}", cid))
+        if b.get("tabBottom") is not None:
+            out.append((_same(r.get("tabBottom"), b.get("tabBottom")), f"{w} the tab bar's bottom is the one before: {b.get('tabBottom')} -> {r.get('tabBottom')}", "tab"))
+        out.append((r.get("kbOn") is False and r.get("scopeOn") is False, f"{w} the keyboard state is off: page {r.get('kbOn')}, scroller {r.get('scopeOn')}", "cleared"))
+    return out
+
+
 # The #385 readings (run 49377373697, Ask, iPhone 16, iOS 26.2, c1).
 # fixedBottom was not read by the probe; the layout viewport's bottom is
 # innerHeight there (the tab bar moved by the same 34 pt), so it is set so.
@@ -312,6 +450,27 @@ def _ask_readings(fixed):
         "kb-range": {"step": "kb-range", "result": "range 0 from 0" if fixed else "range 403 from 403"},
         "kb-after": _row("kb-after", after),
         "kb-after-idle": _row("kb-after-idle", dict(after)),
+    }
+
+
+# Login at 390 x 844 (inset 47), shell 2. `fixed` False: main, where iOS puts the
+# focused field in the middle of what is left (header of src/lib/field-keyboard.ts:
+# drawn from signed-in-4-apple-login.png, run 50731290619, not read under a
+# keyboard). True: the layout of field-keyboard.ts by its sums.
+def _login_readings(fixed):
+    before = {"innerH": 844, "screenH": 844, "vvH": 844, "scrollTop": 0, "scrollH": 844, "fixedTop": 0, "fixedBottom": 844, "titleTop": 146, "titleH": 37, "tabBottom": None, "tabH": None,
+              "innerW": 390, "vvTop": 0, "safeTop": 47, "fldTop": 396, "fldBottom": 448, "fldHit": True, "btnTop": 606, "btnBottom": 660, "btnHit": True,
+              "scopeTop": None, "scopeBottom": None, "scopeOn": False, "fadeTop": None, "fadeH": None, "kbOn": False, "active": "BODY", "path": "/en/login"}
+    if fixed:
+        o = dict(before, vvH=441, titleTop=59, fldTop=153, fldBottom=205, btnTop=363, btnBottom=417, scopeTop=47, scopeBottom=441, scopeOn=True, kbOn=True, active="INPUT")
+        o2 = dict(o, fldTop=243, fldBottom=295)
+    else:
+        o = dict(before, vvH=441, scrollTop=201, fixedTop=-201, titleTop=-55, fldTop=195, fldBottom=247, btnTop=405, btnBottom=459, vvTop=201, active="INPUT")
+        o2 = dict(o, scrollTop=291, fixedTop=-291, vvTop=291, titleTop=-145, btnTop=315, btnBottom=369)
+    return {
+        "kbl-before": _row("kbl-before", before), "kbl-focus": {"step": "kbl-focus", "result": "focused true"}, "kbl-open": _row("kbl-open", o),
+        "kbl-focus2": {"step": "kbl-focus2", "result": "focused true"}, "kbl-open2": _row("kbl-open2", o2),
+        "kbl-after": _row("kbl-after", dict(before)), "kbl-after-idle": _row("kbl-after-idle", dict(before)),
     }
 
 
@@ -397,6 +556,47 @@ def self_test():
     ar = {k.replace("kb-", "kbar-", 1): v for k, v in main_up.items()}
     if "composer" not in {i for ok, m, i in checks(ar, "kbar") if not ok} or not all(m.startswith("kbar. ") for ok, m, i in checks(ar, "kbar")):
         fails.append("checks(by, 'kbar') must read the kbar- steps")
+    # THE OTHER TEXT FIELDS: main's login must fail, the fixed one pass, each planted reading fail its own check.
+    ids = lambda by, kind="login": {i for ok, m, i in field_checks(by, "kbl", kind) if not ok}
+    for want in ("page", "button", "statusbar", "nogap", "titlewhole"):
+        if want not in ids(_login_readings(False)):
+            fails.append(f"main's login under a keyboard must fail {want}; it failed {sorted(ids(_login_readings(False)))}")
+    lg = _login_readings(True)
+    if ids(lg):
+        fails.append(f"the fixed login must pass every check: {[m for ok, m, i in field_checks(lg, 'kbl', 'login') if not ok]}")
+    up2 = {
+        "valid": _set(lg, "kbl-open", vvH=800),
+        "page": _set(lg, "kbl-open", fixedTop=-12),
+        "page-offset": _set(lg, "kbl-open2", vvTop=12),
+        "field": _set(lg, "kbl-open2", fldTop=430, fldBottom=482),
+        "field-covered": _set(lg, "kbl-open2", fldHit=False),
+        "button": _set(lg, "kbl-open", btnTop=405, btnBottom=459),
+        "button-covered": _set(lg, "kbl-open", btnHit=False),
+        "statusbar": _set(lg, "kbl-open", scopeTop=0),
+        "nogap": _set(lg, "kbl-open", scopeBottom=381),
+        "titlewhole": _set(lg, "kbl-open", titleTop=30),
+        "tabgone": _set(_set(lg, "kbl-before", tabH=68, tabBottom=798), "kbl-open", tabH=68),
+        "closed": _set(lg, "kbl-after", active="INPUT"),
+        "innerH": _set(lg, "kbl-after-idle", innerH=818),
+        "fixed": _set(lg, "kbl-after", fixedBottom=818),
+        "scroll": _set(lg, "kbl-after", scrollTop=61),
+        "title": _set(lg, "kbl-after", titleTop=86),
+        "fieldback": _set(lg, "kbl-after", fldTop=335),
+        "tab": _set(_set(lg, "kbl-before", tabBottom=798), "kbl-after", tabBottom=772),
+        "cleared": _set(lg, "kbl-after", kbOn=True),
+    }
+    for case, by in up2.items():
+        if case.split("-")[0] not in ids(by):
+            fails.append(f"planted {case} (login): check {case.split('-')[0]} did not fail (failed {sorted(ids(by))})")
+    if not ids({}):
+        fails.append("a field cycle with no readings must fail")
+    for kind in FIELD_KINDS:
+        st = steps(kind, "kbx")
+        got = [x["name"] for x in st]
+        if got[0] != "kbx-pick" or got[-1] != "kbx-clean" or not all(n in got for n in names("kbx")) or ("kbx-open2" in got) != (kind in TWO_FIELDS):
+            fails.append(f"steps({kind}) order is {got}")
+        if any(".value" in x["js"] or "click(" in x["js"] or "submit()" in x["js"] or "dispatchEvent" in x["js"] for x in st):
+            fails.append(f"steps({kind}) types, clicks or sends")
     # The inserted steps: names, order and kinds.
     for kind, first, prefix in (("smoke", "kb-plant", "kb"), ("ask", "kb-before", "kb"), ("ask", "kbar-before", "kbar")):
         st = steps(kind, prefix)
@@ -407,7 +607,7 @@ def self_test():
             fails.append(f"steps({kind}, {prefix}): the range step belongs right after the keyboard-up reading, on Ask only: {got}")
         if any(".value" in x["js"] or "click(" in x["js"] or "dispatchEvent" in x["js"] for x in st):
             fails.append(f"steps({kind}) writes a value or clicks: the cycle must never type or send")
-    n = len(planted) + 4 + len(up) + 5
+    n = len(planted) + 4 + len(up) + 5 + len(up2) + 2
     for f in fails:
         print("FAIL " + f)
     if fails:
@@ -426,12 +626,21 @@ def judge(path):
     print(json.dumps(out, ensure_ascii=False))
 
 
+def judge_fields(path):
+    cases = json.load(open(path, encoding="utf-8"))
+    print(json.dumps({c: [[bool(ok), msg, cid] for ok, msg, cid in field_checks(v["by"], "kb", v["kind"])] for c, v in cases.items()}, ensure_ascii=False))
+
+
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
     if sys.argv[1:2] == ["--self-test"]:
         self_test()
     elif sys.argv[1:] == ["--read-js"]:
         print(READ)
+    elif sys.argv[1:] == ["--field-js"]:
+        print(json.dumps({k: {"pick": pick_js(k), "focus": focus_js(1), "focus2": focus_js(2) if k in TWO_FIELDS else None} for k in FIELD_KINDS}))
+    elif sys.argv[1:2] == ["--judge-fields"] and len(sys.argv) == 3:
+        judge_fields(sys.argv[2])
     elif sys.argv[1:2] == ["--judge"] and len(sys.argv) == 3:
         judge(sys.argv[2])
     elif sys.argv[1:2] == ["--insert"] and len(sys.argv) == 6 and sys.argv[4] == "--after":

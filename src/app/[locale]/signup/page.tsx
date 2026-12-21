@@ -114,17 +114,17 @@ export default function SignupPage({ params }: { params: Promise<{ locale: Local
     // only), ONE clay card with the four fields and the gold button, the way
     // back to sign in under it. What the page does is unchanged: the same
     // handler, profile write, strings, notices, errors and redirect.
-    <div className="kf-site flex min-h-screen justify-center bg-background" dir={isRtl ? 'rtl' : 'ltr'}>
+    <div data-kf-kb-page="" className="kf-site flex min-h-screen justify-center bg-background" dir={isRtl ? 'rtl' : 'ltr'}>
       <ClayDefs />
       <form onSubmit={handleSignup} className="flex w-full max-w-sm flex-col gap-3.5 px-5 pb-7 pt-10 text-start">
         {/* #105: the icon links to the landing, the way back these pages had no
             other way to. It names the product for a screen reader (#103). */}
-        <div className="rise flex flex-col items-center gap-3 text-center">
-          <Link href={`/${locale}`} aria-label={t.nav.home} className="rounded-3xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <div data-kf-kb-head="" className="rise flex flex-col items-center gap-3 text-center">
+          <Link href={`/${locale}`} data-kf-kb-hide="" aria-label={t.nav.home} className="rounded-3xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
             <BrandIcon size={84} radius={24} />
           </Link>
-          <h1 className="rise rise-1 mt-1 text-[1.875rem] font-extrabold leading-tight text-foreground">{t.auth.signupTitle}</h1>
-          <p className="rise rise-1 text-base font-medium text-muted-foreground">
+          <h1 data-kf-kb-title="" className="rise rise-1 mt-1 text-[1.875rem] font-extrabold leading-tight text-foreground">{t.auth.signupTitle}</h1>
+          <p data-kf-kb-hide="" className="rise rise-1 text-base font-medium text-muted-foreground">
             {t.auth.signupSubtitle}
             {/* #105: the free-plan line, reusing the landing's approved `cta.note`
                 in both languages. Nothing on signup said it was free before. */}
@@ -163,7 +163,7 @@ export default function SignupPage({ params }: { params: Promise<{ locale: Local
           "Sign up with Google" would be a plain lie to that person, who is not
           signing up. "Continue" is the only word true of every outcome.
         */}
-        <div className="mt-2 flex flex-col gap-3.5 empty:hidden">
+        <div data-kf-kb-hide="" className="mt-2 flex flex-col gap-3.5 empty:hidden">
           {/* Sign in with Apple FIRST (item 4f, the owner's decision): native,
               in the app only. An Apple account arrives confirmed (no mail
               step) with a session, so it goes straight to the dashboard; the
@@ -173,7 +173,7 @@ export default function SignupPage({ params }: { params: Promise<{ locale: Local
         </div>
 
         {providerShown && (
-          <div className="my-1 flex items-center gap-3" aria-hidden="true">
+          <div data-kf-kb-hide="" className="my-1 flex items-center gap-3" aria-hidden="true">
             <span className="h-0.5 flex-1 rounded-full bg-border" />
             <span className="text-sm font-semibold text-muted-foreground">{t.auth.orDivider}</span>
             <span className="h-0.5 flex-1 rounded-full bg-border" />
@@ -222,7 +222,7 @@ export default function SignupPage({ params }: { params: Promise<{ locale: Local
             onChange={(e) => setConfirmPassword(e.target.value)}
             required
           />
-          <button type="submit" disabled={loading} className="pressable kf-gold mt-1 flex min-h-[3.375rem] w-full items-center justify-center rounded-full px-4 text-[1.0625rem] font-extrabold transition-colors disabled:opacity-60">
+          <button type="submit" data-kf-kb-action="stick" disabled={loading} className="pressable kf-gold mt-1 flex min-h-[3.375rem] w-full items-center justify-center rounded-full px-4 text-[1.0625rem] font-extrabold transition-colors disabled:opacity-60">
             {loading ? t.auth.creating : t.auth.createBtn}
           </button>
         </div>

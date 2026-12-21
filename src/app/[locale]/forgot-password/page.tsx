@@ -55,19 +55,19 @@ export default function ForgotPasswordPage({ params }: { params: Promise<{ local
   };
 
   return (
-    <div className="flex min-h-screen" dir={isRtl ? 'rtl' : 'ltr'}>
+    <div data-kf-kb-page="surface" className="flex min-h-screen" dir={isRtl ? 'rtl' : 'ltr'}>
       <div className="flex w-full items-center justify-center bg-surface p-8">
         <form onSubmit={handleSubmit} className="w-full max-w-sm space-y-6 text-start">
           {/* #103: the product name at every width. The gold panel carried it at lg and up and is gone. */}
           {/* #105: it links to the landing. These pages had no other way back. */}
-          <div className="mb-10 text-center">
+          <div data-kf-kb-hide="" className="mb-10 text-center">
             <h1 className="text-4xl font-bold tracking-tight">
               <Link href={`/${locale}`} className="kf-hit rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                 {t.nav.home.replace('Flow', '')}<span className="text-primary">Flow</span>
               </Link>
             </h1>
           </div>
-          <h2 className="text-3xl font-semibold tracking-tight">{t.auth.forgotTitle}</h2>
+          <h2 data-kf-kb-title="" className="text-3xl font-semibold tracking-tight">{t.auth.forgotTitle}</h2>
           <p className="mb-8 text-sm text-muted-foreground">{t.auth.forgotSubtitle}</p>
 
           {rateLimited && (
@@ -90,7 +90,7 @@ export default function ForgotPasswordPage({ params }: { params: Promise<{ local
                 onChange={(e) => setEmail(e.target.value)}
                 required
               />
-              <button type="submit" disabled={loading} className={cn(buttonVariants({ variant: 'primary' }), 'mt-2 w-full')}>
+              <button type="submit" data-kf-kb-action="stick" disabled={loading} className={cn(buttonVariants({ variant: 'primary' }), 'mt-2 w-full')}>
                 {loading ? t.auth.forgotSending : t.auth.forgotSubmit}
               </button>
             </>
