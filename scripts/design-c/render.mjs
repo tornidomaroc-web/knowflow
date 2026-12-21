@@ -1866,8 +1866,9 @@ async function shoot(side, job) {
     await tab.setViewport(job.s.view);
     await tab.goto(url, { waitUntil: 'networkidle0', timeout: 90000 });
     const rec = await tab.evaluate(shiftStop);
+    const late = await tab.evaluate(() => window.__kfLate49 ?? null);
     const verdict = shiftJudge(rec, { home: 1 });
-    shift49Late = { rec, caught: !!verdict.finding, finding: verdict.finding };
+    shift49Late = { rec, late, caught: !!verdict.finding, finding: verdict.finding };
   }
   for (const h of held) h.abort().catch(() => {});
   await ctx.close();
@@ -2024,7 +2025,7 @@ for (const job of MERGE_DIR ? [] : JOBS) {
       // Check 49 (homeshift.mjs): judged on AFTER only (main has no live mode); its forced case on AFTER.
       ...(side === 'after' && r.shift49?.finding ? [`shift: ${r.shift49.finding}`] : []),
       ...(r.shift49Plant && !r.shift49Plant.caught ? [`shift: check 49 is blind: a ${SHIFT49_PX} px block appended to the allowance card was not flagged (largest step ${r.shift49Plant.rec.maxStep} px over ${r.shift49Plant.rec.judged} judged frame pair(s))`] : []),
-      ...(r.shift49Late && !r.shift49Late.caught ? [`shift: check 49 is blind to the old timing: the row shown only after hydration was not flagged (${r.shift49Late.rec ? `${r.shift49Late.rec.samples} frame(s), row ${r.shift49Late.rec.first?.row ?? '-'} px in the first` : 'no recorder'})`] : []),
+      ...(r.shift49Late && !r.shift49Late.caught ? [`shift: check 49 is blind to the old timing: the row shown only after hydration was not flagged (${r.shift49Late.rec ? `${r.shift49Late.rec.samples} frame(s), row ${r.shift49Late.rec.first?.row ?? '-'} px in the first` : 'no recorder'}; the held-back row ${r.shift49Late.late ? (r.shift49Late.late.hidden ? 'never shown' : `shown at ${r.shift49Late.late.shownAt} ms`) : 'plant never ran'})`] : []),
       // Check 50 (homeshift.mjs), and its forced cases on AFTER.
       ...(r.offer50?.finding ? [`sample offer: ${r.offer50.finding}`] : []),
       ...(r.offer50Plant || []).filter((x) => !x.caught).map((x) => `sample offer: check 50 is blind: the forced case "${x.kind}" was not flagged`),

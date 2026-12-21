@@ -221,14 +221,23 @@ export async function shiftPlant(px) {
  */
 export function shiftLateSrc() {
   return `(function(){
-var st = document.createElement('style');
-st.setAttribute('data-kf-plant49-late', '');
-st.textContent = '[data-kf-home-pro]{display:none!important}';
-(document.head || document.documentElement).appendChild(st);
+// An adopted sheet, not a <style> element: at document start there may be no
+// documentElement to append to (the first CI run's element never applied), and
+// React never reconciles document.adoptedStyleSheets.
+var sh = new CSSStyleSheet();
+sh.replaceSync('[data-kf-home-pro]{display:none!important}');
+document.adoptedStyleSheets = document.adoptedStyleSheets.concat([sh]);
+window.__kfLate49 = { hidden: true, shownAt: null };
 var wait = function () {
   var home = document.querySelector('[data-kf-home]');
   var hydrated = home && Object.keys(home).some(function (k) { return k.indexOf('__reactFiber$') === 0; });
-  if (hydrated) { setTimeout(function () { st.remove(); }, 0); return; }
+  if (hydrated) {
+    setTimeout(function () {
+      document.adoptedStyleSheets = document.adoptedStyleSheets.filter(function (x) { return x !== sh; });
+      window.__kfLate49 = { hidden: false, shownAt: Math.round(performance.now()) };
+    }, 0);
+    return;
+  }
   requestAnimationFrame(wait);
 };
 requestAnimationFrame(wait);
