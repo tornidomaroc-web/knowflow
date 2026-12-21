@@ -19,6 +19,27 @@ name: design-c
 # and ground token pair is regenerated and must equal the committed
 # docs/design/design-c/contrast.md.
 #
+# IN SHARDS (scripts/design-c/shards.mjs), the same run in about a fifth of
+# the time: one job rendered every screen, BEFORE then AFTER, for 83 to 92
+# minutes, then composed the side-by-sides for 16 to 20 (green runs
+# 50669244045 and 50569000451, 1634 screens). Now nine machines start at
+# once. Each one checks out both commits, builds both, serves both (about 2.5
+# minutes measured), and builds the WHOLE screen list exactly as one machine
+# did. Eight then render one slice each (a round-robin over the job names in
+# code-point order, about 204 screens), and the ninth runs the two passes that
+# are not screens (checks 38 and 39). Every screen's before and after stay on
+# one machine, in one Chrome, in today's order, so each per-screen check,
+# check 22's pixel compare and its bound included, is exactly today's. Each
+# shard composes its own side-by-sides and uploads its renders and its
+# counters (design-c-shard-<spec>, kept 1 day). The GATE, which keeps the one
+# job name this check always had, refuses a missing, extra, foreign or
+# duplicated shard. It proves that the slices are the job list (count and
+# names), adds the counters up, and judges every run-wide check once, over
+# all 1634 screens: each "check N was never forced", each "caught on X of Y",
+# check 22's count, one font set. It fails if any shard did not succeed, and
+# it uploads the two artifacts this workflow always made, design-c and
+# design-c-side-by-side, merged.
+#
 # NO SECRET. The Supabase values are placeholders pointing at a closed local
 # port: the preview routes make no Supabase call, and the middleware's
 # getUser() returns without a request when there is no session cookie.
@@ -49,16 +70,25 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  before-after:
-    name: Before and after, same fonts, audited (no secrets)
+  shard:
+    name: Shard ${{ matrix.spec }} (no secrets)
     runs-on: ubuntu-24.04
-    # 55 until #338's review added ~160 jobs (refusal offers, price shapes); a full run was ~38 min before them.
-    timeout-minutes: 150 # 75 until #340's review, 90 until item 4j's tap feedback (60 skeleton jobs, a real-screen reload each), 100 until big item 8 (28 pricing jobs; #378's run on main already hit 1h40m), 130 until big item 10's Ask follow-up 3 (its render step took 91 min in 49059138178, 77 in 49043591748); margin, not a fix.
+    # One slice took 9.3 to 10.5 minutes of rendering when measured from the
+    # 2026-12-20 runs, the passes 8.3; the job limit is margin, not a target.
+    timeout-minutes: 60
+    strategy:
+      # Every shard runs to its end even when another fails, so the gate and
+      # the artifacts show every finding of the run, as one job did.
+      fail-fast: false
+      matrix:
+        # scripts/design-c/shards.mjs allSpecs(): RENDER_SHARDS render slices, then the passes.
+        spec: [render-0-of-8, render-1-of-8, render-2-of-8, render-3-of-8, render-4-of-8, render-5-of-8, render-6-of-8, render-7-of-8, passes]
     env:
       NEXT_TELEMETRY_DISABLED: '1'
       NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
       NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder-not-a-key
       NEXT_PUBLIC_SITE_URL: http://127.0.0.1:3000
+      KF_DESIGN_C_SHARD: ${{ matrix.spec }}
     steps:
       - name: Check out this commit
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -82,13 +112,14 @@ jobs:
           path: before
           ref: ${{ steps.before.outputs.ref }}
 
-      - name: The contrast table is current and has no failure
-        working-directory: after
+      # Recorded in this shard's state: the gate refuses shards that built
+      # different commits (a dispatch on a moving ref, main, resolves per shard).
+      - name: The two commits this shard builds
         run: |
           set -eu
-          node scripts/design-c/contrast.mjs --md "$RUNNER_TEMP/contrast.md"
-          diff -u docs/design/design-c/contrast.md "$RUNNER_TEMP/contrast.md"
-          echo "ok   docs/design/design-c/contrast.md equals the regenerated table"
+          echo "KF_DESIGN_C_BEFORE_SHA=$(git -C before rev-parse HEAD)" >> "$GITHUB_ENV"
+          echo "KF_DESIGN_C_AFTER_SHA=$(git -C after rev-parse HEAD)" >> "$GITHUB_ENV"
+          echo "BEFORE $(git -C before rev-parse HEAD), AFTER $(git -C after rev-parse HEAD)"
 
       - name: Install both, locked
         run: |
@@ -119,7 +150,9 @@ jobs:
       - name: puppeteer-core and the static Rubik files, pinned, outside the apps
         run: npm install --prefix "$RUNNER_TEMP/pp" --no-audit --no-fund --ignore-scripts puppeteer-core@23.11.1 @fontsource/rubik@5.2.5
 
-      - name: Render before and after, and audit after
+      # KF_DESIGN_C_SHARD (job env) picks the slice; render.mjs builds the whole
+      # list first and writes this shard's counters to design-c/shards/<spec>.json.
+      - name: Render this shard's screens, before and after, and audit after
         working-directory: after
         env:
           PUPPETEER_DIR: ${{ runner.temp }}/pp
@@ -128,41 +161,118 @@ jobs:
       # The renders are kept BEFORE the side-by-side is composed: run
       # 42882221702 rendered and audited green, then "Side by side" hung until
       # the job's 55-minute limit, the cancellation skipped every if: always()
-      # step, and the renders and the job log were lost. Kept here, a later
-      # step that stalls costs only the side-by-side images.
-      - name: The contrast table and the server logs beside the renders
+      # step, and the renders and the job log were lost.
+      - name: The server logs beside the renders
         if: always()
         run: |
-          mkdir -p "$RUNNER_TEMP/design-c/server-logs"
-          cp "$RUNNER_TEMP/contrast.md" "$RUNNER_TEMP/design-c/contrast.md" || true
-          cp "$RUNNER_TEMP/after.log" "$RUNNER_TEMP/before.log" "$RUNNER_TEMP/design-c/server-logs/" || true
-
-      - name: Keep the renders
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: design-c
-          path: ${{ runner.temp }}/design-c
-          if-no-files-found: error
-          retention-days: 14
+          mkdir -p "$RUNNER_TEMP/design-c/server-logs/$KF_DESIGN_C_SHARD"
+          cp "$RUNNER_TEMP/after.log" "$RUNNER_TEMP/before.log" "$RUNNER_TEMP/design-c/server-logs/$KF_DESIGN_C_SHARD/" || true
 
       # Its own limit, well under the job's: a stall here ends this step (a
-      # failure), not the job, so the steps after it still run and the job's
-      # log is uploaded. Its images go in a second artifact (design-c holds
-      # the renders already; a second upload under the same name would need
-      # overwrite: true, which deletes the first before re-uploading).
+      # failure), not the job. A slice is about an eighth of the 1634 screens
+      # whose side-by-sides took 16 to 20 minutes on one machine.
       - name: Side by side
         if: ${{ !cancelled() }}
-        # 20, not 10: run 44474505384 composed all 998 side-by-sides and hit 10:00 as it finished.
-        # 30, not 20: 12.7 to 17.5 minutes on runs of 2026-12-12, and run 49028611696 (1518 screens, every
-        # check green) hit 20:00 composing.
-        timeout-minutes: 30
+        timeout-minutes: 15
         working-directory: after
         env:
           BEFORE_LABEL: ${{ github.event.pull_request && 'main' || steps.before.outputs.ref }}
         run: |
           python3 -m pip install --quiet --disable-pip-version-check "pillow==12.2.0"
           python3 scripts/design-c/compose.py "$RUNNER_TEMP/design-c"
+
+      - name: Keep this shard's renders and counters
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: design-c-shard-${{ matrix.spec }}
+          path: ${{ runner.temp }}/design-c
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Server logs
+        if: always()
+        run: tail -n 30 "$RUNNER_TEMP/after.log" "$RUNNER_TEMP/before.log" || true
+
+  gate:
+    # The name this check has always had: `gh pr checks` reads it as design-c's one result.
+    name: Before and after, same fonts, audited (no secrets)
+    needs: shard
+    # Runs when a shard failed or was cancelled too (only a cancelled RUN skips
+    # it), so a red, cancelled or missing shard is a red gate, never a skip.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out this commit
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+          path: after
+
+      - name: The shard split and merge are proved (scripts/design-c/shards-proof.mjs)
+        working-directory: after
+        run: node scripts/design-c/shards-proof.mjs
+
+      - name: The contrast table is current and has no failure
+        working-directory: after
+        run: |
+          set -eu
+          node scripts/design-c/contrast.mjs --md "$RUNNER_TEMP/contrast.md"
+          diff -u docs/design/design-c/contrast.md "$RUNNER_TEMP/contrast.md"
+          echo "ok   docs/design/design-c/contrast.md equals the regenerated table"
+
+      - name: puppeteer-core and the static Rubik files, pinned, outside the apps
+        run: npm install --prefix "$RUNNER_TEMP/pp" --no-audit --no-fund --ignore-scripts puppeteer-core@23.11.1 @fontsource/rubik@5.2.5
+
+      # Every shard's artifact into one folder: the screens' files have the
+      # screen's name, so no two shards write the same file; each shard's
+      # counters and server logs sit under its own spec.
+      - name: Gather the shards
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: design-c-shard-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/design-c
+
+      - name: The job list and its split
+        working-directory: after
+        env:
+          PUPPETEER_DIR: ${{ runner.temp }}/pp
+        run: FONT_DIR="$RUNNER_TEMP/pp/node_modules/@fontsource/rubik" node scripts/design-c/render.mjs --out "$RUNNER_TEMP/design-c" --list "$RUNNER_TEMP/design-c/split.json"
+
+      - name: Merge the shards and judge every run-wide check over all screens
+        working-directory: after
+        env:
+          PUPPETEER_DIR: ${{ runner.temp }}/pp
+        run: FONT_DIR="$RUNNER_TEMP/pp/node_modules/@fontsource/rubik" node scripts/design-c/render.mjs --out "$RUNNER_TEMP/design-c" --merge "$RUNNER_TEMP/design-c/shards"
+
+      # The merge already fails on a shard with a finding or with no state; this
+      # also fails on a shard that was cancelled or failed after its state was kept.
+      - name: Every shard succeeded
+        if: always()
+        env:
+          SHARDS: ${{ needs.shard.result }}
+        run: |
+          if [ "$SHARDS" != "success" ]; then echo "FAIL the shards' result is \"$SHARDS\": every shard must succeed"; exit 1; fi
+          echo "ok   all 9 shards succeeded"
+
+      - name: The contrast table beside the renders
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/design-c"
+          cp "$RUNNER_TEMP/contrast.md" "$RUNNER_TEMP/design-c/contrast.md" || true
+
+      - name: Keep the renders
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: design-c
+          path: |
+            ${{ runner.temp }}/design-c
+            !${{ runner.temp }}/design-c/side-by-side
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Keep the side-by-sides
         if: always()
@@ -172,7 +282,3 @@ jobs:
           path: ${{ runner.temp }}/design-c/side-by-side
           if-no-files-found: warn
           retention-days: 14
-
-      - name: Server logs
-        if: always()
-        run: tail -n 30 "$RUNNER_TEMP/after.log" "$RUNNER_TEMP/before.log" || true
