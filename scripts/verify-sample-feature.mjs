@@ -30,6 +30,7 @@
  *   count    keptUploadsToday counting the sample row
  *   consent  the route's consent check removed
  *   double   the route's idempotency read removed
+ *   dblimit  the database's subject-limit refusal arrives without its code (KF001)
  *
  * What is stubbed: `NextResponse`, the Supabase server client (the in-memory
  * database below), `getEntitlement` (free tier). Everything else is real.
@@ -47,7 +48,7 @@ import { spawnSync } from 'node:child_process';
 import { installTsxHooks } from './lib/tsx-hooks.mjs';
 
 const ROOT = resolvePath(dirname(fileURLToPath(import.meta.url)), '..');
-const PLANTS = ['count', 'consent', 'double'];
+const PLANTS = ['count', 'consent', 'double', 'dblimit'];
 const args = process.argv.slice(2);
 
 if (args[0] === '--self-test') {
@@ -78,7 +79,7 @@ const finish = () => {
 };
 
 // ── The in-memory database, shared with the stub through globalThis. ──────────
-const db = { knowledge_bases: [], documents: [], chunks: [], files: new Map(), rpc: 0, inserts: [], rollback: [], user: null, failAt: null };
+const db = { knowledge_bases: [], documents: [], chunks: [], files: new Map(), rpc: 0, inserts: [], rollback: [], user: null, failAt: null, insertError: null };
 globalThis.__sf = db;
 const SUPABASE_STUB = `
 const D = () => globalThis.__sf;
@@ -89,6 +90,8 @@ function q(table) {
     const hit = all.filter((r) => st.filters.every((f) => f(r)));
     if (st.op === 'insert') {
       if (D().failAt === table) return { data: null, error: { message: 'forced ' + table + ' failure' }, count: null };
+      // D3 item 3: the database's own refusal (a trigger's RAISE), shaped as PostgREST hands it back.
+      if (D().insertError && D().insertError.table === table) return { data: null, error: D().insertError.error, count: null };
       const list = (Array.isArray(st.payload) ? st.payload : [st.payload]).map((p) => ({ id: p.id ?? crypto.randomUUID(), created_at: new Date().toISOString(), ...p }));
       all.push(...list);
       D().inserts.push({ table, rows: list.length });
@@ -222,7 +225,7 @@ check(S.sampleAskHref('ar', 'abc') === '/ar/dashboard/agent?kb=abc', 'sampleAskH
 // ══ 3. The route. ═════════════════════════════════════════════════════════════
 const { POST: realPOST } = await load('src/app/api/sample/route.ts');
 const consented = { id: 'user-1', user_metadata: { ai_consent: { version: 1, at: '2026-10-09T00:00:00.000Z' } } };
-const reset = () => { db.knowledge_bases = []; db.documents = []; db.chunks = []; db.files = new Map(); db.rpc = 0; db.inserts = []; db.rollback = []; db.sessionDeletes = 0; db.failAt = null; db.user = consented; };
+const reset = () => { db.knowledge_bases = []; db.documents = []; db.chunks = []; db.files = new Map(); db.rpc = 0; db.inserts = []; db.rollback = []; db.sessionDeletes = 0; db.failAt = null; db.insertError = null; db.user = consented; };
 const snapshot = () => ({ kbs: db.knowledge_bases.length, docs: db.documents.length, chunks: db.chunks.length, files: db.files.size });
 const empty = (s) => s.kbs === 0 && s.docs === 0 && s.chunks === 0 && s.files === 0;
 const quiet = async (fn) => { const e = console.error; console.error = () => {}; try { return await fn(); } finally { console.error = e; } };
@@ -287,6 +290,25 @@ for (const [locale, dict, lang] of [['ar', ar, 'ar'], ['en', en, 'en']]) {
   check(reused.status === 200 && reused.body.subjectId === 'kb-1' && db.knowledge_bases.length === FREE_LIMITS.knowledge_bases, `an empty "Sample" subject must be reused: HTTP ${reused.status} ${JSON.stringify(reused.body)}, ${db.knowledge_bases.length} subjects`);
   check(db.documents.filter((d) => d.kb_id === 'kb-1').length === 1 && db.chunks.length === 1, 'the reused subject must hold the sample document and its chunk');
 }
+// D3 item 3: the browser's count let it through, the database's trigger
+// (supabase/migrations/20261221_subject_limit.sql) refused the subject, e.g. a
+// second tab made the 5th meanwhile: the same 403 subject_limit as the count's
+// refusal, with the limit the database applied, and nothing else created.
+{
+  const { FREE_LIMITS, PRO_LIMITS, SUBJECT_LIMIT_DB_CODE } = await load('src/lib/limits.ts');
+  // The forced case "dblimit": a refusal the route does not recognise (its code lost).
+  const dbRefusal = (limit) => ({ code: plant === 'dblimit' ? 'P0001' : SUBJECT_LIMIT_DB_CODE, message: 'subject_limit', details: String(limit), hint: null });
+  for (const [limit, tier] of [[FREE_LIMITS.knowledge_bases, 'free'], [PRO_LIMITS.knowledge_bases, 'pro']]) {
+    reset(); db.insertError = { table: 'knowledge_bases', error: dbRefusal(limit) };
+    const r = await call('en');
+    check(r.status === 403 && JSON.stringify(r.body) === JSON.stringify({ success: false, code: 'subject_limit', limit, tier }), `the database refused the subject (KF001, detail ${limit}): HTTP ${r.status} ${JSON.stringify(r.body)} (want 403 {success:false, code:subject_limit, limit:${limit}, tier:${tier}})`);
+    check(empty(snapshot()) && db.inserts.length === 0 && db.rollback.length === 0 && !db.sessionDeletes, `the database refused the subject (detail ${limit}): something was written or rolled back (${JSON.stringify(snapshot())}, ${JSON.stringify(db.rollback)})`);
+    check(!JSON.stringify(r.body).includes('KF001') && !/details|hint/.test(JSON.stringify(r.body)), `the database refused the subject (detail ${limit}): the database's own words reached the reply`);
+  }
+  // Any other refusal of the subject insert is still today's 500 sample_failed.
+  reset(); db.insertError = { table: 'knowledge_bases', error: { code: '23514', message: 'new row violates check constraint', details: '5', hint: null } };
+  { const r = await call('en'); check(r.status === 500 && JSON.stringify(r.body) === JSON.stringify({ success: false, code: 'sample_failed' }) && empty(snapshot()), `another database refusal of the subject: HTTP ${r.status} ${JSON.stringify(r.body)} (want 500 sample_failed, nothing written)`); }
+}
 // a "Sample" subject that already holds a file is NOT reused
 reset();
 db.knowledge_bases.push({ id: 'kb-full', user_id: 'user-1', name: en.dashboard.home.sampleSubjectName });
@@ -326,6 +348,7 @@ check(db.rpc === 0 && fetches === 0, `across every case: ${db.rpc} rpc call(s), 
   check(at('hasAiConsent(user)') > 0 && at('hasAiConsent(user)') < firstWrite, 'the route: the AI permission check must stand before every write');
   check(at("eq('is_sample', true)") > at('hasAiConsent(user)') && at("eq('is_sample', true)") < firstWrite, 'the route: the existing-sample read must stand after the permission check and before every write');
   check(at('checkKBLimit(user.id)') > 0 && at('checkKBLimit(user.id)') < at(".from('knowledge_bases')\n        .insert("), 'the route: the subject limit must be checked before the subject insert');
+  check(at('subjectLimitRefusal(kbError, limit.limit)') > at(".from('knowledge_bases')\n        .insert(") && at('subjectLimitRefusal(kbError, limit.limit)') < at('if (kbError || !createdKb)'), 'the route: the database\'s subject-limit refusal (KF001) is read right after the subject insert, before the generic failure');
   check(/outputFileTracingIncludes:\s*\{\s*'\/api\/sample':\s*\['\.\/data\/sample-file\/cell\.ar\.pdf', '\.\/data\/sample-file\/cell\.en\.pdf'\]/.test(read('next.config.ts')), 'next.config.ts must trace the two PDFs into /api/sample');
 
   const home = read('src/components/dashboard/StudentHome.tsx');

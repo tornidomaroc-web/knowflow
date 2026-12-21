@@ -57,7 +57,7 @@ export default async function StudentHomePreview({
   searchParams,
 }: {
   params: Promise<{ locale: string }>
-  searchParams: Promise<{ state?: string; theme?: string; platform?: string; streak?: string; sample?: string; due?: string; icons?: string; plan?: string }>
+  searchParams: Promise<{ state?: string; theme?: string; platform?: string; streak?: string; sample?: string; due?: string; icons?: string; plan?: string; iap?: string }>
 }) {
   // ── THE GATE. A `noindex` tag is not access control: it asks crawlers not to
   //    list the path, and does nothing about anyone who has the URL. This route
@@ -82,7 +82,7 @@ export default async function StudentHomePreview({
   const t = useTranslation(safeLocale)
   const home = t.dashboard.home
 
-  const { state: rawState, theme: rawTheme, platform: rawPlatform, streak: rawStreak, sample: rawSample, due: rawDue, icons: rawIcons, plan: rawPlan } = await searchParams
+  const { state: rawState, theme: rawTheme, platform: rawPlatform, streak: rawStreak, sample: rawSample, due: rawDue, icons: rawIcons, plan: rawPlan, iap: rawIap } = await searchParams
   // Subject settings PR 2: `?icons=1` gives three of the four full-home
   // subjects a chosen icon (the first keeps the book, on its position's tint).
   // s2..s4 carry the same icons as preview/subjects, so one subject draws one
@@ -94,7 +94,15 @@ export default async function StudentHomePreview({
   const due = rawDue && /^\d{1,4}$/.test(rawDue) ? Number(rawDue) : null
   // The sample file (audit cause 9): `?sample=declined|failed|adding` freezes
   // the button under the three steps in that state; no request is made.
-  const samplePreview = rawSample === 'declined' || rawSample === 'failed' || rawSample === 'adding' ? rawSample : undefined
+  // D3 item 2: `?sample=limit` is the refusal at the subject limit (5 of 5),
+  // with the Pro offer under it where #395 shows it under the same limit.
+  // With `?plan=pro` it is Pro's limit (50 of 50).
+  const samplePreview = rawSample === 'declined' || rawSample === 'failed' || rawSample === 'adding' ? rawSample
+    : rawSample === 'limit' ? (rawPlan === 'pro' ? 'limit-pro' : 'limit') : undefined
+  // D3 item 1 (design-c check 49): `?iap=live` mounts the in-app Pro context
+  // as the dashboard layout does, NOT as if the store plugin answered, so the
+  // home's Pro row follows the real plugin and the boot attribute.
+  const iapLive = rawIap === 'live'
   // `?platform=native` shows the home as the app renders it (no Upgrade link),
   // the same switch the settings preview has; the store screenshots use it.
   const platform = resolvePlatform(rawPlatform)
@@ -152,7 +160,7 @@ export default async function StudentHomePreview({
     ? { subjects: 4, materials: rows.length, conversations: 61 }
     : one
       ? { subjects: 1, materials: 0, conversations: 0, newestSubjectId: ONE_ID }
-      : { subjects: 0, materials: 0, conversations: 0 }
+      : { subjects: samplePreview === 'limit' ? 5 : samplePreview === 'limit-pro' ? 50 : 0, materials: 0, conversations: 0 }
 
   const recentActivity: ActivityItem[] = full
     ? [
@@ -233,7 +241,7 @@ export default async function StudentHomePreview({
           signOut: t.dashboard.nav.signOut,
         }}
       >
-        <PreviewIap on={iap} offer={!isPro} locale={safeLocale} offerLabel={t.dashboard.iap.offerButton}>
+        <PreviewIap on={iap} offer={!isPro} live={iapLive} locale={safeLocale} offerLabel={t.dashboard.iap.offerButton}>
         <StudentHome
           iapMarked={iap}
           proOffer={<HomeProOffer title={t.dashboard.iap.title} body={t.dashboard.iap.offerBody} button={t.dashboard.iap.offerButton} />}

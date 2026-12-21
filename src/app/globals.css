@@ -896,3 +896,15 @@ html[data-kf-keyboard] [data-kf-thread] { flex-shrink: 1; min-height: 0; }
    top bar, the tab bar) is hidden. Nothing else matches this. */
 .kf-clay:has(> [data-kf-apple-done-page]) > :not([data-kf-apple-done-page]),
 body:has(> [data-kf-apple-done-page]) > :not([data-kf-apple-done-page]) { display: none !important; }
+
+/* THE HOME'S PRO ROW (D3 item 1, src/components/iap/ProOffer.tsx HomeProOffer).
+   It is in the server markup for a free account at shell 2, and shown only
+   when the head's boot script found the iOS store plugin (data-kf-store on
+   <html>, src/lib/iap/bridge.ts STORE_BOOT_SCRIPT), so on the iOS app it is
+   there from the first frame and the cards below never move. Without the
+   plugin (the Android shell, an iOS shell without it) it is display:none from
+   the first frame and is removed after mount. Design previews draw it as if
+   the plugin answered (data-kf-home-pro-preview). */
+html:not([data-kf-store]) [data-kf-home-pro]:not([data-kf-home-pro-preview]) {
+  display: none;
+}

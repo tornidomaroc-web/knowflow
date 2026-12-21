@@ -266,6 +266,22 @@ jobs:
       - name: Verify the way to Pro, the two limit offers and the paywall's events (commercial gap 2)
         run: node --experimental-strip-types scripts/verify-pro-entry.mjs
 
+      # HANDOFF_059 D3 item 3, the pure half: the subject-limit migration's
+      # status lists, limits and SQLSTATE equal the TypeScript's, its shape
+      # (VOLATILE, definer, the passthrough before the transaction lock before
+      # the count), both app insert paths mapping KF001 to the approved
+      # sentence, and subjectLimitRefusal. The planted drift ('past_due' dropped
+      # from the migration's list) comes first and MUST fail. The database half
+      # is the subject-limit-db job.
+      - name: Verify the subject-limit proof fails when the migration's status list drifts (D3 item 3)
+        run: |
+          if KF_SUBJECT_LIMIT_PLANT=drift node --experimental-strip-types scripts/verify-subject-limit.mjs; then
+            echo "the drifted status list was NOT caught: the proof is blind"; exit 1
+          fi
+          echo "planted drift caught, as it must be"
+      - name: Verify the subject limit's SQL equals the TypeScript and both insert paths map KF001 (D3 item 3)
+        run: node --experimental-strip-types scripts/verify-subject-limit.mjs
+
       # Item 4j, store step 1 (Apple 3.1.2): /terms carries the App Store
       # subscription terms; the paywall's Terms link lands on them; the web
       # shows them, build 8 never, build 9 only inside data-kf-iap. The planted
@@ -1193,4 +1209,54 @@ jobs:
               echo "KF_SUBJECT_DELETE_PLANT=$p PASSED: the proof is blind to it"; cat plant-$p.log; exit 1
             fi
             echo "KF_SUBJECT_DELETE_PLANT=$p failed, as it must:"; grep -E 'FAIL|passed,|Error' plant-$p.log | head -20
+          done
+
+  # HANDOFF_059 D3 item 3, the subject limit held by the database
+  # (20261221_subject_limit.sql) on Supabase's postgres image + PostgREST: the
+  # PRE-CHECK on an empty fixture and over accounts made before the trigger,
+  # the VERIFY rows twice; as students over HTTP, the 6th Free subject refused
+  # with KF001, every entitling Paddle and Apple state allowing it and every
+  # lapsed one refusing it, the Pro ceiling of 50, lapsed accounts and
+  # accounts already above the limit keeping every subject, another account's
+  # user_id answered 42501 and never KF001, anon refused, service_role held to
+  # the row's account, 10 parallel inserts leaving exactly 5, a 7-row insert
+  # refused whole. Then the same proof must FAIL with the migration left out
+  # and with its lock removed. Its own job, NOT required (a new check proves
+  # itself on main first).
+  subject-limit-db:
+    needs: detect
+    if: ${{ !cancelled() && needs.detect.outputs.code != 'no' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+
+      - name: Set up Node
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: 22.23.1
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify the subject limit trigger on real Postgres through PostgREST
+        run: node --experimental-strip-types scripts/verify-subject-limit-db.mjs
+
+      - name: The same proof must FAIL without the migration and without its lock
+        run: |
+          for p in skip no-lock; do
+            if KF_SUBJECT_LIMIT_PLANT=$p node --experimental-strip-types scripts/verify-subject-limit-db.mjs > plant-$p.log 2>&1; then
+              echo "KF_SUBJECT_LIMIT_PLANT=$p PASSED: the proof is blind to it"; cat plant-$p.log; exit 1
+            fi
+            # A crash, a port clash or a pull failure is NOT a caught plant: the run must
+            # reach its summary with failures, and fail for the planted reason.
+            grep -qE ' passed, [1-9][0-9]* failed' plant-$p.log || { echo "KF_SUBJECT_LIMIT_PLANT=$p did not reach its summary"; cat plant-$p.log; exit 1; }
+            case $p in
+              skip) want='FAIL  the 6th' ;;
+              no-lock) want='FAIL  10 parallel inserts from 0' ;;
+            esac
+            grep -qF "$want" plant-$p.log || { echo "KF_SUBJECT_LIMIT_PLANT=$p failed for another reason"; cat plant-$p.log; exit 1; }
+            echo "KF_SUBJECT_LIMIT_PLANT=$p failed, as it must:"; grep -E 'FAIL|passed,|Error' plant-$p.log | head -20
           done

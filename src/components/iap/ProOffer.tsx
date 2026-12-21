@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect } from 'react';
 import Link from 'next/link';
 import { Card, buttonVariants } from '@/components/ui';
 import { LatinText } from '@/components/ui/LatinText';
@@ -11,6 +12,7 @@ import { PRO_LIMITS, SUBJECT_FILES_REFUSAL } from '@/lib/limits';
 import type { IapSource } from '@/lib/iap/events';
 import { noteIapSource } from '@/lib/iap/report';
 import { useIap, useStore } from './IapProvider';
+import { STORE_ATTRIBUTE } from '@/lib/iap/bridge';
 
 /** The paywall's address (src/app/[locale]/dashboard/pro/page.tsx). Never /pricing. */
 export function paywallHref(locale: string): string {
@@ -98,15 +100,37 @@ export function ProOfferCard({ title, body, button }: { title: string; body: str
  * it raises. The same three approved strings as the Settings card (the name,
  * the one line, "See Pro"), in one marked element.
  *
- * Nothing in the server markup and nothing at all on the web, in build 8, in
- * the Android shell or for a Pro account (`useOfferVisible`): those homes are
- * the homes they were, node for node.
+ * Nothing at all on the web, in build 8 or for a Pro account (no provider,
+ * or `offer` false): those homes are the homes they were, node for node.
+ *
+ * DECIDED BEFORE FIRST PAINT (D3 item 1). It used to wait for `useStore()`
+ * after mount, so on the iOS app it arrived after the first frame and pushed
+ * the cards under the allowance card down by its own height. Now a free
+ * account at shell 2 gets it in the SERVER markup, and globals.css shows it
+ * only under `html[data-kf-store]`, which the head's boot script sets before
+ * paint exactly when `storeBridge()` will answer (src/lib/iap/bridge.ts,
+ * STORE_BOOT_SCRIPT): visible from the first frame on the iOS app,
+ * display:none from the first frame in the Android shell or an iOS shell
+ * without the plugin, and removed there after mount (`ready` and no `call`),
+ * so after load those homes are node for node what they were. A display:none
+ * element moves nothing when it goes. Previews draw it as if the plugin
+ * answered (`data-kf-home-pro-preview`).
  */
 export function HomeProOffer({ title, body, button }: { title: string; body: string; button: string }) {
-  const { visible, locale } = useOfferVisible();
-  if (!visible) return null;
+  const iap = useIap();
+  const { call, ready } = useStore();
+  // The floor, never the path: should the boot script ever miss the plugin
+  // (a later Capacitor injecting it after document start, an inline-script
+  // policy), the attribute is set once the plugin answers, so the row is
+  // drawn late (the old behaviour) rather than never.
+  useEffect(() => {
+    if (call && !document.documentElement.hasAttribute(STORE_ATTRIBUTE)) document.documentElement.setAttribute(STORE_ATTRIBUTE, '');
+  }, [call]);
+  if (!iap || !iap.offer) return null;
+  if (ready && !call && !iap.preview) return null;
+  const locale = iap.locale;
   return (
-    <div data-kf-iap="home" data-kf-home-pro="" className="mt-4 border-t border-border pt-3.5">
+    <div data-kf-iap="home" data-kf-home-pro="" data-kf-home-pro-preview={iap.preview ? '' : undefined} className="mt-4 border-t border-border pt-3.5">
       {/* The name on its own row; then the line and the button share a row,
           the line giving way (it wraps) and the button never: the Arabic name
           and button together are wider than a 375 pt phone's card. */}

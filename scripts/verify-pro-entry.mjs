@@ -79,7 +79,14 @@ if (i18n && PP && IP && PO) {
     const pro = renderToStaticMarkup(shell2(el, { locale, offer: PLANT }));
     check(pro === '', `${locale}: a Pro student: nothing at all`);
     check(renderToStaticMarkup(web(el)) === '' && renderToStaticMarkup(shell1(el)) === '', `${locale}: the web and build 8 (no provider): nothing at all`);
-    check(renderToStaticMarkup(shell2(el, { locale, preview: false })) === '', `${locale}: shell 2 with no store plugin (the server render, the Android shell): nothing at all`);
+    // D3 item 1: the server render at shell 2 (before mount, the plugin not
+    // yet asked) now HOLDS the row, unmarked as a preview, so the CSS gate
+    // (html:not([data-kf-store])) decides it before first paint; a design
+    // preview carries data-kf-home-pro-preview and is drawn regardless.
+    const server = renderToStaticMarkup(shell2(el, { locale, preview: false }));
+    check(/^<div data-kf-iap="home" data-kf-home-pro=""/.test(server) && !server.includes('data-kf-home-pro-preview') && text(server) === text(free), `${locale}: shell 2, free, the server render: the same row in the markup, without the preview mark (the CSS gate shows it only under data-kf-store)`);
+    check(free.includes('data-kf-home-pro-preview=""'), `${locale}: the design preview's row carries data-kf-home-pro-preview (drawn as if the plugin answered)`);
+    check(renderToStaticMarkup(shell2(el, { locale, preview: false, offer: PLANT })) === '', `${locale}: a Pro student's server render at shell 2: nothing at all (no row for the gate to hide)`);
   }
   const sh = read('src/components/dashboard/StudentHome.tsx');
   const card = sh.slice(sh.indexOf('<section className="kf-card rise rise-3 p-[1.125rem]">'));
@@ -94,8 +101,80 @@ if (i18n && PP && IP && PO) {
   check(/iapMarked=\{iapAllowed\(await currentShellVersion\(\)\)\}/.test(page), 'the real home marks it by the shell the request names');
   check(/proOffer=\{<HomeProOffer title=\{t\.dashboard\.iap\.title\} body=\{t\.dashboard\.iap\.offerBody\} button=\{t\.dashboard\.iap\.offerButton\} \/>\}/.test(page), 'the real home hands in HomeProOffer with the three approved strings');
   const po = read('src/components/iap/ProOffer.tsx');
-  check((po.match(/const \{ visible[^}]*\} = useOfferVisible\(\);\n(?:  const t = [^\n]*\n)?  if \(!visible\) return null;/g) || []).length === 4, 'all four entries (refusal button, Settings card, home, limit) ask the one rule, useOfferVisible, first');
+  const body = (name) => {
+    const at = po.indexOf(`export function ${name}(`);
+    if (at < 0) return '';
+    const next = po.indexOf('\nexport ', at + 1);
+    return po.slice(at, next < 0 ? po.length : next);
+  };
+  const asksRule = /const \{ visible[^}]*\} = useOfferVisible\(\);\n(?:  const t = [^\n]*\n)?  if \(!visible\) return null;/;
+  check((po.match(new RegExp(asksRule.source, 'g')) || []).length === 3 && ['ProOfferButton', 'ProOfferCard', 'ProLimitOffer'].every((n) => asksRule.test(body(n))), 'the three other entries (refusal button, Settings card, limit) still ask the one rule, useOfferVisible, first (unchanged)');
   check(/if \(!iap \|\| !iap\.offer\) return \{ visible: false/.test(po) && /visible: !!call \|\| !!iap\.preview/.test(po), 'the rule: the provider exists (shell 2), the account is not Pro, the store plugin answers');
+  const hp = body('HomeProOffer');
+  check(hp !== '' && !hp.includes('useOfferVisible') && /const iap = useIap\(\);\n  const \{ call, ready \} = useStore\(\);\n[\s\S]*?\n  if \(!iap \|\| !iap\.offer\) return null;\n  if \(ready && !call && !iap\.preview\) return null;/.test(hp), 'HomeProOffer does not wait for the plugin: it renders on iap.offer (server markup included) and goes only after mount, when the plugin did not answer, outside a preview');
+  check(hp.includes(`data-kf-iap="home" data-kf-home-pro="" data-kf-home-pro-preview={iap.preview ? '' : undefined}`), 'HomeProOffer keeps data-kf-iap="home" and data-kf-home-pro, and marks a preview with data-kf-home-pro-preview');
+}
+
+// ---- A2. the boot script and the CSS gate (D3 item 1) ---------------------------------------
+section('A2. The home\'s Pro row is decided before first paint: the head script answers as storeBridge() does');
+{
+  const BR = await load('src/lib/iap/bridge.ts');
+  if (BR) {
+    check(BR.STORE_ATTRIBUTE === 'data-kf-store' && typeof BR.STORE_BOOT_SCRIPT === 'string' && BR.STORE_BOOT_SCRIPT.includes(`setAttribute('${BR.STORE_ATTRIBUTE}','')`) && BR.STORE_BOOT_SCRIPT.includes(`isPluginAvailable('${BR.IAP_PLUGIN}')`), 'bridge.ts exports STORE_ATTRIBUTE data-kf-store and a boot script that sets exactly it, asking for the KnowFlowStore plugin');
+    // The planted run: a boot script that forgot the iOS-only test (it would
+    // show the row in the Android shell). The equivalence below must fail.
+    const script = PLANT ? BR.STORE_BOOT_SCRIPT.replace("(!C.getPlatform||C.getPlatform()==='ios')&&", '') : BR.STORE_BOOT_SCRIPT;
+    const np = () => Promise.resolve({});
+    const yes = (name) => name === BR.IAP_PLUGIN;
+    const stubs = [
+      ['no Capacitor (the web)', undefined, false],
+      ['Capacitor, isNativePlatform false (a browser with the bridge script)', { isNativePlatform: () => false, getPlatform: () => 'web', isPluginAvailable: yes, nativePromise: np }, false],
+      ['isNativePlatform missing', { getPlatform: () => 'ios', isPluginAvailable: yes, nativePromise: np }, false],
+      ['the Android shell (plugin named, nativePromise there)', { isNativePlatform: () => true, getPlatform: () => 'android', isPluginAvailable: yes, nativePromise: np }, false],
+      ['iOS without the plugin (build 8 shell, an older shell 2)', { isNativePlatform: () => true, getPlatform: () => 'ios', isPluginAvailable: () => false, nativePromise: np }, false],
+      ['iOS with only another plugin', { isNativePlatform: () => true, getPlatform: () => 'ios', isPluginAvailable: (n) => n === 'KnowFlowReminder', nativePromise: np }, false],
+      ['iOS, isPluginAvailable missing', { isNativePlatform: () => true, getPlatform: () => 'ios', nativePromise: np }, false],
+      ['iOS with the plugin but no nativePromise', { isNativePlatform: () => true, getPlatform: () => 'ios', isPluginAvailable: yes }, false],
+      ['iOS with the plugin and nativePromise (the store app)', { isNativePlatform: () => true, getPlatform: () => 'ios', isPluginAvailable: yes, nativePromise: np }, true],
+      ['getPlatform missing, native, the plugin and nativePromise', { isNativePlatform: () => true, isPluginAvailable: yes, nativePromise: np }, true],
+    ];
+    const boot = (C) => {
+      const attrs = new Map();
+      const doc = { documentElement: { setAttribute: (k, v) => attrs.set(k, v) } };
+      new Function('window', 'document', script)(C === undefined ? {} : { Capacitor: C }, doc);
+      return attrs;
+    };
+    const keep = globalThis.Capacitor;
+    for (const [name, C, want] of stubs) {
+      let attrs;
+      let threw = false;
+      try { attrs = boot(C); } catch { threw = true; }
+      if (C === undefined) delete globalThis.Capacitor; else globalThis.Capacitor = C;
+      const bridged = BR.storeBridge() !== null;
+      const set = !!attrs && attrs.has(BR.STORE_ATTRIBUTE) && attrs.get(BR.STORE_ATTRIBUTE) === '';
+      check(!threw && attrs.size <= 1 && set === bridged && bridged === want, `${name}: boot attribute ${set ? 'set' : 'not set'}, storeBridge() ${bridged ? 'answers' : 'null'} (want ${want ? 'both' : 'neither'})`);
+    }
+    if (keep === undefined) delete globalThis.Capacitor; else globalThis.Capacitor = keep;
+    let threw = false;
+    let attrs;
+    try { attrs = boot({ isNativePlatform: () => { throw new Error('bridge torn'); } }); } catch { threw = true; }
+    check(!threw && attrs.size === 0, 'a bridge that throws: the boot script throws nothing and sets nothing (the row stays hidden)');
+  }
+  const layout = read('src/app/[locale]/layout.tsx');
+  const head = /<head>([\s\S]*?)<\/head>/.exec(layout)?.[1] ?? '';
+  const themeAt = head.indexOf('<script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />');
+  const storeAt = head.indexOf('<script dangerouslySetInnerHTML={{ __html: STORE_BOOT_SCRIPT }} />');
+  check(/^import \{ STORE_BOOT_SCRIPT \} from '@\/lib\/iap\/bridge';$/m.test(layout) && themeAt >= 0 && storeAt > themeAt && (layout.match(/STORE_BOOT_SCRIPT/g) || []).length === 2, "[locale]/layout.tsx inlines STORE_BOOT_SCRIPT in <head>, once, after THEME_BOOT_SCRIPT (before any markup paints)");
+  const css = read('src/app/globals.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  check(/(^|\n)html:not\(\[data-kf-store\]\) \[data-kf-home-pro\]:not\(\[data-kf-home-pro-preview\]\) \{\n  display: none;\n\}/.test(css) && (css.match(/data-kf-store/g) || []).length === 1 && (css.match(/data-kf-home-pro-preview/g) || []).length === 1, 'globals.css carries exactly the gate: html:not([data-kf-store]) [data-kf-home-pro]:not([data-kf-home-pro-preview]) { display: none; }, and nothing else names the attribute');
+  {
+    // React never RENDERS data-kf-store (the boot script owns it, as data-theme); HomeProOffer may only set it as a
+    // floor, once, after mount, when the plugin answered and the attribute is missing (the boot script missed it).
+    const po = read('src/components/iap/ProOffer.tsx').replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '');
+    const floor = /useEffect\(\(\) => \{\n    if \(call && !document\.documentElement\.hasAttribute\(STORE_ATTRIBUTE\)\) document\.documentElement\.setAttribute\(STORE_ATTRIBUTE, ''\);\n  \}, \[call\]\);/;
+    const sets = (po.match(/setAttribute\(/g) || []).length;
+    check(!/data-kf-store/.test(po) && floor.test(po) && sets === 1 && !/setAttribute\(['"]data-kf-store|STORE_ATTRIBUTE/.test(read('src/components/iap/IapProvider.tsx')), 'React never renders data-kf-store; HomeProOffer sets it only as the floor (after mount, plugin answered, attribute missing), the boot script owns it');
+  }
 }
 
 // ---- B. the two limits -------------------------------------------------------------------
@@ -129,6 +208,26 @@ if (i18n && PO && limits) {
   check(/const previewLimit = useNewSubjectPreviewLimit\(\);/.test(nk) && /export default function NewKnowledgeBasePage\(\{\n  params,\n\}: \{\n  params: Promise<\{ locale: Locale \}>;\n\}\) \{/.test(nk), "the page's own props are params alone; the preview's limit comes through a context the real route never provides");
   check(/setLimitReached\(true\);/.test(nk) && nk.includes('{error && limitReached && <ProLimitOffer kind="subjects"') && /setError\(null\);\n\s*setLimitReached\(false\);/.test(nk), 'the new-subject form shows the subjects offer under the limit refusal only, cleared on the next try');
   check(/!purchaseLinksAllowed\(platform\) \? t\.dashboard\.newKb\.errorLimitApp/.test(nk), "the app's limit sentence is still errorLimitApp (approved, names no plan)");
+  // D3 item 3: the database's own refusal (KF001) is the same sentence and the same offer.
+  check(/const dbLimit = subjectLimitRefusal\(insertError, /.test(nk) && /\} else if \(dbLimit !== null\) \{\n\s*showLimit\(dbLimit, /.test(nk) && /setError\(template\.replace\('\{limit\}', String\(n\)\) \+ upgrade\);\n\s*setLimitReached\(true\);/.test(nk) && (nk.match(/showLimit\(/g) || []).length === 2, 'the new-subject form maps the database refusal (KF001) to the same limit sentence and sets limitReached, so the subjects offer shows under it; any other error keeps today\'s behaviour');
+  check(limits.SUBJECT_LIMIT_DB_CODE === 'KF001' && limits.subjectLimitRefusal({ code: 'KF001', details: '5' }, 9) === 5 && limits.subjectLimitRefusal({ code: 'KF001', details: '50' }, 9) === 50 && limits.subjectLimitRefusal({ code: 'KF001', details: 'x' }, 9) === 9 && limits.subjectLimitRefusal({ code: 'KF001' }, 9) === 9 && limits.subjectLimitRefusal({ code: '23514', details: '5' }, 9) === null && limits.subjectLimitRefusal(null, 9) === null && limits.subjectLimitRefusal(undefined, 9) === null, 'subjectLimitRefusal: KF001 gives the detail\'s limit (or the caller\'s when the detail is not a whole number); any other error, or none, is null');
+  // D3 item 2: the sample button's subject-limit refusal carries the same offer.
+  const sb = read('src/components/dashboard/SampleFileButton.tsx');
+  const noticeP = sb.indexOf('data-kf-sample-notice={notice.kind}');
+  const noticeEnd = sb.indexOf('</p>', noticeP);
+  const offerAt = sb.indexOf('{notice?.kind === \'limit\' && <ProLimitOffer kind="subjects" className="mt-0" />}');
+  check(noticeP > 0 && offerAt > noticeEnd && (sb.match(/<ProLimitOffer /g) || []).length === 1 && /^import \{ ProLimitOffer \} from '@\/components\/iap\/ProOffer';$/m.test(sb) && sb.slice(noticeEnd, offerAt).replace(/\{\/\*[\s\S]*?\*\/\}/g, '').trim() === '</p>\n      )}', 'SampleFileButton draws ProLimitOffer kind="subjects" once, only under notice kind \'limit\', as a sibling after the notice <p> (never inside it)');
+  const SFB = await load('src/components/dashboard/SampleFileButton.tsx');
+  if (SFB) for (const locale of ['en', 'ar']) {
+    const el = (preview) => h(SFB.SampleFileButton, { locale, preview });
+    const lim = renderToStaticMarkup(shell2(el('limit'), { locale }));
+    const pAt = lim.indexOf('data-kf-sample-notice="limit"');
+    const oAt = lim.indexOf('data-kf-iap="limit-subjects"');
+    check(pAt > 0 && oAt > lim.indexOf('</p>', pAt) && (lim.match(/data-kf-iap="limit-subjects"/g) || []).length === 1, `${locale}: the sample refusal at the subject limit, shell 2 free with the plugin: the red box, then one limit-subjects offer after it`);
+    check(!purchaseViolation(kfPurchaseHtml(lim, 2)), `${locale}: no purchase word outside the marked offer on that card (3.1.1)`);
+    const none = [renderToStaticMarkup(shell2(el('failed'), { locale })), renderToStaticMarkup(shell2(el('limit'), { locale, offer: false })), renderToStaticMarkup(web(el('limit'))), renderToStaticMarkup(shell1(el('limit'))), renderToStaticMarkup(shell2(el('limit'), { locale, preview: false }))];
+    check(none.every((x) => !x.includes('data-kf-iap')) && none.slice(1).every((x) => x.includes('data-kf-sample-notice="limit"')), `${locale}: no offer under the other refusals, for Pro, on the web, in build 8 or with no store plugin (the limit sentence itself stays)`);
+  }
   const lm = await load('src/lib/limit-messages.ts');
   if (lm) for (const locale of ['en', 'ar']) {
     const s = lm.subjectMaterialsMessage(locale, 10, 'free', 'native');

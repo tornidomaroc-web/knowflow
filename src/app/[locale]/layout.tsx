@@ -6,6 +6,7 @@ import { Rubik } from 'next/font/google';
 import { locales, Locale, useTranslation } from '@/lib/i18n';
 import { SITE_NAME, SITE_URL } from '@/lib/site';
 import { THEME_BOOT_SCRIPT } from '@/lib/theme';
+import { STORE_BOOT_SCRIPT } from '@/lib/iap/bridge';
 import { ThemeSync } from '@/components/platform/ThemeSync';
 
 // `viewport-fit=cover` and the theme colour; the object lives in
@@ -98,6 +99,9 @@ export default async function LocaleLayout({
     <html lang={locale} dir={locale === 'ar' ? 'rtl' : 'ltr'} className={rubik.variable}>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
+        {/* Whether the iOS store plugin answers, before first paint: the
+            home's Pro row is shown by CSS under it (src/lib/iap/bridge.ts). */}
+        <script dangerouslySetInnerHTML={{ __html: STORE_BOOT_SCRIPT }} />
       </head>
       <body className="bg-background text-foreground font-sans antialiased">
         {/* Restores the chosen theme after the 404's client-rendered shell

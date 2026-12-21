@@ -212,3 +212,13 @@
 # section 8. Applied to production by hand BEFORE the merge, with the owner's
 # yes; while it is missing the route's insert is logged and nothing else changes.
 20261220_ai_consent_events.sql  apply
+# 20261221_subject_limit is HANDOFF_059 D3 item 3: the subject limit held by the
+# database. One BEFORE INSERT FOR EACH ROW trigger on knowledge_bases,
+# enforce_subject_limit(), SECURITY DEFINER, search_path '', EXECUTE revoked:
+# a per-account transaction lock, the tier as src/lib/entitlement.ts derives it
+# (Paddle or Apple row entitling with a future end), 50 for Pro and 5 otherwise,
+# KF001 subject_limit past it. INSERT only: an account already above keeps every
+# subject. Proved by scripts/verify-subject-limit-db.mjs (and its drift by
+# scripts/verify-subject-limit.mjs). Applied to production by hand BEFORE the
+# merge, with the owner's yes, after the PRE-CHECK.
+20261221_subject_limit.sql  apply

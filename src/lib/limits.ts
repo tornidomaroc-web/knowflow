@@ -18,6 +18,28 @@ export const FREE_LIMITS = {
  */
 export const SUBJECT_FILES_REFUSAL = 'subject-files-limit'
 
+/**
+ * THE DATABASE'S OWN SUBJECT LIMIT (D3 item 3,
+ * supabase/migrations/20261221_subject_limit.sql). The BEFORE INSERT trigger
+ * on knowledge_bases refuses a subject past the tier's limit with this
+ * SQLSTATE, message 'subject_limit' and the limit as its detail. Both insert
+ * paths (the new-subject form, POST /api/sample) map it to the approved limit
+ * sentence, never to the raw database message.
+ */
+export const SUBJECT_LIMIT_DB_CODE = 'KF001'
+
+/**
+ * The limit the trigger refused at, when `error` is its refusal; null for any
+ * other error (or none). `fallback` is the limit the caller already knows,
+ * used when the detail is missing or not a whole number.
+ */
+export function subjectLimitRefusal(error: unknown, fallback: number): number | null {
+  const e = error as { code?: unknown; details?: unknown } | null | undefined
+  if (!e || e.code !== SUBJECT_LIMIT_DB_CODE) return null
+  const n = typeof e.details === 'string' && /^\d{1,4}$/.test(e.details) ? Number(e.details) : NaN
+  return Number.isInteger(n) && n > 0 ? n : fallback
+}
+
 // Pro tier (B1): Pro users were silently capped at FREE_LIMITS — limits-server
 // never read entitlement, so Pro bought nothing. These are the unlocked caps.
 // Shape is pinned to FREE_LIMITS via `satisfies` so the two can't drift apart.
