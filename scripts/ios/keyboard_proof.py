@@ -88,6 +88,9 @@ button. `field_checks(by, prefix, kind)`:
   nogap       what scrolls ends at the keyboard, 0 to GAP_MAX;
   tabgone     below 768 pt wide the tab bar is not drawn;
   titlewhole  a title the screen keeps ([data-kf-kb-title]) is whole or gone;
+and with no keyboard, before the cycle, on login and sign-up:
+  rest        the app icon starts at or under the top inset (the status bar
+              and the Dynamic Island), read as if the page were at its top;
 and after the close, always (a tall page too, which `checks` lets off):
   innerH, fixed, tab, scroll, title, fieldback, closed, cleared.
 
@@ -151,13 +154,13 @@ READ = (
     "var hit=function(e,q){if(!e||!q){return null}var x=document.elementFromPoint(q.left+q.width/2,q.top+q.height/2);return !!x&&(x===e||e.contains(x))};"
     "var fl=a&&a.hasAttribute&&a.hasAttribute('data-kf-proof-field')?a:document.querySelector('[data-kf-proof-field]');var fr=rc(fl);"
     "var bt=document.querySelector('[data-kf-proof-button]');var br=rc(bt);"
-    "var sc=document.querySelector('[data-kf-kb-on]');var sr=rc(sc);var tfr=rc(document.querySelector('.kf-topfade'));"
+    "var sc=document.querySelector('[data-kf-kb-on]');var sr=rc(sc);var tfr=rc(document.querySelector('.kf-topfade'));var ir=rc(document.querySelector('[data-kf-kb-page] form img'));"
     "return JSON.stringify({innerH:innerHeight,screenH:screen.height,vvH:vv?vv.height:null,scrollTop:se.scrollTop,scrollH:se.scrollHeight,"
     "fixedTop:t.getBoundingClientRect().top,fixedBottom:b.getBoundingClientRect().bottom,titleTop:hr?hr.top:null,tabBottom:tr?tr.bottom:null,"
     "innerW:innerWidth,vvTop:vv?vv.offsetTop:null,safeTop:isNaN(st)?null:st,colTop:cr?cr.top:null,compTop:pr?pr.top:null,compBottom:pr?pr.bottom:null,"
     "threadTop:hh?hh.top:null,threadH:hh?hh.height:null,threadScroll:th?th.scrollTop:null,titleH:hr?(getComputedStyle(h).visibility==='hidden'?0:hr.height):null,tabH:tr?tr.height:null,kbOn:document.documentElement.hasAttribute('data-kf-keyboard'),"
     "fldTop:fr?fr.top:null,fldBottom:fr?fr.bottom:null,fldHit:hit(fl,fr),btnTop:br?br.top:null,btnBottom:br?br.bottom:null,btnHit:hit(bt,br),"
-    "scopeTop:sr?sr.top:null,scopeBottom:sr?sr.bottom:null,scopeOn:!!sc,fadeTop:tfr?tfr.top:null,fadeH:tfr?tfr.height:null,titleKept:!!(h&&h.hasAttribute('data-kf-kb-title')),"
+    "scopeTop:sr?sr.top:null,scopeBottom:sr?sr.bottom:null,scopeOn:!!sc,iconTop:ir?ir.top:null,fadeTop:tfr?tfr.top:null,fadeH:tfr?tfr.height:null,titleKept:!!(h&&h.hasAttribute('data-kf-kb-title')),"
     "active:a?a.tagName+(a.id?'#'+a.id:''):null,path:location.pathname})"
     "}catch(e){return JSON.stringify({error:String(e)})}})()"
 )
@@ -369,6 +372,9 @@ def field_checks(by, p, kind):
     if kind in TWO_FIELDS:
         pairs.append(("focus2", "open2", "the last field"))
     phone = _num(b.get("innerW")) and b["innerW"] < PHONE_BELOW
+    if kind in ("login", "signup"):
+        icon = b["iconTop"] + b["scrollTop"] if _num(b.get("iconTop")) and _num(b.get("scrollTop")) else None
+        out.append((icon is not None and _num(b.get("safeTop")) and icon >= b["safeTop"] - TOL, f"{p} ({kind}), no keyboard. the app icon starts at or under the status bar: {icon} (inset {b.get('safeTop')})", "rest"))
     for fstep, ostep, who in pairs:
         o = _r(by, f"{p}-{ostep}")
         focus = str((by.get(f"{p}-{fstep}") or {}).get("result", ""))
@@ -460,7 +466,7 @@ def _ask_readings(fixed):
 def _login_readings(fixed):
     before = {"innerH": 844, "screenH": 844, "vvH": 844, "scrollTop": 0, "scrollH": 844, "fixedTop": 0, "fixedBottom": 844, "titleTop": 146, "titleH": 37, "tabBottom": None, "tabH": None,
               "innerW": 390, "vvTop": 0, "safeTop": 47, "fldTop": 396, "fldBottom": 448, "fldHit": True, "btnTop": 606, "btnBottom": 660, "btnHit": True,
-              "scopeTop": None, "scopeBottom": None, "scopeOn": False, "fadeTop": None, "fadeH": None, "kbOn": False, "active": "BODY", "path": "/en/login"}
+              "scopeTop": None, "scopeBottom": None, "scopeOn": False, "iconTop": 55, "fadeTop": None, "fadeH": None, "kbOn": False, "active": "BODY", "path": "/en/login"}
     if fixed:
         o = dict(before, vvH=441, titleTop=59, fldTop=153, fldBottom=205, btnTop=363, btnBottom=417, scopeTop=47, scopeBottom=441, scopeOn=True, kbOn=True, active="INPUT")
         o2 = dict(o, fldTop=243, fldBottom=295)
@@ -584,6 +590,8 @@ def self_test():
         "fieldback": _set(lg, "kbl-after", fldTop=335),
         "tab": _set(_set(lg, "kbl-before", tabBottom=798), "kbl-after", tabBottom=772),
         "cleared": _set(lg, "kbl-after", kbOn=True),
+        "rest": _set(lg, "kbl-before", iconTop=40),
+        "rest-none": _set(lg, "kbl-before", iconTop=None),
     }
     for case, by in up2.items():
         if case.split("-")[0] not in ids(by):

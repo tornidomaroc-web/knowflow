@@ -9,9 +9,10 @@
  *     10.3). Both sides of a job are always on one machine, in one Chrome,
  *     in today's order, so every per-job check (check 22's pixel compare
  *     included) is exactly today's;
- *   - `passes` runs the three browser passes that are not jobs (check 38's
+ *   - `passes` runs the four browser passes that are not jobs (check 38's
  *     sheet opened from the page, check 39's subject delete flow, check 48's
- *     AI permission sheet driven by a real click and tap) and no job.
+ *     AI permission sheet driven by a real click and tap, check 52's sign-in
+ *     pages under every iPhone's top inset) and no job.
  * Every machine builds the WHOLE screen list exactly as an unsharded run
  * does (several *Screens() calls change earlier screens' flags), and only
  * then keeps its slice of JOBS.
@@ -40,12 +41,12 @@ export const STATE_VERSION = 1;
 /**
  * The browser passes that are not jobs, by the name render.mjs gives each
  * one's result: check 38 (sheetportal.mjs), check 39 (subjectdelete.mjs),
- * check 48 (consentscrim.mjs). They run on the passes shard alone; its state
+ * check 48 (consentscrim.mjs), check 52 (authinset.mjs). They run on the passes shard alone; its state
  * must carry every one of them, and the gate reads each from it.
  * shards-proof.mjs section 4 holds render.mjs to this list: every pass it
  * runs is here, and each is gated, stored and read back the same way.
  */
-export const PASS_NAMES = ['sheetPortal', 'subjectDelete', 'consentScrim'];
+export const PASS_NAMES = ['sheetPortal', 'subjectDelete', 'consentScrim', 'authInset'];
 
 /** Every shard spec of a run, in the gate's order: the render slices, then the passes. */
 export function allSpecs(n = RENDER_SHARDS) {
@@ -144,7 +145,7 @@ export function loadStates(dir, { names, fontHashes, n = RENDER_SHARDS }) {
     if (p.kind === 'passes') {
       const lacking = PASS_NAMES.filter((k) => !st.passes || !isPlain(st.passes[k]));
       const unknown = st.passes ? Object.keys(st.passes).filter((k) => !PASS_NAMES.includes(k)) : [];
-      if (lacking.length) problems.push(`shard passes: checks 38, 39 and 48 did not all run (no result for ${lacking.join(', ')})`);
+      if (lacking.length) problems.push(`shard passes: checks 38, 39, 48 and 52 did not all run (no result for ${lacking.join(', ')})`);
       if (unknown.length) problems.push(`shard passes: results for passes this split does not know (${unknown.join(', ')})`);
       // The gate never adds a pass's failures itself: they must already be in the shard's count, or a red pass reads green.
       const passFailures = PASS_NAMES.reduce((sum, k) => sum + (st.passes && isPlain(st.passes[k]) && typeof st.passes[k].failures === 'number' ? st.passes[k].failures : 0), 0);

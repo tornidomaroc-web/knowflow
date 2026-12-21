@@ -821,6 +821,26 @@ html[data-kf-kb-stick] [data-kf-kb-on] [data-kf-kb-sheet] [data-kf-kb-action="st
   padding-bottom: 0.5rem;
 }
 
+/* Login and sign-up at rest, in the iOS app: the page runs under the status
+   bar (viewport-fit=cover, and the shell adds no inset of its own:
+   capacitor.config.ts contentInset), and these two forms start at the page's
+   top with a fixed 2.5rem, so the app icon stood 4 to 28 pt under the clock
+   and the Dynamic Island. The icon starts 0.5rem under the inset instead, as
+   the signed-in screens do (DashboardShell); where the inset is 2rem or less
+   (iPhone SE) that is the 2.5rem it had. The blank under the form gives back
+   0.5rem, so login still fits, and does not scroll, on every phone where it
+   did (393 x 852 is the tightest). Only
+   under data-kf-store, which the head's boot script sets before the first
+   paint in shell 2 on iOS and nowhere else (src/lib/iap/bridge.ts), so the
+   web and Android keep their page to the pixel. Not while the keyboard is
+   up: the page's scroller then starts under the inset (above) and the form
+   has its own 0.5rem. Forgot and reset centre their short form, far under
+   the inset. Held by verify-safe-areas.mjs and design-c's check 52. */
+html[data-kf-store]:not([data-kf-keyboard="fields"]) .kf-site[data-kf-kb-page] > form {
+  padding-top: max(2.5rem, calc(env(safe-area-inset-top) + 0.5rem));
+  padding-bottom: 1.25rem;
+}
+
 /* The floating tab bar (spec: a clay pill bar, filled clay icons, the active
    tab a gold clay pill with ink text). No border. */
 .kf-clay .kf-tabbar {
