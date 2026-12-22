@@ -10,7 +10,8 @@
  *       greeting, its title on one line, its text inside it and no line of one
  *       word, at least 44 px tall, wholly in the first view above the tab bar;
  *   (b) one tap opens the phone's camera (the capture input, clicked in the
- *       tap) and the camera screen; no request goes out and the address stays;
+ *       tap) and the camera screen, whose scrim covers the whole view; no
+ *       request goes out and the address stays;
  *   (c) SCOPE: the iOS app with a subject, build 8, the Android app (it sends
  *       shell 2 as well), Android and iPhone browsers and a computer have no
  *       scan card and the very home BEFORE has: every box and word the same.
@@ -21,12 +22,13 @@
  *   second      the card moved under the next one
  *   below       the card pushed 900 px down
  *   dead        a tap that reaches nothing
+ *   strip       the open screen pushed 18 px down (what the home's column gap did)
  *   leak        the scan card planted in a home of (c)
  */
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
-export const CF_KINDS = ['gone', 'second', 'below', 'dead', 'leak'];
+export const CF_KINDS = ['gone', 'second', 'below', 'dead', 'strip', 'leak'];
 /** Portrait points, the safe areas and the user agent's shell. */
 export const CF_PHONES = [
   { key: '360', width: 360, height: 780, top: 0, bottom: 0 },
@@ -160,6 +162,15 @@ async function open(browser, base, c, font) {
   return { ctx, tab };
 }
 
+/** IN THE PAGE: the open camera screen's own box against the view. */
+function scrimRead() {
+  const root = document.querySelector('[data-kf-camera-sheet="open"]')?.closest('.fixed.inset-0');
+  if (!root) return ['the camera screen has no scrim'];
+  const b = root.getBoundingClientRect();
+  return Math.abs(b.top) > 0.5 || Math.abs(b.left) > 0.5 || Math.abs(b.bottom - window.innerHeight) > 0.5 || Math.abs(b.right - window.innerWidth) > 0.5
+    ? [`the camera screen's scrim covers ${b.left},${b.top} to ${b.right},${b.bottom} of ${window.innerWidth}x${window.innerHeight}`] : [];
+}
+
 /** (b): the tap. Returns what is wrong. */
 async function tapJudge(tab) {
   const url = tab.url();
@@ -171,6 +182,7 @@ async function tapJudge(tab) {
   const r = await tab.evaluate(() => ({ ...window.__kfTap, sheet: document.querySelectorAll('[data-kf-camera-sheet="open"]').length }));
   const f = [];
   if (r.sheet !== 1) f.push('one tap did not open the camera screen');
+  else f.push(...(await tab.evaluate(scrimRead)));
   if (r.inputs.length !== 1 || r.inputs[0].type !== 'file' || r.inputs[0].capture !== 'environment' || r.inputs[0].active !== true) f.push(`one tap did not open the phone's camera in the tap (${JSON.stringify(r.inputs)})`);
   // The preview's consent provider records its own steps; nothing may write a subject or a page.
   const wrote = r.requests.filter((x) => /knowledge|page-read|rest\/v1|storage\/v1/.test(x));
@@ -215,6 +227,7 @@ async function one(browser, sides, c, font, out) {
     await force('dead', () => { document.querySelector('[data-kf-scan-first]').style.pointerEvents = 'none'; }, () => { document.querySelector('[data-kf-scan-first]').style.pointerEvents = ''; }, async () => (await tapJudge(tab)).filter((x) => /did not open/.test(x)));
     row.findings.push(...(await tapJudge(tab)));
     await tab.screenshot({ path: join(out, 'camera-first', 'after', `${c.name}-tapped.png`), type: 'png' });
+    await force('strip', () => { document.querySelector('[data-kf-camera-sheet="open"]').closest('.fixed.inset-0').style.marginTop = '18px'; }, null, () => tab.evaluate(scrimRead));
   } catch (e) {
     row.findings.push(`the case stopped: ${String(e && e.message ? e.message : e).slice(0, 300)}`);
   } finally {

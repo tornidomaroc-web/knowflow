@@ -77,7 +77,9 @@ export function ScanFirst({ locale }: { locale: Locale }) {
   };
 
   return (
-    <>
+    // One box in the home's column: its `space-y` margin must not reach the
+    // sheet, which would then start 18 px down and leave a strip uncovered.
+    <div>
       <button
         type="button"
         data-kf-scan-first=""
@@ -102,6 +104,6 @@ export function ScanFirst({ locale }: { locale: Locale }) {
         declined={t.dashboard.aiConsent.declined}
         onDone={done}
       />
-    </>
+    </div>
   );
 }
