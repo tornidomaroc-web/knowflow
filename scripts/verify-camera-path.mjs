@@ -27,7 +27,7 @@
  *     here with a secret made for the run.
  * NOT REACHED: the phone's camera (WebKit's capture input hands over a file;
  * here the file chooser does), WebKit, the Capacitor shell, Railway, Vercel,
- * a phone's network (whether the home redraws ITSELF depends on it: 8).
+ * a phone's network.
  *
  * An audit trigger, in this throwaway database only, keeps every INSERT and
  * DELETE on knowledge_bases, so a subject made and taken away again is seen.
@@ -71,6 +71,10 @@ const PLANTS = {
     "    const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY || '' });\n",
     "    if (!subject) await createCameraSubject(supabase, user.id, kbId, safeLocale);\n    const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY || '' });\n"],
   'second-id': ['src/components/dashboard/ScanFirst.tsx', 'if (!subjectId) setSubjectId(newBatchId());', 'setSubjectId(newBatchId());'],
+  // The home asks for its redraw and nothing sees it to the screen: a bare router.refresh() on Next 15.5.
+  parked: ['src/lib/use-redraw.ts', '      wake((n) => n + 1);\n', ''],
+  // A read that ends after the student left the home tells no one.
+  'left-home': ['src/components/dashboard/ScanFirst.tsx', '    }\n    scanEnded();\n', '      scanEnded();\n    }\n'],
   'no-undo': ['src/app/api/page-read/route.ts', 'if (undoSubject && !trace.forwarded) await undoSubject();', ''],
 };
 const PLANT = process.env.KF_CAMERA_PATH_PLANT || '';
@@ -475,25 +479,68 @@ await scenario('7. the answer is lost on the way back', 'ar', async (s) => {
   check('asked again for the same pages: ONE subject, ONE ready material, each page read once', oneReady(h, 'ar') && h.rows[0].docs.length === 1 && h.ins === 1 && world.modelCalls === 1 && s.sent.length >= 2, `${s.sent.length} asks, ${world.modelCalls} model calls ${show(h)}`);
 });
 
-await scenario('8. the screen is closed while the pages are being read', 'en', async (s) => {
+// THE HOME DRAWS ITSELF AGAIN. Next 15.5 can receive the redrawn home and never
+// put it on the screen (src/lib/use-redraw.ts); it did, every time, at each of
+// these delays. The delay is added on the way to the server and the answer is
+// streamed as it is. Chromium's own latency emulation is NOT used: it hands the
+// answer over in another shape, and with it the fault does not show.
+const reading = (s) => s.page.waitForFunction(() => { const b = document.querySelector('[data-kf-camera="read"]'); const c = document.querySelector('[data-kf-camera="close"]'); return b?.disabled && c && !c.disabled; });
+async function closeWhileReading(s, ms) {
   world.modelMs = 2500;
+  s.redraws = 0;
+  await s.page.route((u) => u.searchParams.has('_rsc'), async (r) => {
+    const h = r.request().headers();
+    if (!h['next-router-prefetch'] && new URL(r.request().url()).pathname === `/${s.locale}/dashboard`) s.redraws += 1;
+    if (ms) await sleep(ms);
+    await r.continue();
+  });
   await shoot(s);
   await press(s, 'read');
   await answer(s, 'accept');
-  await s.page.waitForFunction(() => { const b = document.querySelector('[data-kf-camera="read"]'); const c = document.querySelector('[data-kf-camera="close"]'); return b?.disabled && c && !c.disabled; });
-  const read = s.page.waitForResponse((r) => r.url().includes('/api/page-read'));
+  await reading(s);
+  s.read = s.page.waitForResponse((r) => r.url().includes('/api/page-read')).then((r) => r.finished());
   await press(s, 'close');
-  await (await read).finished();
-  await sleep(500);
+  // The same document to the end, and no loading screen over the home meanwhile.
+  await s.page.evaluate(() => {
+    window.kfSeen = { skeleton: 0 };
+    new MutationObserver(() => { if (document.querySelector('[data-kf-skeleton]')) window.kfSeen.skeleton += 1; }).observe(document.body, { childList: true, subtree: true });
+  });
+}
+/** The home as the student sees it, nobody having reloaded it: no camera card, the new subject, its one material counted. */
+const redrawn = (s, id) => s.page.waitForFunction(([card, path]) => location.pathname.endsWith('/dashboard') && !document.querySelector(card)
+  && !!document.querySelector(`[data-kf-home] a[href$="${path}"] [data-kf-progress]:not([data-kf-progress=""])`), [CARD, `/dashboard/knowledge/${id}`], { timeout: 6000, polling: 50 }).then(() => true, () => false);
+
+for (const ms of [0, 40, 150]) await scenario(`8. the screen is closed while the pages are being read, the server ${ms} ms further away`, ms === 40 ? 'ar' : 'en', async (s) => {
+  await closeWhileReading(s, ms);
+  await s.read;
+  const drawn = await redrawn(s, s.sent[0]?.kb_id);
+  check(`closed during the read: the home draws itself again, with the subject and its material (+${ms} ms)`, drawn, `${s.page.url()} redraws asked for: ${s.redraws}`);
+  await sleep(1500);
+  const seen = await s.page.evaluate(() => window.kfSeen);
+  check('asked for once, in the same document, with no loading screen over it', s.redraws === 1 && seen?.skeleton === 0, `asked ${s.redraws} times, ${JSON.stringify(seen)}`);
   const h = held(s);
-  check('the read goes on: ONE subject with ONE ready material, and the student is still on the home', oneReady(h, 'en') && h.ins === 1 && s.page.url().endsWith('/en/dashboard'), `${s.page.url()} ${show(h)}`);
-  // Printed, not judged: ScanFirst asks the router to draw the home again, and
-  // Next 15.5's router can leave that drawing suspended for good when its
-  // answer arrives very fast, as it does here (the symptom of vercel/next.js
-  // #98303 and #98305). On a slow link it is drawn.
-  console.log(`        (the home ${await s.page.locator(CARD).count() ? 'has NOT redrawn itself' : 'redrew itself without the card'})`);
-  await openHome(s);
-  check('the home, opened again, no longer leads with the camera', await s.page.locator(CARD).count() === 0);
+  check('the read went on: ONE subject with ONE ready material, and the student is still on the home', oneReady(h, s.locale) && h.ins === 1 && s.page.url().endsWith(`/${s.locale}/dashboard`), `${s.page.url()} ${show(h)}`);
+});
+
+const go = async (s, path) => { await s.page.click(`a[href="/${s.locale}${path}"]:visible`); await s.page.waitForURL(`**/${s.locale}${path}`); };
+await scenario('9. closed, gone to Settings, and back on the home before the read ends', 'en', async (s) => {
+  await closeWhileReading(s, 40);
+  await go(s, '/dashboard/settings');
+  await go(s, '/dashboard');
+  await s.page.waitForSelector(CARD);
+  check('the home came back while the pages were still being read', held(s).rows.length === 0);
+  await s.read;
+  check('the read ends: the home they came back to draws itself again', await redrawn(s, s.sent[0]?.kb_id), s.page.url());
+});
+
+await scenario('10. closed, gone to Settings, the read ends there, then back', 'en', async (s) => {
+  await closeWhileReading(s, 40);
+  await go(s, '/dashboard/settings');
+  await s.read;
+  await sleep(500);
+  check('nothing moves under a student who left', s.page.url().endsWith('/en/dashboard/settings'));
+  await s.page.goBack();
+  check('back: the home the router kept is drawn again', await redrawn(s, s.sent[0]?.kb_id), s.page.url());
 });
 
 const empties = admin(`select count(*) from public.knowledge_bases k where not exists (select 1 from public.documents d where d.kb_id = k.id);`);

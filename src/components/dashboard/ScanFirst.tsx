@@ -5,9 +5,10 @@ import { useRouter } from 'next/navigation';
 import { ClayCamera } from '@/components/clay/ClayIcons';
 import { CameraPages, type CameraDone, type CameraPagesHandle } from '@/components/upload/CameraPages';
 import { useAiConsent } from '@/components/ai-consent/AiConsentProvider';
-import { putCameraResult } from '@/lib/camera-handoff';
+import { onScanEnded, putCameraResult, scanEnded } from '@/lib/camera-handoff';
 import { newBatchId } from '@/lib/page-photos';
 import { subjectCreatedPath } from '@/lib/subject-create';
+import { useRedraw } from '@/lib/use-redraw';
 import { useTranslation, type Locale } from '@/lib/i18n';
 
 /**
@@ -29,7 +30,8 @@ import { useTranslation, type Locale } from '@/lib/i18n';
  * (src/lib/camera-handoff.ts). If they closed the screen while the pages were
  * being read, the home is drawn again instead, with the subject in it, or, if
  * the send failed, the screen opens again with the reason; if they left the
- * home, nothing moves under them.
+ * home, nothing moves under them, and the home they come back to is drawn
+ * again (`onScanEnded`). Drawn again means on the screen: src/lib/use-redraw.ts.
  *
  * PHOTOGRAPHED PAGES ARE NOT THROWN AWAY. A failed send can leave a subject
  * behind (its material marked as failed), and the home drawn again then has
@@ -44,6 +46,7 @@ export function ScanFirst({ locale, show }: { locale: Locale; show: boolean }) {
   const t = useTranslation(locale);
   const labels = t.dashboard.upload.camera;
   const router = useRouter();
+  const redraw = useRedraw();
   const { noteFileTile } = useAiConsent();
   const [open, setOpen] = useState(false);
   const [subjectId, setSubjectId] = useState('');
@@ -57,6 +60,9 @@ export function ScanFirst({ locale, show }: { locale: Locale; show: boolean }) {
     mounted.current = true;
     return () => { mounted.current = false; };
   }, []);
+  // A scan's end, this card's or that of a card the student left: the home in
+  // the router's cache still says "no subject".
+  useEffect(() => onScanEnded(redraw, show), [redraw, show]);
 
   const press = () => {
     // Inside the tap: a file input opens only in a user activation. Pages kept
@@ -70,12 +76,12 @@ export function ScanFirst({ locale, show }: { locale: Locale; show: boolean }) {
 
   const done = (result: CameraDone) => {
     putCameraResult(result);
-    if (!mounted.current) return;
-    if (openRef.current) router.push(subjectCreatedPath(locale, result.doc.kb_id));
-    setOpen(false);
-    setHeld(false);
-    // The home in the router's cache still says "no subject": drop it.
-    router.refresh();
+    if (mounted.current) {
+      if (openRef.current) router.push(subjectCreatedPath(locale, result.doc.kb_id));
+      setOpen(false);
+      setHeld(false);
+    }
+    scanEnded();
   };
 
   const close = () => {
@@ -83,14 +89,16 @@ export function ScanFirst({ locale, show }: { locale: Locale; show: boolean }) {
     setHeld(cameraRef.current?.holding() ?? false);
     // A send that was refused, failed or got no answer may still have made the
     // subject (the material can be in it, marked as failed): draw what is there.
-    if (cameraRef.current?.unsettled()) router.refresh();
+    if (cameraRef.current?.unsettled()) redraw();
   };
 
   // Closed while the pages were being read, and the read failed: say so, with the pages.
   const failed = () => {
-    if (!mounted.current || openRef.current) return;
+    // Left the home: nothing to show, but the send may have left a subject behind.
+    if (!mounted.current) return scanEnded();
+    if (openRef.current) return;
     setOpen(true);
-    router.refresh();
+    redraw();
   };
 
   if (!show && !open && !held) return null;
