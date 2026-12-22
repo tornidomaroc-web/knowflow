@@ -1291,11 +1291,13 @@ jobs:
   # fails, or the student says no or closes. NO AI CALL, no secret and no
   # production: the AI, the ingestion service and the auth server are answered
   # by the script itself (its header lists what is stubbed and what is out of
-  # reach: WebKit, the shell, the real camera, Railway). Then three planted
-  # faults, each a build of its own, must fail on the check that names them:
-  # the subject made before the pages are read, a new subject id on every
-  # press, and the undo left out. Its own job, NOT required (a new check
-  # proves itself on main first).
+  # reach: WebKit, the shell, the real camera, Railway). It also closes the
+  # screen while the pages are being read and requires the home to draw itself
+  # again with the subject in it, at three delays, and for a student who left
+  # the home and came back. Then five planted faults, each a build of its own,
+  # must fail on the check that names them: the subject made before the pages
+  # are read, a new subject id on every press, the undo left out, a redraw that
+  # nothing sees to the screen, and a read that ends unheard. Its own job.
   camera-first-path:
     needs: detect
     if: ${{ !cancelled() && needs.detect.outputs.code != 'no' }}
@@ -1326,7 +1328,7 @@ jobs:
 
       - name: The same proof must FAIL on each planted fault
         run: |
-          for p in early second-id no-undo; do
+          for p in early second-id no-undo parked left-home; do
             if KF_CAMERA_PATH_PLANT=$p node --experimental-strip-types scripts/verify-camera-path.mjs > plant-$p.log 2>&1; then
               echo "KF_CAMERA_PATH_PLANT=$p PASSED: the proof is blind to it"; cat plant-$p.log; exit 1
             fi
@@ -1337,6 +1339,8 @@ jobs:
               early) want='FAIL  unreadable pages: no subject was ever made' ;;
               second-id) want='FAIL  the retry goes into the SAME subject' ;;
               no-undo) want='FAIL  the send failed after the subject was made' ;;
+              parked) want='FAIL  closed during the read: the home draws itself again' ;;
+              left-home) want='FAIL  the read ends: the home they came back to draws itself again' ;;
             esac
             grep -qF "$want" plant-$p.log || { echo "KF_CAMERA_PATH_PLANT=$p failed for another reason"; cat plant-$p.log; exit 1; }
             echo "KF_CAMERA_PATH_PLANT=$p failed, as it must:"; grep -E 'FAIL|passed,|Error' plant-$p.log | head -20
