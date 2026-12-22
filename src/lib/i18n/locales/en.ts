@@ -775,7 +775,7 @@ export const en = {
         retry: "Try again",
         close: "Close",
         defaultName: "Photographed pages",
-        // DRAFT (camera first): the subject a scan from the empty home makes. docs/copy-drafts/camera_first.md
+        // The subject a scan from the empty home makes (approved 2026-12-22, app v23).
         subjectName: "My subject"
       }
     }

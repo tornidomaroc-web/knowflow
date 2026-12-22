@@ -733,7 +733,6 @@ export const ar: Translation = {
         retry: "أعد المحاولة",
         close: "إغلاق",
         defaultName: "صفحات مصوّرة",
-        // DRAFT (camera first): docs/copy-drafts/camera_first.md
         subjectName: "مادتي"
       }
     }

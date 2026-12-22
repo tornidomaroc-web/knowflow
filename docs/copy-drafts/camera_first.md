@@ -1,8 +1,9 @@
-# Camera first on the empty home: the subject's name (DRAFT)
+# Camera first on the empty home: the subject's name (APPROVED 2026-12-22, SHIPPED)
 
-**Status: DRAFT, awaiting the owner.** One new string. It is in `ar.ts` and
-`en.ts` so the screens can be reviewed; nothing in `docs/copy/` records it as
-approved.
+**Status: APPROVED by the owner 2026-12-22** (07:05), the one string exactly as
+drafted below, shipped in #402 (`1fb229a`, head `e835e7d`). The approved record
+is `docs/copy/ARABIC_STRINGS_app_v23.md`, which `scripts/verify-arabic-copy.mjs`
+holds the dictionaries to. No draft remains here.
 
 In the iOS app a student with no subject can scan pages from the home. The
 subject is made when the pages have been read, with this name. The student can
