@@ -339,6 +339,9 @@ function held(s) {
 const nothing = (h) => h.rows.length === 0 && h.ins === 0 && h.files === 0;
 const oneReady = (h, locale) => h.rows.length === 1 && h.rows[0].name === NAME[locale] && h.rows[0].language === 'both' && h.rows[0].docs.filter((d) => d.status === 'ready' && d.chunks === 1 && d.text.includes(PAGE_TEXT)).length === 1;
 const show = (h) => JSON.stringify(h);
+/** The home as the student sees it, nobody having reloaded it: no camera card, the new subject, its one material counted. */
+const redrawn = (s, id) => s.page.waitForFunction(([card, path]) => location.pathname.endsWith('/dashboard') && !document.querySelector(card)
+  && !!document.querySelector(`[data-kf-home] a[href$="${path}"] [data-kf-progress]:not([data-kf-progress=""])`), [CARD, `/dashboard/knowledge/${id}`], { timeout: 6000, polling: 50 }).then(() => true, () => false);
 
 const ONLY = process.env.KF_CAMERA_PATH_ONLY || ''; // e.g. "8": one scenario, while working on it
 async function scenario(title, locale, fn) {
@@ -514,9 +517,6 @@ async function closeWhileReading(s, ms) {
   });
 }
 const finish = async (s) => { world.release(); await s.read; };
-/** The home as the student sees it, nobody having reloaded it: no camera card, the new subject, its one material counted. */
-const redrawn = (s, id) => s.page.waitForFunction(([card, path]) => location.pathname.endsWith('/dashboard') && !document.querySelector(card)
-  && !!document.querySelector(`[data-kf-home] a[href$="${path}"] [data-kf-progress]:not([data-kf-progress=""])`), [CARD, `/dashboard/knowledge/${id}`], { timeout: 6000, polling: 50 }).then(() => true, () => false);
 
 for (const ms of [0, 40, 150]) await scenario(`8. the screen is closed while the pages are being read, the server ${ms} ms further away`, ms === 40 ? 'ar' : 'en', async (s) => {
   await closeWhileReading(s, ms);
