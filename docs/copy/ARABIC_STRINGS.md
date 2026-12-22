@@ -1,7 +1,7 @@
 # Every Arabic UI string, by screen
 
-Generated 2026-12-20 by `scripts/export-arabic-strings.mjs` from
-`src/lib/i18n/locales/ar.ts` and `en.ts`. **580 Arabic strings.**
+Generated 2026-12-22 by `scripts/export-arabic-strings.mjs` from
+`src/lib/i18n/locales/ar.ts` and `en.ts`. **581 Arabic strings.**
 
 How to use it: rewrite the Arabic column in a friendly voice for young
 students; keep every `{placeholder}` exactly as it is (it is filled by the
@@ -749,6 +749,7 @@ file is not read by the app.
 | `dashboard.upload.camera.retry` | أعد المحاولة | Try again |
 | `dashboard.upload.camera.close` | إغلاق | Close |
 | `dashboard.upload.camera.defaultName` | صفحات مصوّرة | Photographed pages |
+| `dashboard.upload.camera.subjectName` | مادتي | My subject |
 
 
 ## Keys with no English counterpart

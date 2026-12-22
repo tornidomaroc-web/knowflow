@@ -9,9 +9,10 @@ import { FREE_LIMITS, PRO_LIMITS } from '@/lib/limits'
 import { DAILY_CAPS } from '@/lib/rate-limit'
 import { accountInitial, buildHomeLabels, buildHomeProgress, buildHrefs, buildMistakesCard, buildOnboarding, buildQuotas } from '@/lib/home-props'
 import { iapAllowed, resolvePlatform } from '@/lib/platform'
-import { currentShellVersion } from '@/lib/platform-server'
+import { currentCameraFirst, currentShellVersion } from '@/lib/platform-server'
 import { PreviewIap } from '@/components/iap/PreviewIap'
 import { HomeProOffer } from '@/components/iap/ProOffer'
+import { ScanFirst } from '@/components/dashboard/ScanFirst'
 import { formatDayDate } from '@/lib/format-date'
 import { DashboardShell } from '@/components/layout/DashboardShell'
 import { PlatformProvider } from '@/components/platform/PlatformProvider'
@@ -244,6 +245,8 @@ export default async function StudentHomePreview({
         <PreviewIap on={iap} offer={!isPro} live={iapLive} locale={safeLocale} offerLabel={t.dashboard.iap.offerButton}>
         <StudentHome
           iapMarked={iap}
+          // Camera first, by the real home's own rule: the iOS app's request, no subject.
+          scanFirst={platform === 'native' && (await currentCameraFirst()) ? <ScanFirst locale={safeLocale} show={counts.subjects === 0} /> : null}
           proOffer={<HomeProOffer title={t.dashboard.iap.title} body={t.dashboard.iap.offerBody} button={t.dashboard.iap.offerButton} />}
           stats={stats}
           streak={streak}

@@ -315,10 +315,14 @@ if (cam.en && cam.ar) {
   check(keys.every((k) => ph(cam.en[k]) === ph(cam.ar[k])), 'every pair has the same placeholders');
   // Approved 2026-11-18: the record is the batch file, whose rows
   // verify-arabic-copy holds ar.ts to; the draft file is marked approved.
+  // `subjectName` came later (camera first) and is still a DRAFT, in its own file.
+  const DRAFTED = ['subjectName'];
+  const first = read('docs/copy-drafts/camera_first.md');
+  check(DRAFTED.every((k) => first.includes(`| \`dashboard.upload.camera.${k}\` | ${cam.en[k]} | ${Buffer.byteLength(cam.en[k])} | ${cam.ar[k]} | ${Buffer.byteLength(cam.ar[k])} |`)) && /Status: DRAFT/.test(first), 'camera first: the subject name is the draft file\'s row, bytes counted, marked DRAFT');
   const batch = read('docs/copy/ARABIC_STRINGS_app_v11.md');
-  check(keys.every((k) => batch.includes(`| \`dashboard.upload.camera.${k}\` | ${cam.ar[k]} |`)) && batch.includes(`| \`dashboard.aiConsent.photos\` | ${ar.dashboard.aiConsent.photos} |`), 'every key and aiConsent.photos is a row of docs/copy/ARABIC_STRINGS_app_v11.md at its ar.ts value (approved 2026-11-18)');
-  check(keys.every((k) => batch.includes(`- \`dashboard.upload.camera.${k}\`: ${cam.en[k]}\n`)), 'every English twin is listed in the batch file at its en.ts value');
-  check(/APPROVED 2026-11-18/.test(read('docs/copy-drafts/camera_screen.md')) && keys.every((k) => read('docs/copy-drafts/camera_screen.md').includes(`camera.${k}\``)), 'docs/copy-drafts/camera_screen.md lists every key and is marked approved 2026-11-18');
+  check(keys.filter((k) => !DRAFTED.includes(k)).every((k) => batch.includes(`| \`dashboard.upload.camera.${k}\` | ${cam.ar[k]} |`)) && batch.includes(`| \`dashboard.aiConsent.photos\` | ${ar.dashboard.aiConsent.photos} |`), 'every key and aiConsent.photos is a row of docs/copy/ARABIC_STRINGS_app_v11.md at its ar.ts value (approved 2026-11-18)');
+  check(keys.filter((k) => !DRAFTED.includes(k)).every((k) => batch.includes(`- \`dashboard.upload.camera.${k}\`: ${cam.en[k]}\n`)), 'every English twin is listed in the batch file at its en.ts value');
+  check(/APPROVED 2026-11-18/.test(read('docs/copy-drafts/camera_screen.md')) && keys.filter((k) => !DRAFTED.includes(k)).every((k) => read('docs/copy-drafts/camera_screen.md').includes(`camera.${k}\``)), 'docs/copy-drafts/camera_screen.md lists every key and is marked approved 2026-11-18');
   check(cam.ar.unconfirmed.includes('حدّث الشاشة') && !cam.ar.unconfirmed.includes('حدّث الصفحة') && cam.en.unconfirmed.includes('Refresh the screen to see whether'), 'unconfirmed says the screen, not the page (the owner\'s one change)');
 }
 const titleSpans = (read('src/components/upload/CameraPages.tsx') + read('src/components/upload/DropZone.tsx')).match(/<span[^>]*>\{(?:cameraLabels|labels)\.title\}<\/span>/g) || [];

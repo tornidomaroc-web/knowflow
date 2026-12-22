@@ -774,7 +774,9 @@ export const en = {
         problemNotRead: "Not read. Take it again.",
         retry: "Try again",
         close: "Close",
-        defaultName: "Photographed pages"
+        defaultName: "Photographed pages",
+        // DRAFT (camera first): the subject a scan from the empty home makes. docs/copy-drafts/camera_first.md
+        subjectName: "My subject"
       }
     }
   }

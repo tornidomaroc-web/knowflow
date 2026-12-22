@@ -165,7 +165,7 @@ export async function createClient() {
   };
 }`;
 const ENTITLEMENT_STUB = `export async function getEntitlement() { return { tier: 'free' }; }`;
-const LIMITS_STUB = `export async function checkDocumentLimit() { throw new Error('reached past a refusal'); }`;
+const LIMITS_STUB = `export async function checkDocumentLimit() { throw new Error('reached past a refusal'); } export async function checkKBLimit() { throw new Error('reached past a refusal'); }`;
 const STUDY_STUB = `export async function recordStudyEvent() {}`;
 const ANTHROPIC_STUB = `export default class Anthropic { constructor() { this.messages = { create: async () => { throw new Error('model called'); } }; } }`;
 

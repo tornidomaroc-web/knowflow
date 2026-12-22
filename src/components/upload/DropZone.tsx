@@ -24,6 +24,7 @@ import { useAiConsent } from '@/components/ai-consent/AiConsentProvider';
 import { pagesWithoutText } from '@/lib/material-text';
 import { afterConsent } from '@/lib/upload-consent';
 import { noteSetback } from '@/lib/review/store';
+import { takeCameraResult } from '@/lib/camera-handoff';
 
 interface DropZoneProps {
   kbId: string;
@@ -269,8 +270,8 @@ export function DropZone({ kbId, onSuccess, previewFile, previewCamera }: DropZo
     if (!empty && !some) setTimeout(() => setState('idle'), 3000);
   };
 
-  // The camera screen's 200: the new material, shown as any finished upload.
-  const cameraDone = ({ doc, unread: missing }: CameraDone) => {
+  // A scan finished: its material and the pages it could not read, shown as any finished upload.
+  const showCameraDone = ({ doc, unread: missing }: CameraDone) => {
     setCameraOpen(false);
     setNotice(null);
     setErrorMsg(null);
@@ -281,10 +282,24 @@ export function DropZone({ kbId, onSuccess, previewFile, previewCamera }: DropZo
     setUnread(missing);
     setFile({ name: doc.filename, size: 0 });
     setState('ready');
-    if (onSuccess) onSuccess(doc);
-    else router.refresh();
     if (doc.chunk_count !== 0 && missing.length === 0) setTimeout(() => setState('idle'), 3000);
   };
+
+  // The camera screen's 200.
+  const cameraDone = (done: CameraDone) => {
+    showCameraDone(done);
+    if (onSuccess) onSuccess(done.doc);
+    else router.refresh();
+  };
+
+  // Camera first (src/components/dashboard/ScanFirst.tsx): a scan started on
+  // the home made this subject. Its result is shown here once; the material is
+  // already in the list this page has just read, so it is not added again.
+  useEffect(() => {
+    const done = previewCamera || previewFile ? null : takeCameraResult(kbId);
+    if (done) showCameraDone(done);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per subject, on arrival
+  }, [kbId]);
 
   const onDrop = (e: React.DragEvent) => {
     e.preventDefault();

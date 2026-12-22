@@ -10,7 +10,8 @@ import { purchaseLinksAllowed } from '@/lib/platform';
 import { FREE_LIMITS, PRO_LIMITS, subjectLimitRefusal } from '@/lib/limits';
 import { usePlatform } from '@/components/platform/PlatformProvider';
 import { KB_LANGUAGES, type KbLanguage } from '@/types';
-import { subjectCreatedPath } from '@/lib/subject-create';
+import { subjectCreatedPath, subjectInsertFailure } from '@/lib/subject-create';
+import { TEMPORARILY_UNAVAILABLE } from '@/lib/limit-messages';
 import { SUBJECT_NAME_MAX } from '@/lib/subject-icons';
 import { trimSubjectName } from '@/lib/subject-settings';
 import { ProLimitOffer } from '@/components/iap/ProOffer';
@@ -92,8 +93,16 @@ export default function NewKnowledgeBasePage({
       return;
     }
 
-    const res = await fetch('/api/check-limit');
-    const { canCreate, limit, tier } = await res.json();
+    // Unread is not "at the limit": a lost connection or a 5xx says so, in the
+    // student's language, and gives the button back; a 401 is a gone session.
+    const res = await fetch('/api/check-limit').catch(() => null);
+    const room = res?.ok ? await res.json().catch(() => null) : null;
+    if (typeof room?.canCreate !== 'boolean') {
+      setError(res?.status === 401 ? t.dashboard.newKb.errorAuth : TEMPORARILY_UNAVAILABLE[safeLocale]);
+      setLoading(false);
+      return;
+    }
+    const { canCreate, limit, tier } = room;
     const showLimit = (n: unknown, plan: unknown) => {
       const template = !purchaseLinksAllowed(platform) ? t.dashboard.newKb.errorLimitApp
         : plan === 'pro' ? t.dashboard.newKb.errorLimitPro : t.dashboard.newKb.errorLimitFree;
@@ -130,19 +139,22 @@ export default function NewKnowledgeBasePage({
       // 23514: a CHECK refused the row; on this insert only the name has one
       // (knowledge_bases_name_length), so it is the name sentence, never the
       // database's own message. Unreachable after the trim above, kept as the
-      // floor. Any other error keeps today's behaviour.
+      // floor. Any other error is one of two approved sentences
+      // (`subjectInsertFailure`); only its code is logged.
       // KF001: the database's own subject limit (20261221_subject_limit.sql)
       // refused the row, e.g. a second tab created the 5th meanwhile. The same
       // sentence, and the same Pro offer under it, as the check above; the
       // limit is the one the database applied.
       const dbLimit = subjectLimitRefusal(insertError, typeof limit === 'number' ? limit : FREE_LIMITS.knowledge_bases);
-      if (insertError.code === '23514') {
+      const failure = subjectInsertFailure(insertError);
+      if (failure === 'name') {
         setNameEmpty(true);
         nameRef.current?.focus();
       } else if (dbLimit !== null) {
         showLimit(dbLimit, dbLimit === PRO_LIMITS.knowledge_bases ? 'pro' : 'free');
       } else {
-        setError(insertError.message);
+        console.error('Subject not created:', insertError.code || 'no answer');
+        setError(failure === 'session' ? t.dashboard.newKb.errorAuth : TEMPORARILY_UNAVAILABLE[safeLocale]);
       }
       setLoading(false);
     } else {
