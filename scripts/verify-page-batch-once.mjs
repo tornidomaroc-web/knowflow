@@ -649,7 +649,7 @@ await attempt('the screen', async () => {
   check('the camera tile does not open the camera over a send, and a shot is not added during one', /capture: \(\) => \{\s*if \(phaseRef\.current === 'idle'\) inputRef\.current\?\.click\(\);/.test(cam) && /if \(room <= 0 \|\| phaseRef\.current !== 'idle'\) return;/.test(cam));
   check('"Try again" asks for the pending batch when the pages are the same, and keeps it only while unconfirmed', /const again = pending\.current && pending\.current\.pageIds === pageIds \? pending\.current\.batch : undefined;/.test(cam) && /\}, again\);/.test(cam) && /pending\.current = result\.kind === 'unconfirmed' \? \{ batch: \{ batchId: result\.batchId, keys: result\.keys \}, pageIds \} : null;/.test(cam));
   check('the time limit reaches fetch() (signal), and each ask carries its number (kf_r)', /signal,\n\s*\}\);/.test(cam) && /read: async \(keys, signal, ask\) =>/.test(cam) && /uploadedMs, ask \}\)/.test(cam));
-  check('no new string: the screen still says labels.unconfirmed for an unconfirmed send', /if \(result\.kind === 'unconfirmed'\) \{\s*noteSetback\(\);\s*return setMessage\(labels\.unconfirmed\);/.test(cam));
+  check('no new string: the screen still says labels.unconfirmed for an unconfirmed send', /if \(result\.kind === 'unconfirmed'\) \{\s*noteSetback\(\);\s*(?:onFailed\?\.\(\);)?\s*return setMessage\(labels\.unconfirmed\);/.test(cam));
 });
 
 // ---- the plant -----------------------------------------------------------------------------------
