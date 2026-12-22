@@ -439,7 +439,7 @@ for (const p of [RULES, STORE, BRIDGE, TRIGGER, RATE]) check(has(p), `${p} exist
   // noteSetback on the branches the study names.
   const sites = {
     'src/components/quiz/QuizSection.tsx': 5,
-    'src/components/agent/ChatBox.tsx': 4,
+    'src/components/agent/ChatBox.tsx': 5,
     'src/components/summary/SummarySection.tsx': 2,
     'src/components/upload/DropZone.tsx': 4,
     'src/components/upload/CameraPages.tsx': 5,

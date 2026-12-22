@@ -382,6 +382,8 @@ export function iapCheck(expect) {
     measured.offers = offers.length;
     const want = expect.offers ?? 1;
     if (offers.length !== want) f.push(`check 24: the ${expect.refusal} refusal shows ${offers.length} "See Pro" link(s) to the paywall, want ${want}`);
+    // Big item 10 (V3): under a limit the camera screen offers no "Try again" (scripts/verify-ask-failure.mjs drives the real one).
+    if (expect.refusal === 'camera' && document.querySelector('[data-kf-camera="read"]')) f.push('check 24: the camera screen offers to send the pages again under a limit');
   }
   // Commercial gap, step 2. THE HOME: exactly `home` entries; the one entry is inside the allowance
   // card, after the three rings, with one link to the paywall, 44 pt tall and on one line; its name

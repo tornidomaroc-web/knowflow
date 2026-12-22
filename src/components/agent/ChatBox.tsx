@@ -16,6 +16,7 @@ import { subjectIconKey } from '@/lib/subject-icons';
 import { UserName } from '@/components/ui/UserName';
 import { NO_MATERIAL_REFUSAL, subjectUploadHref } from '@/lib/ask-material';
 import { QUESTION_TOO_LONG } from '@/lib/question-cap';
+import { refusalSentence } from '@/lib/ask-failure';
 import { AskNoAnswerableSubject } from './SubjectChips';
 import { ProOfferButton, offersPro } from '@/components/iap/ProOffer';
 import { VoiceButton } from './VoiceButton';
@@ -221,9 +222,10 @@ export function ChatBox({ kbId, kbName, kbIcon = null, materials = [], initialCo
       // rate-limit 429, whose reason ("you've hit today's limit…") is sent as
       // text/plain and was previously swallowed into a misleading generic error.
       // Confined to the !res.ok branch: we render the body and return before the
-      // SSE stream loop / decodeCitations / header reads below. Falls back to the
-      // generic string only when the body is empty; genuine network/stream
-      // failures still land in catch and keep the friendly fallback.
+      // SSE stream loop / decodeCitations / header reads below. Only a sentence
+      // written for a student is drawn (refusalSentence); a fault of the route
+      // or of the host reads as a dictionary line, never its raw body. Genuine
+      // network failures still land in catch and keep the friendly fallback.
       // Activation 5 (cause #6): the subject has no file to answer from. The
       // question was not counted and nothing was sent on; it is taken back
       // off the screen and the way to the upload tile shows instead.
@@ -253,12 +255,12 @@ export function ChatBox({ kbId, kbName, kbIcon = null, materials = [], initialCo
       }
 
       if (!res.ok) {
-        const body = (await res.text()).trim();
+        const said = refusalSentence(res.headers, await res.text());
         const offer = res.status === 429 && offersPro(res.headers.get('X-KF-Refusal'));
         setMessages(prev => [...prev, {
           id: (Date.now() + 1).toString(),
           role: 'assistant',
-          content: body || t.dashboard.agent.connectionError,
+          content: said ?? (res.status === 401 ? t.dashboard.quiz.errors.session : t.dashboard.quiz.errors.temporary),
           ...(offer ? { offer } : {}),
         }]);
         noteSetback();
@@ -281,15 +283,22 @@ export function ChatBox({ kbId, kbName, kbIcon = null, materials = [], initialCo
       const assistantMsgId = (Date.now() + 1).toString();
       setMessages(prev => [...prev, { id: assistantMsgId, role: 'assistant', content: '', citations }]);
 
+      let received = '';
       let done = false;
       while (!done) {
         const { value, done: doneReading } = await reader.read();
         done = doneReading;
         if (value) {
           const chunk = decoder.decode(value, { stream: true });
+          received += chunk;
           setMessages(prev => prev.map(m => m.id === assistantMsgId ? { ...m, content: m.content + chunk } : m));
         }
       }
+      // The route says so in the stream when the answer dies; a function that
+      // was cut off says nothing, and left an empty card.
+      const failed = t.dashboard.quiz.errors.temporary;
+      if (!received.trim()) setMessages(prev => prev.map(m => m.id === assistantMsgId ? { ...m, content: failed } : m));
+      if (!received.trim() || received.endsWith(failed)) noteSetback();
     } catch (error) {
       console.error(error);
       setMessages(prev => [...prev, { id: Date.now().toString(), role: 'assistant', content: t.dashboard.agent.connectionError }]);

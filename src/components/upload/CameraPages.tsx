@@ -120,6 +120,13 @@ export const CameraPages = forwardRef<CameraPagesHandle, {
   // Camera first: the account holds its limit of subjects (403, `subject_limit`).
   const [subjectsOffer, setSubjectsOffer] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  // A refusal by a limit (the three offers' codes): sending the same pages again
+  // uploads them all and is refused again, so "Try again" is not offered beside
+  // it. The button is back once the screen was closed (a file deleted, the next
+  // day, Pro bought) and after any change to the pages.
+  const [closedSince, setClosedSince] = useState(false);
+  useEffect(() => { if (!open) setClosedSince(true); }, [open]);
+  const limited = (offer || filesOffer || subjectsOffer) && !closedSince;
   const inputRef = useRef<HTMLInputElement>(null);
   const { ensure } = useAiConsent();
   const busy = phase === 'uploading' || phase === 'reading' || phase === 'consent';
@@ -197,6 +204,7 @@ export const CameraPages = forwardRef<CameraPagesHandle, {
     if (preview || pages.length === 0 || busy) return;
     const photos = pages.map((p) => p.blob).filter((b): b is Blob => b !== null);
     const pageIds = pages.map((p) => p.id).join(',');
+    setClosedSince(false);
     const again = pending.current && pending.current.pageIds === pageIds ? pending.current.batch : undefined;
     setMessage(null);
     setOffer(false);
@@ -456,9 +464,11 @@ export const CameraPages = forwardRef<CameraPagesHandle, {
             )}
 
             <div className="mt-5 flex flex-col gap-2 sm:flex-row-reverse">
-              <Button data-kf-camera="read" onClick={send} disabled={pages.length === 0 || busy || phase === 'preparing'}>
-                {message && pages.length > 0 && !busy ? labels.retry : labels.read}
-              </Button>
+              {!limited && (
+                <Button data-kf-camera="read" onClick={send} disabled={pages.length === 0 || busy || phase === 'preparing'}>
+                  {message && pages.length > 0 && !busy ? labels.retry : labels.read}
+                </Button>
+              )}
               <Button variant="secondary" data-kf-camera="close" onClick={onClose} disabled={(busy && phase !== 'reading') || phase === 'preparing'}>
                 {labels.close}
               </Button>

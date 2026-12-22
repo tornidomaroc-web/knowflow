@@ -519,6 +519,11 @@ voiceScreens(add, { APP, SAFARI, DESK, DESKTOP }, SCREENS);
 const ENTRY_RELEASED = [];
 for (const s of SCREENS) if (PRO_ENTRY_KEYS.test(s.key)) { s.same = false; ENTRY_RELEASED.push(s.key); }
 console.log(`check 22, released on purpose (commercial gap 2, new pictures): ${ENTRY_RELEASED.length} screen(s): ${ENTRY_RELEASED.join(', ') || 'none'}`);
+// Big item 10 (V3): the camera screen refused by a limit no longer draws "Try again" beside the way to Pro
+// (check 24 reads it). A new picture on purpose, by key, and said so; every other camera screen stays held.
+const CAMERA_LIMIT_RELEASED = [];
+for (const s of SCREENS) if (/^refusal-camera-/.test(s.key)) { s.same = false; CAMERA_LIMIT_RELEASED.push(s.key); }
+console.log(`check 22, released on purpose (big item 10, no "Try again" under a limit): ${CAMERA_LIMIT_RELEASED.length} screen(s): ${CAMERA_LIMIT_RELEASED.join(', ') || 'none'}`);
 // Sign in with Apple (apple.mjs): the stubbed plugin at shell 2 on /login, /signup and the delete card; the gate; check 30.
 appleScreens(add, { APP, SAFARI });
 // In-app rating (review.mjs): the Settings row at shell 2 with the KnowFlowReview stub, the gate on Settings and the quiz result; check 31.
