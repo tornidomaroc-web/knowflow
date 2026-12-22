@@ -32,24 +32,24 @@ export function takeCameraResult(kbId: string): CameraDone | null {
  * The read takes up to a minute and the student may leave the home meanwhile.
  * The card that started it is then gone, and the home they come back to is
  * another one: opened before the read ended, or brought back by the router as
- * it was. So the end is announced here. The card on the screen hears it; with
- * none on the screen it is kept for the next one that still says "no subject"
- * (`stale`), and dropped by one the server has just drawn with the subject.
+ * it was. So the end is announced here to the card on the screen, and
+ * remembered until a home the server drew WITH the subject is on the screen
+ * (`stale` false): Next drops a refresh that is still on its way when the
+ * student leaves, so having asked is not enough. Until then each home that
+ * still says "no subject" asks once, when it appears.
  */
 const homes = new Set<() => void>();
-let missed = false;
+let homeIsOld = false;
 
 export function scanEnded(): void {
-  if (homes.size === 0) missed = true;
+  homeIsOld = true;
   homes.forEach((redraw) => redraw());
 }
 
 export function onScanEnded(redraw: () => void, stale: boolean): () => void {
   homes.add(redraw);
-  if (missed) {
-    missed = false;
-    if (stale) redraw();
-  }
+  if (!stale) homeIsOld = false;
+  else if (homeIsOld) redraw();
   return () => {
     homes.delete(redraw);
   };

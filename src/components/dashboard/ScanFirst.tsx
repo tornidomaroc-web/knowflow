@@ -89,16 +89,15 @@ export function ScanFirst({ locale, show }: { locale: Locale; show: boolean }) {
     setHeld(cameraRef.current?.holding() ?? false);
     // A send that was refused, failed or got no answer may still have made the
     // subject (the material can be in it, marked as failed): draw what is there.
-    if (cameraRef.current?.unsettled()) redraw();
+    if (cameraRef.current?.unsettled()) scanEnded();
   };
 
   // Closed while the pages were being read, and the read failed: say so, with the pages.
   const failed = () => {
-    // Left the home: nothing to show, but the send may have left a subject behind.
-    if (!mounted.current) return scanEnded();
-    if (openRef.current) return;
-    setOpen(true);
-    redraw();
+    if (mounted.current && openRef.current) return; // close() asks for the redraw
+    if (mounted.current) setOpen(true);
+    // The send may have left a subject behind, its material marked as failed.
+    scanEnded();
   };
 
   if (!show && !open && !held) return null;

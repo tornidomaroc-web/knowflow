@@ -228,7 +228,7 @@ function teardown0() {
 const PAGE_TEXT = 'الخلية هي وحدة بناء الكائن الحي. The cell is the unit of life.';
 const users = new Map();
 const world = {};
-const reset = () => Object.assign(world, { model: 'text', modelMs: 0, ingest: 'ok', documentsInsertDown: false, uploadDown: false, modelCalls: 0, madeAtModel: [], who: null, strays: [] });
+const reset = () => Object.assign(world, { model: 'text', hold: null, release: () => {}, ingest: 'ok', documentsInsertDown: false, uploadDown: false, modelCalls: 0, madeAtModel: [], who: null, strays: [] });
 reset();
 const inserts = (u) => Number(admin(`select count(*) from kf_proof.audit where owner = '${u}' and op = 'INSERT';`));
 
@@ -237,7 +237,7 @@ async function model(body) {
   const img = body.messages?.[0]?.content?.find((c) => c.type === 'image');
   if (!img || Buffer.from(img.source.data, 'base64').readUInt16BE(0) !== 0xffd8) return [400, { type: 'error', error: { type: 'invalid_request_error', message: 'no JPEG page' } }];
   world.madeAtModel.push(inserts(world.who));
-  if (world.modelMs) await sleep(world.modelMs);
+  if (world.hold) await world.hold;
   const text = world.model === 'text' ? PAGE_TEXT : '';
   return [200, { id: 'msg_stub', type: 'message', role: 'assistant', model: body.model, content: [{ type: 'text', text }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 1500, output_tokens: 40 } }];
 }
@@ -352,6 +352,7 @@ async function scenario(title, locale, fn) {
   } catch (e) {
     check(`${title}: ran to its end`, false, `${e.message.split('\n').slice(0, 4).join(' | ')} ${s ? show(held(s)) : ''}`);
   } finally {
+    world.release();
     await s?.ctx.close();
   }
 }
@@ -386,6 +387,8 @@ await scenario('1. first scan: permission, two pages, the new subject', 'ar', as
   await s.page.waitForSelector('[data-kf-material]');
   check('its page shows the name and the one material', (await s.page.textContent('main')).includes(NAME.ar) && await s.page.locator('[data-kf-material]').count() === 1);
   check('the photos are gone from storage', h.photos === 0);
+  await s.page.goBack();
+  check('done, then back: the home shows the subject and its material', await redrawn(s, h.rows[0]?.id), s.page.url());
   await openHome(s);
   check('the home no longer leads with the camera', await s.page.locator(CARD).count() === 0);
 });
@@ -453,6 +456,7 @@ await scenario('6. the ingestion fails, the screen is closed, the card is presse
   check('the subject stays, holding the material marked failed (not empty)', h.rows.length === 1 && h.rows[0].docs.map((d) => d.status).join() === 'error', show(h));
   await press(s, 'close');
   await s.page.waitForSelector('[data-kf-camera-sheet]', { state: 'detached' });
+  check('closed after the failed send: the home behind the card shows the subject', await s.page.waitForSelector(`[data-kf-home] a[href$="/dashboard/knowledge/${h.rows[0]?.id}"]`, { timeout: 6000 }).then(() => true, () => false));
   world.ingest = 'ok';
   await s.page.click(CARD);
   await s.page.waitForSelector('[data-kf-camera-pages="1"]');
@@ -485,14 +489,17 @@ await scenario('7. the answer is lost on the way back', 'ar', async (s) => {
 // streamed as it is. Chromium's own latency emulation is NOT used: it hands the
 // answer over in another shape, and with it the fault does not show.
 const reading = (s) => s.page.waitForFunction(() => { const b = document.querySelector('[data-kf-camera="read"]'); const c = document.querySelector('[data-kf-camera="close"]'); return b?.disabled && c && !c.disabled; });
+/** The pages stay "being read" until `finish(s)`: no race with a timer. */
 async function closeWhileReading(s, ms) {
-  world.modelMs = 2500;
+  world.hold = new Promise((ok) => { world.release = ok; });
   s.redraws = 0;
   await s.page.route((u) => u.searchParams.has('_rsc'), async (r) => {
     const h = r.request().headers();
-    if (!h['next-router-prefetch'] && new URL(r.request().url()).pathname === `/${s.locale}/dashboard`) s.redraws += 1;
-    if (ms) await sleep(ms);
-    await r.continue();
+    if (!h['next-router-prefetch'] && new URL(r.request().url()).pathname === `/${s.locale}/dashboard`) {
+      s.redraws += 1;
+      if (ms) await sleep(ms);
+    }
+    await r.continue().catch(() => {}); // the student left: the request is gone
   });
   await shoot(s);
   await press(s, 'read');
@@ -506,13 +513,14 @@ async function closeWhileReading(s, ms) {
     new MutationObserver(() => { if (document.querySelector('[data-kf-skeleton]')) window.kfSeen.skeleton += 1; }).observe(document.body, { childList: true, subtree: true });
   });
 }
+const finish = async (s) => { world.release(); await s.read; };
 /** The home as the student sees it, nobody having reloaded it: no camera card, the new subject, its one material counted. */
 const redrawn = (s, id) => s.page.waitForFunction(([card, path]) => location.pathname.endsWith('/dashboard') && !document.querySelector(card)
   && !!document.querySelector(`[data-kf-home] a[href$="${path}"] [data-kf-progress]:not([data-kf-progress=""])`), [CARD, `/dashboard/knowledge/${id}`], { timeout: 6000, polling: 50 }).then(() => true, () => false);
 
 for (const ms of [0, 40, 150]) await scenario(`8. the screen is closed while the pages are being read, the server ${ms} ms further away`, ms === 40 ? 'ar' : 'en', async (s) => {
   await closeWhileReading(s, ms);
-  await s.read;
+  await finish(s);
   const drawn = await redrawn(s, s.sent[0]?.kb_id);
   check(`closed during the read: the home draws itself again, with the subject and its material (+${ms} ms)`, drawn, `${s.page.url()} redraws asked for: ${s.redraws}`);
   await sleep(1500);
@@ -529,18 +537,27 @@ await scenario('9. closed, gone to Settings, and back on the home before the rea
   await go(s, '/dashboard');
   await s.page.waitForSelector(CARD);
   check('the home came back while the pages were still being read', held(s).rows.length === 0);
-  await s.read;
+  await finish(s);
   check('the read ends: the home they came back to draws itself again', await redrawn(s, s.sent[0]?.kb_id), s.page.url());
 });
 
 await scenario('10. closed, gone to Settings, the read ends there, then back', 'en', async (s) => {
   await closeWhileReading(s, 40);
   await go(s, '/dashboard/settings');
-  await s.read;
+  await finish(s);
   await sleep(500);
   check('nothing moves under a student who left', s.page.url().endsWith('/en/dashboard/settings'));
   await s.page.goBack();
   check('back: the home the router kept is drawn again', await redrawn(s, s.sent[0]?.kb_id), s.page.url());
+});
+
+await scenario('11. closed, the read ends, and the student leaves before the home is drawn again', 'en', async (s) => {
+  await closeWhileReading(s, 1500);
+  await finish(s);
+  while (!s.redraws) await sleep(20);
+  await go(s, '/dashboard/settings');
+  await s.page.goBack();
+  check('back: the redraw that was dropped on the way is asked for again', await redrawn(s, s.sent[0]?.kb_id), `${s.page.url()} asked ${s.redraws} times`);
 });
 
 const empties = admin(`select count(*) from public.knowledge_bases k where not exists (select 1 from public.documents d where d.kb_id = k.id);`);
