@@ -127,7 +127,7 @@ export const CameraPages = forwardRef<CameraPagesHandle, {
   // The batch posted without an answer, and the pages it holds: "Try again"
   // asks for it again rather than uploading the same photos as a new batch.
   const pending = useRef<{ batch: PostedBatch; pageIds: string } | null>(null);
-  // The last batch posted did not end in a 200 this screen saw.
+  // The last send did not end in a 200 this screen saw.
   const unsettled = useRef(false);
 
   useImperativeHandle(ref, () => ({
@@ -221,6 +221,7 @@ export const CameraPages = forwardRef<CameraPagesHandle, {
     }
     const name = materialName(labels.defaultName, new Date());
     let uploadedMs = 0;
+    unsettled.current = true;
     // Asked again: no upload, and onProgress('reading') comes in the same turn as the fetch.
     if (!again) {
       setPhase('uploading');
@@ -240,7 +241,6 @@ export const CameraPages = forwardRef<CameraPagesHandle, {
         // fetch() is called in the same turn as onProgress('reading'): when
         // the reading line shows, the request has been handed to WebKit. The
         // signal is the time limit (READ_TIME_LIMIT_MS); it also stops the body.
-        unsettled.current = true;
         const res = await fetch(pageReadUrl({ sentAt: Date.now(), consentMs, sessionMs, uploadedMs, ask }), {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
