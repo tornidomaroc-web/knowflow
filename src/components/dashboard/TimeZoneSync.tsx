@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect } from 'react';
-import { useRouter } from 'next/navigation';
 import { TIME_ZONE_COOKIE } from '@/lib/streak';
+import { useRedraw } from '@/lib/use-redraw';
 
 /**
  * Phase 5 (P5.3) — the zone capture. Renders nothing.
@@ -31,7 +31,8 @@ import { TIME_ZONE_COOKIE } from '@/lib/streak';
  * ============================================================================
  * On a student's very first dashboard render the cookie does not exist, so
  * `getCurrentStreak` returns `null` and the existing P2.2 placeholder renders its
- * ghost. This component then writes the cookie and calls `router.refresh()`, and the
+ * ghost. This component then writes the cookie and asks for a redraw (`useRedraw`: a
+ * bare `router.refresh()` was answered and not drawn on a home reached from sign-in), and the
  * real number arrives on the next server render.
  *
  * That flicker is not a defect being tolerated — it is the standing "Honest
@@ -45,7 +46,7 @@ import { TIME_ZONE_COOKIE } from '@/lib/streak';
  * After the first visit the cookie persists and there is no flicker and no refresh.
  */
 export function TimeZoneSync() {
-  const router = useRouter();
+  const redraw = useRedraw();
 
   useEffect(() => {
     // The IANA NAME, never `getTimezoneOffset()`. Morocco reverts to UTC+0 for
@@ -86,8 +87,8 @@ export function TimeZoneSync() {
     // Re-render the server component with the cookie now present. Fires once per
     // zone change (first visit, or a student who has actually travelled), never on
     // a steady-state visit — the `current === zone` guard above returns first.
-    router.refresh();
-  }, [router]);
+    redraw();
+  }, [redraw]);
 
   return null;
 }

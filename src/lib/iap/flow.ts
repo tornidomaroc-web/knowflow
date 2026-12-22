@@ -14,8 +14,9 @@
  *
  * A permanent refusal (409 other-account, 403 not-this-account) also leaves the
  * transaction unfinished, as the owner's rule says. The cost, stated: such a
- * transaction is sent again at every launch and refused again (one POST per
- * launch, nothing granted, no message shown by the background sync). The
+ * transaction is sent again at every launch, and each time a free account's app
+ * comes back to the front (IapSync), and refused again (one POST each time,
+ * nothing granted, no message shown by the background sync). The
  * alternative, finishing it, would make StoreKit stop reporting a purchase
  * the student did pay for.
  */
@@ -236,7 +237,8 @@ async function restoreResult(txs: NativeTransaction[], deps: IapDeps): Promise<P
 }
 
 /**
- * At every app launch (IapSync, in the dashboard of shell 2): the
+ * At every app launch, and when the app comes back to the front (IapSync, in
+ * the dashboard of shell 2): the
  * transactions StoreKit holds unfinished or delivered since (renewals,
  * Ask to Buy approvals, a purchase made on another device), each verified and
  * finished on 200. Returns whether any of them made the account Pro, so the
