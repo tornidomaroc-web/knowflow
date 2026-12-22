@@ -43,6 +43,8 @@ export interface CameraPagesHandle {
   capture: () => void;
   /** The last send was refused, failed or got no answer: what the server holds may not be what the page shows. */
   unsettled: () => boolean;
+  /** Pages are on the screen, not sent or not saved. */
+  holding: () => boolean;
 }
 
 type Phase = 'idle' | 'preparing' | 'consent' | 'uploading' | 'reading';
@@ -104,8 +106,10 @@ export const CameraPages = forwardRef<CameraPagesHandle, {
   /** The sentence after "Not now" on the permission sheet (`aiConsent.declined`). */
   declined: string;
   onDone: (done: CameraDone) => void;
+  /** A send ended and its material is not known to be saved. The pages are still on the screen, with the reason. */
+  onFailed?: () => void;
   preview?: CameraPreview;
-}>(function CameraPages({ open, onClose, kbId, newSubject = false, locale, labels, declined, onDone, preview }, ref) {
+}>(function CameraPages({ open, onClose, kbId, newSubject = false, locale, labels, declined, onDone, onFailed, preview }, ref) {
   const [pages, setPages] = useState<Page[]>(() => (preview ? previewPages(preview) : []));
   const [phase, setPhase] = useState<Phase>(preview?.phase ?? 'idle');
   const [message, setMessage] = useState<string | null>(preview?.refusal ? preview.refusal.error : preview?.message === 'noneRead' ? labels.noneRead : null);
@@ -124,6 +128,8 @@ export const CameraPages = forwardRef<CameraPagesHandle, {
   // the sheet again while a read goes on, and must not open the camera then.
   const phaseRef = useRef<Phase>('idle');
   phaseRef.current = phase;
+  const pagesRef = useRef(0);
+  pagesRef.current = pages.length;
   // The batch posted without an answer, and the pages it holds: "Try again"
   // asks for it again rather than uploading the same photos as a new batch.
   const pending = useRef<{ batch: PostedBatch; pageIds: string } | null>(null);
@@ -135,6 +141,7 @@ export const CameraPages = forwardRef<CameraPagesHandle, {
       if (phaseRef.current === 'idle') inputRef.current?.click();
     },
     unsettled: () => unsettled.current && phaseRef.current === 'idle',
+    holding: () => pagesRef.current > 0,
   }), []);
 
   // The object URLs of the thumbnails are freed when a page goes and when the
@@ -264,10 +271,12 @@ export const CameraPages = forwardRef<CameraPagesHandle, {
 
     if (result.kind === 'upload-failed') {
       noteSetback();
+      onFailed?.();
       return setMessage(labels.uploadFailed);
     }
     if (result.kind === 'unconfirmed') {
       noteSetback();
+      onFailed?.();
       return setMessage(labels.unconfirmed);
     }
 
@@ -293,6 +302,7 @@ export const CameraPages = forwardRef<CameraPagesHandle, {
     }
     // In-app rating (item 4h): every way past here is a refusal or an error line.
     noteSetback();
+    onFailed?.();
 
     // Not saved. The photos stay, each marked with what the route said of it.
     // A 422 pages-unread means NO photo was read (the route marks each one

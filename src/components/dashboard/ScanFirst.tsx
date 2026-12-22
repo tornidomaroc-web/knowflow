@@ -27,20 +27,27 @@ import { useTranslation, type Locale } from '@/lib/i18n';
  * On success the student lands inside the new subject, where its page shows
  * the finished material and any page that could not be read
  * (src/lib/camera-handoff.ts). If they closed the screen while the pages were
- * being read, the home is drawn again instead, with the subject in it; if they
- * left the home, nothing moves under them.
+ * being read, the home is drawn again instead, with the subject in it, or, if
+ * the send failed, the screen opens again with the reason; if they left the
+ * home, nothing moves under them.
+ *
+ * PHOTOGRAPHED PAGES ARE NOT THROWN AWAY. A failed send can leave a subject
+ * behind (its material marked as failed), and the home drawn again then has
+ * `show` false. The card stays while it holds pages, so "Try again" is still
+ * there; with none it draws nothing.
  *
  * Whether it is drawn is the server's decision (the dashboard home:
- * `currentCameraFirst()` and a subject count of exactly 0), so it is in the
+ * `currentCameraFirst()`, and `show`: a subject count of exactly 0), so it is in the
  * first frame and the web, Android and build 8 get the home they had.
  */
-export function ScanFirst({ locale }: { locale: Locale }) {
+export function ScanFirst({ locale, show }: { locale: Locale; show: boolean }) {
   const t = useTranslation(locale);
   const labels = t.dashboard.upload.camera;
   const router = useRouter();
   const { noteFileTile } = useAiConsent();
   const [open, setOpen] = useState(false);
   const [subjectId, setSubjectId] = useState('');
+  const [held, setHeld] = useState(false);
   const cameraRef = useRef<CameraPagesHandle>(null);
   // Read by `onDone`, which can run minutes after the render that made it.
   const openRef = useRef(open);
@@ -52,8 +59,9 @@ export function ScanFirst({ locale }: { locale: Locale }) {
   }, []);
 
   const press = () => {
-    // Inside the tap: a file input opens only in a user activation.
-    cameraRef.current?.capture();
+    // Inside the tap: a file input opens only in a user activation. Pages kept
+    // from before are shown first; the screen has its own button for one more.
+    if (!cameraRef.current?.holding()) cameraRef.current?.capture();
     // The same control, and the same event, as the upload sheet's camera tile.
     noteFileTile('sheet-camera');
     if (!subjectId) setSubjectId(newBatchId());
@@ -65,16 +73,27 @@ export function ScanFirst({ locale }: { locale: Locale }) {
     if (!mounted.current) return;
     if (openRef.current) router.push(subjectCreatedPath(locale, result.doc.kb_id));
     setOpen(false);
+    setHeld(false);
     // The home in the router's cache still says "no subject": drop it.
     router.refresh();
   };
 
   const close = () => {
     setOpen(false);
+    setHeld(cameraRef.current?.holding() ?? false);
     // A send that was refused, failed or got no answer may still have made the
     // subject (the material can be in it, marked as failed): draw what is there.
     if (cameraRef.current?.unsettled()) router.refresh();
   };
+
+  // Closed while the pages were being read, and the read failed: say so, with the pages.
+  const failed = () => {
+    if (!mounted.current || openRef.current) return;
+    setOpen(true);
+    router.refresh();
+  };
+
+  if (!show && !open && !held) return null;
 
   return (
     // One box in the home's column: its `space-y` margin must not reach the
@@ -103,6 +122,7 @@ export function ScanFirst({ locale }: { locale: Locale }) {
         labels={labels}
         declined={t.dashboard.aiConsent.declined}
         onDone={done}
+        onFailed={failed}
       />
     </div>
   );

@@ -407,6 +407,8 @@ function reset({ tier = 'free', consent = true, consentVersion = 2, user = true,
     kbLimitReached: false,
     subjectInsertError: null,
     documentInsertDown: false,
+    subjectGoesDown: false,
+    subjectGoneAfterRead: false,
     undoCount: 0,
     claims: new Set(),
     claimDown: false,
@@ -454,7 +456,8 @@ state.db = (q, mode) => {
     if (state.subjectDown) return { data: null, error: { message: 'database unreachable' } };
     if (q.op === 'insert') {
       state.calls.subjectInsert.push({ row: q.row, modelCalls: state.modelCalls.length, ingested: state.calls.ingest.length });
-      if (state.subjectInsertError?.code === '23505' && state.subjectInsertError.mine) { state.subject = true; state.subjectId = q.row.id; }
+      if (state.subjectInsertError?.mine) { state.subject = true; state.subjectId = q.row.id; }
+      if (state.subjectGoesDown) state.subjectDown = true;
       if (state.subjectInsertError) return { data: null, error: state.subjectInsertError };
       state.subject = true;
       state.subjectId = q.row.id;
@@ -462,6 +465,8 @@ state.db = (q, mode) => {
     }
     const byId = q.filters.find((f) => f[0] === 'eq' && f[1] === 'id');
     // A uuid compares without regard to case and comes back in lower case, as in Postgres.
+    // Read once and taken away by the time it is asked for again.
+    if (state.subjectGoneAfterRead && state.modelCalls.length > 0) { state.subjectGoneAfterRead = false; state.subject = false; }
     return { data: state.subject && byId && String(byId[2]).toLowerCase() === state.subjectId ? { id: state.subjectId } : null, error: null };
   }
   if (q.table === 'documents' && q.op === 'insert') {
@@ -869,6 +874,22 @@ await attempt('the route, its order and its refusals', async () => {
   await fresh({ subjectInsertError: { code: '23505', message: 'duplicate key' } });
   out = await callRoute(POST, scan());
   check('camera first: an id that is someone else\'s: 500 nothing saved, no database message, nothing ingested', out.status === 500 && !/duplicate/.test(JSON.stringify(out.body)) && state.calls.ingest.length === 0 && state.calls.subjectUndo.length === 0, JSON.stringify(out.body));
+  await fresh({ subjectInsertError: { code: 'KF001', message: 'subject_limit', details: '5', mine: true } });
+  out = await callRoute(POST, scan());
+  check('camera first: a twin took the last free place with this very subject (KF001): this one goes on into it', out.status === 200 && state.calls.ingest[0]?.kb_id === NEW, JSON.stringify(out.body));
+  await fresh({ subjectInsertError: { code: '', message: 'fetch failed', mine: true } });
+  out = await callRoute(POST, scan());
+  check('camera first: the insert was written and its answer lost: read back, and the pages are saved', out.status === 200 && state.calls.ingest[0]?.kb_id === NEW && state.calls.subjectUndo.length === 0, JSON.stringify(out.body));
+  await fresh({ subjectInsertError: { code: '', message: 'fetch failed', mine: true }, documentInsertDown: true });
+  out = await callRoute(POST, scan());
+  check('camera first: ...and it is still this request\'s to take away', out.status >= 500 && state.calls.subjectUndo.length === 1);
+  await fresh({ subjectInsertError: { code: '', message: 'fetch failed' }, subjectGoesDown: true });
+  out = await callRoute(POST, scan());
+  check('camera first: neither the insert nor the read back answered: 500, and an empty subject is not left', out.status === 500 && !/fetch failed/.test(JSON.stringify(out.body)) && state.calls.subjectUndo.length === 1 && state.calls.ingest.length === 0, JSON.stringify([out.status, state.calls.subjectUndo]));
+  await fresh();
+  state.subject = true; state.subjectId = NEW; state.subjectGoneAfterRead = true;
+  out = await callRoute(POST, scan());
+  check('camera first: the subject an earlier try made was taken away during the read: made again, the pages are saved', out.status === 200 && state.calls.subjectInsert.length === 1 && state.calls.ingest[0]?.kb_id === NEW, JSON.stringify([out.status, out.body, state.calls.subjectInsert.length]));
   await fresh({ documentInsertDown: true });
   out = await callRoute(POST, scan());
   check('camera first: the material could not be saved: the subject this request made is taken away', out.status >= 500 && state.calls.subjectUndo.length === 1 && state.calls.subjectUndo[0].join() === `${USER},${NEW}`, JSON.stringify([out.status, state.calls.subjectUndo]));

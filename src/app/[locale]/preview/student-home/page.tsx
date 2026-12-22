@@ -246,7 +246,7 @@ export default async function StudentHomePreview({
         <StudentHome
           iapMarked={iap}
           // Camera first, by the real home's own rule: the iOS app's request, no subject.
-          scanFirst={platform === 'native' && counts.subjects === 0 && (await currentCameraFirst()) ? <ScanFirst locale={safeLocale} /> : null}
+          scanFirst={platform === 'native' && (await currentCameraFirst()) ? <ScanFirst locale={safeLocale} show={counts.subjects === 0} /> : null}
           proOffer={<HomeProOffer title={t.dashboard.iap.title} body={t.dashboard.iap.offerBody} button={t.dashboard.iap.offerButton} />}
           stats={stats}
           streak={streak}

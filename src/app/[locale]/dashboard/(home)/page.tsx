@@ -159,7 +159,7 @@ export default async function DashboardPage({
         proOffer={<HomeProOffer title={t.dashboard.iap.title} body={t.dashboard.iap.offerBody} button={t.dashboard.iap.offerButton} />}
         // Camera first: the iOS app, and a subject count that was read and is 0
         // (a failed read is null, and then the home is the one it was).
-        scanFirst={kbCount === 0 && (await currentCameraFirst()) ? <ScanFirst locale={safeLocale} /> : null}
+        scanFirst={(await currentCameraFirst()) ? <ScanFirst locale={safeLocale} show={kbCount === 0} /> : null}
         // Step Redesign-2: the weekday from the real date in the student's zone.
         dateLine={formatDayDate(new Date(), safeLocale, timeZone)}
         {...buildHrefs(safeLocale, platform)}

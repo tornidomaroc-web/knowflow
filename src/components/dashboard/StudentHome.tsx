@@ -154,7 +154,7 @@ export interface StudentHomeProps {
   proOffer?: React.ReactNode;
   /**
    * Camera first (`ScanFirst`): the first card under the greeting, only in the
-   * iOS app and only with no subject yet; the caller decides. Null or absent
+   * iOS app and only with no subject yet; it decides itself. Null or absent
    * draws the home exactly as before.
    */
   scanFirst?: React.ReactNode;

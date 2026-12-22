@@ -14,8 +14,10 @@
  *       request goes out and the address stays;
  *   (c) SCOPE: the iOS app with a subject, build 8, the Android app (it sends
  *       shell 2 as well), Android and iPhone browsers and a computer have no
- *       scan card and the very home BEFORE has: every box and word the same.
- * BEFORE is the witness for (a): it must have no scan card at all.
+ *       scan card. While BEFORE has no camera-first home (the pull request that
+ *       brought it), each is also the very home BEFORE has, every box and word;
+ *       after that a home may change on purpose and only the card is judged.
+ * BEFORE is the witness for (a): its count is printed, never judged.
  *
  * FORCED on AFTER, each of which must be flagged:
  *   gone        the card taken away
@@ -118,10 +120,10 @@ export function homePicture() {
   }).filter(Boolean);
 }
 const differs = (a, b) => { for (let i = 0; i < Math.max(a.length, b.length); i++) if (a[i] !== b[i]) return `item ${i}: before "${(a[i] ?? 'nothing').slice(0, 120)}", after "${(b[i] ?? 'nothing').slice(0, 120)}"`; return null; };
-const scopeJudge = (r, picture, before) => [
+const scopeJudge = (r, picture, before, compare = true) => [
   ...(r.home ? [] : ['no home']),
   ...(r.count === 0 ? [] : [`${r.count} scan card(s) where the home must be as it was`]),
-  ...(before ? [differs(before, picture)].filter(Boolean).map((d) => `not the home before: ${d}`) : ['no home of BEFORE to compare with']),
+  ...(!compare ? [] : before ? [differs(before, picture)].filter(Boolean).map((d) => `not the home before: ${d}`) : ['no home of BEFORE to compare with']),
 ];
 
 /** Counts what a tap did: file inputs clicked, requests made. In the page, before its scripts. */
@@ -191,7 +193,7 @@ async function tapJudge(tab) {
   return f;
 }
 
-async function one(browser, sides, c, font, out) {
+async function one(browser, sides, c, font, out, compare) {
   const row = { name: c.name, side: 'after', findings: [], forced: [], witness: null, measured: null };
   const opened = [];
   try {
@@ -212,18 +214,18 @@ async function one(browser, sides, c, font, out) {
     };
     if (c.scope) {
       const pic = await before.tab.evaluate(homePicture);
-      row.findings.push(...scopeJudge(r, await tab.evaluate(homePicture), pic));
+      row.findings.push(...scopeJudge(r, await tab.evaluate(homePicture), pic, compare));
       await force('leak', () => { const b = document.createElement('button'); b.setAttribute('data-kf-scan-first', ''); b.textContent = 'x'; document.querySelector('[data-kf-home] header').after(b); }, null,
         async () => scopeJudge(await tab.evaluate(cameraFirstRead), await tab.evaluate(homePicture), pic).filter((x) => /scan card/.test(x)));
       return row;
     }
-    if (was.count !== 0) row.findings.push(`before already has ${was.count} scan card(s): the check shows nothing`);
     row.findings.push(...cameraFirstJudge(r));
     if (r.count !== 1) return row;
     const read = async (re) => cameraFirstJudge(await tab.evaluate(cameraFirstRead)).filter((x) => re.test(x));
     await force('gone', () => { document.querySelector('[data-kf-scan-first]').style.display = 'none'; }, () => { document.querySelector('[data-kf-scan-first]').style.display = ''; }, () => read(/want 1 \(right under|px tall/));
     await force('below', () => { document.querySelector('[data-kf-scan-first]').style.marginTop = '900px'; }, () => { document.querySelector('[data-kf-scan-first]').style.marginTop = ''; }, () => read(/first view/));
-    await force('second', () => { const e = document.querySelector('[data-kf-scan-first]'); e.__next = e.nextSibling; let n = e.nextElementSibling; while (n && n.getBoundingClientRect().height === 0) n = n.nextElementSibling; n.after(e); }, () => { const e = document.querySelector('[data-kf-scan-first]'); e.parentNode.insertBefore(e, e.__next); }, () => read(/want 1 \(right under/));
+    // The whole block (the card's own box in the home's column) goes under the next drawn one.
+    await force('second', () => { let e = document.querySelector('[data-kf-scan-first]'); while (!e.parentElement.hasAttribute('data-kf-home')) e = e.parentElement; e.setAttribute('data-kf-moved', ''); window.__kfNext = e.nextSibling; let n = e.nextElementSibling; while (n && n.getBoundingClientRect().height === 0) n = n.nextElementSibling; n.after(e); }, () => { const e = document.querySelector('[data-kf-moved]'); e.removeAttribute('data-kf-moved'); e.parentNode.insertBefore(e, window.__kfNext); }, () => read(/want 1 \(right under/));
     await force('dead', () => { document.querySelector('[data-kf-scan-first]').style.pointerEvents = 'none'; }, () => { document.querySelector('[data-kf-scan-first]').style.pointerEvents = ''; }, async () => (await tapJudge(tab)).filter((x) => /did not open/.test(x)));
     row.findings.push(...(await tapJudge(tab)));
     await tab.screenshot({ path: join(out, 'camera-first', 'after', `${c.name}-tapped.png`), type: 'png' });
@@ -247,7 +249,12 @@ export async function cameraFirstRun({ browser, sides, out, font, ua }) {
   const forced = Object.fromEntries(CF_KINDS.map((k) => [k, { ran: 0, caught: 0 }]));
   const rows = new Array(cases.length);
   let next = 0;
-  await Promise.all(Array.from({ length: POOL }, async () => { while (next < cases.length) { const i = next++; rows[i] = await one(browser, sides, cases[i], font, out); } }));
+  // Does BEFORE lead with the camera already? Then its other homes are no rule for AFTER's.
+  const probe = await open(browser, sides.before, { ...cases[0] }, font);
+  const compare = (await probe.tab.evaluate(cameraFirstRead)).count === 0;
+  await probe.ctx.close().catch(() => {});
+  console.log(`check 53: BEFORE ${compare ? 'has no camera-first home: every other home is held to it, box for box' : 'leads with the camera already: the other homes are judged on the scan card alone'}`);
+  await Promise.all(Array.from({ length: POOL }, async () => { while (next < cases.length) { const i = next++; rows[i] = await one(browser, sides, cases[i], font, out, compare); } }));
   let failures = 0;
   for (const r of rows) {
     for (const x of r.forced) { forced[x.kind].ran++; if (x.caught) forced[x.kind].caught++; }

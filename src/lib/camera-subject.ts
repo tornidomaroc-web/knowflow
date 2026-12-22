@@ -12,9 +12,10 @@
  *
  * ONE ID, ONE SUBJECT. Every try of the same screen names the same id, so a
  * second try after a lost answer, with the same pages or others, goes into the
- * subject the first one made, never into a second one. Two requests at the
- * same instant meet at the primary key: the loser (23505) reads the row back
- * under the student's own session and goes on if it is theirs.
+ * subject the first one made, never into a second one. Whatever an insert
+ * answers (a twin was first, 23505 or, at the last free place, KF001; or its
+ * own answer was lost), the row is read back under the student's session, and
+ * the request goes on if it is there.
  *
  * THE LIMIT. The route asks `checkKBLimit` before anything is spent, and the
  * insert is written with the student's session, so the database's trigger
@@ -56,13 +57,14 @@ export async function createCameraSubject(supabase: SessionClient, userId: strin
   });
   if (!error) return { kind: 'ready', created: true };
   const limit = subjectLimitRefusal(error, FREE_LIMITS.knowledge_bases);
+  // RLS answers only the student's own row.
+  const { data, error: unread } = await supabase.from('knowledge_bases').select('id').eq('id', id).maybeSingle();
+  // A coded refusal means another request made it; no such code, this one did and lost the answer.
+  if (data) return { kind: 'ready', created: limit === null && error.code !== '23505' };
   if (limit !== null) return { kind: 'limit', limit };
-  if (error.code === '23505') {
-    // Another try of the same screen made it a moment ago. RLS answers only the student's own row.
-    const { data } = await supabase.from('knowledge_bases').select('id').eq('id', id).maybeSingle();
-    if (data) return { kind: 'ready', created: false };
-  }
   console.error('Camera subject not created:', error.message);
+  // It may be there and nobody could say: an empty one is not left behind.
+  if (unread && error.code !== '23505') await undoCameraSubject(supabase, userId, id);
   return { kind: 'failed' };
 }
 

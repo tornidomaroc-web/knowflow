@@ -265,8 +265,15 @@ async function handlePOST(request: Request) {
         { status: 422 }
       );
     }
-    // Camera first: the pages have text, so the subject is made now and not before.
-    if (!subject) {
+    // Camera first: the pages have text, so the subject is made now and not
+    // before. One an earlier try had made is asked for again: that try may
+    // have failed meanwhile and taken it away.
+    let there = !!subject;
+    if (subject && b.new_subject === true) {
+      const { data, error } = await supabase.from('knowledge_bases').select('id').eq('id', kbId).maybeSingle();
+      there = !!data || !!error;
+    }
+    if (!there) {
       const made = await createCameraSubject(supabase, user.id, kbId, safeLocale);
       if (made.kind === 'limit') return subjectLimitAnswer(made.limit);
       if (made.kind === 'failed') {
