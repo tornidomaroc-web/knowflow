@@ -15,6 +15,7 @@ import { parseUploadReply } from '@/lib/upload-limits';
 import { AI_CONSENT_REFUSAL } from '@/lib/ai-consent';
 import { PAGES_UNREAD } from '@/lib/page-reader';
 import { ProLimitOffer, ProOfferButton, isSubjectFilesRefusal, offersPro } from '@/components/iap/ProOffer';
+import { SAMPLE_SUBJECT_LIMIT } from '@/lib/sample-file';
 import { noteSetback } from '@/lib/review/store';
 import {
   MAX_PAGE_PHOTOS,
@@ -40,6 +41,8 @@ interface Page {
 export interface CameraPagesHandle {
   /** Opens the camera. Call it inside the tap (a file input opens only in a user activation). */
   capture: () => void;
+  /** The last send was refused, failed or got no answer: what the server holds may not be what the page shows. */
+  unsettled: () => boolean;
 }
 
 type Phase = 'idle' | 'preparing' | 'consent' | 'uploading' | 'reading';
@@ -91,13 +94,18 @@ export const CameraPages = forwardRef<CameraPagesHandle, {
   open: boolean;
   onClose: () => void;
   kbId: string;
+  /**
+   * `kbId` is an id minted on the phone and its subject may not exist yet: the
+   * server makes it once it holds text to save (src/lib/camera-subject.ts).
+   */
+  newSubject?: boolean;
   locale: Locale;
   labels: CameraLabels;
   /** The sentence after "Not now" on the permission sheet (`aiConsent.declined`). */
   declined: string;
   onDone: (done: CameraDone) => void;
   preview?: CameraPreview;
-}>(function CameraPages({ open, onClose, kbId, locale, labels, declined, onDone, preview }, ref) {
+}>(function CameraPages({ open, onClose, kbId, newSubject = false, locale, labels, declined, onDone, preview }, ref) {
   const [pages, setPages] = useState<Page[]>(() => (preview ? previewPages(preview) : []));
   const [phase, setPhase] = useState<Phase>(preview?.phase ?? 'idle');
   const [message, setMessage] = useState<string | null>(preview?.refusal ? preview.refusal.error : preview?.message === 'noneRead' ? labels.noneRead : null);
@@ -105,6 +113,8 @@ export const CameraPages = forwardRef<CameraPagesHandle, {
   // Commercial gap, step 2: the subject holds its limit of files (403,
   // `subject-files-limit`): what Pro holds, under the route's sentence.
   const [filesOffer, setFilesOffer] = useState(preview?.refusal ? isSubjectFilesRefusal(preview.refusal.status, preview.refusal.code) : false);
+  // Camera first: the account holds its limit of subjects (403, `subject_limit`).
+  const [subjectsOffer, setSubjectsOffer] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const { ensure } = useAiConsent();
@@ -117,11 +127,14 @@ export const CameraPages = forwardRef<CameraPagesHandle, {
   // The batch posted without an answer, and the pages it holds: "Try again"
   // asks for it again rather than uploading the same photos as a new batch.
   const pending = useRef<{ batch: PostedBatch; pageIds: string } | null>(null);
+  // The last batch posted did not end in a 200 this screen saw.
+  const unsettled = useRef(false);
 
   useImperativeHandle(ref, () => ({
     capture: () => {
       if (phaseRef.current === 'idle') inputRef.current?.click();
     },
+    unsettled: () => unsettled.current && phaseRef.current === 'idle',
   }), []);
 
   // The object URLs of the thumbnails are freed when a page goes and when the
@@ -135,6 +148,7 @@ export const CameraPages = forwardRef<CameraPagesHandle, {
     setMessage(null);
     setOffer(false);
     setFilesOffer(false);
+    setSubjectsOffer(false);
     setPhase('preparing');
     const { reencodePagePhoto } = await import('@/lib/page-photo-encode');
     const added: Page[] = [];
@@ -169,6 +183,7 @@ export const CameraPages = forwardRef<CameraPagesHandle, {
     setMessage(null);
     setOffer(false);
     setFilesOffer(false);
+    setSubjectsOffer(false);
   };
 
   const send = async () => {
@@ -179,6 +194,7 @@ export const CameraPages = forwardRef<CameraPagesHandle, {
     setMessage(null);
     setOffer(false);
     setFilesOffer(false);
+    setSubjectsOffer(false);
     setPages((prev) => prev.map((p) => ({ ...p, problem: undefined })));
 
     // Apple 5.1.2(i): the permission that names photos, before a byte leaves.
@@ -224,10 +240,11 @@ export const CameraPages = forwardRef<CameraPagesHandle, {
         // fetch() is called in the same turn as onProgress('reading'): when
         // the reading line shows, the request has been handed to WebKit. The
         // signal is the time limit (READ_TIME_LIMIT_MS); it also stops the body.
+        unsettled.current = true;
         const res = await fetch(pageReadUrl({ sentAt: Date.now(), consentMs, sessionMs, uploadedMs, ask }), {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ kb_id: kbId, keys, name, locale }),
+          body: JSON.stringify({ kb_id: kbId, keys, name, locale, ...(newSubject ? { new_subject: true } : {}) }),
           signal,
         });
         return { status: res.status, text: await res.text() };
@@ -257,6 +274,7 @@ export const CameraPages = forwardRef<CameraPagesHandle, {
     const reply = parseUploadReply(result.text) as (Record<string, unknown> & { success?: boolean; error?: string; code?: string }) | null;
     const marked = unreadPages(reply?.photos);
     if (result.status >= 200 && result.status < 300 && reply?.success) {
+      unsettled.current = false;
       const doc = reply as unknown as { document_id: string; chunk_count: number; pages_total?: number | null; pages_no_text?: number | null };
       onDone({
         doc: {
@@ -293,6 +311,7 @@ export const CameraPages = forwardRef<CameraPagesHandle, {
     // In-app Pro, shell 2: the offer under a refusal Pro lifts.
     setOffer(result.status === 429 && offersPro(reply?.code));
     setFilesOffer(isSubjectFilesRefusal(result.status, reply?.code));
+    setSubjectsOffer(result.status === 403 && reply?.code === SAMPLE_SUBJECT_LIMIT);
   };
 
   const problemText = (p: PhotoProblem) =>
@@ -407,6 +426,7 @@ export const CameraPages = forwardRef<CameraPagesHandle, {
             )}
             {message && offer && <ProOfferButton from="refusal-camera" />}
             {message && filesOffer && <ProLimitOffer kind="files" />}
+            {message && subjectsOffer && <ProLimitOffer kind="subjects" />}
 
             {(phase === 'uploading' || phase === 'reading') && (
               <div role="status" aria-live="polite" className="mt-3">

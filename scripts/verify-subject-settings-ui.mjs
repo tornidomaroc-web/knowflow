@@ -301,7 +301,7 @@ const beforeRequest = form.split("await supabase.auth.getUser()")[0] ?? '';
 check('it trims the name before anything is sent', /const trimmedName = trimSubjectName\(name\);/.test(beforeRequest) && /if \(!trimmedName\) \{\s*setNameEmpty\(true\);/.test(beforeRequest));
 check('it inserts the trimmed name', /name: trimmedName,/.test(form) && !/^\s*name,\s*$/m.test(form));
 check('a blank name shows dashboard.subjectSettings.nameEmpty under the field', /\{t\.dashboard\.subjectSettings\.nameEmpty\}/.test(form) && /aria-invalid=\{nameEmpty \|\| undefined\}/.test(form));
-check("23514 (the name CHECK) is the sentence, never the database's message", /insertError\.code === '23514'/.test(form));
+check("23514 (the name CHECK) is the sentence, never the database's message", /const failure = subjectInsertFailure\(insertError\);\n\s*if \(failure === 'name'\) \{/.test(form.replace(/\r\n/g, '\n')) && /if \(code === '23514'\) return 'name'/.test(readFileSync(resolvePath(ROOT, 'src/lib/subject-create.ts'), 'utf8')));
 check("the browser's own bubble is off (noValidate), so the sentence shows for an empty field too", /<form onSubmit=\{handleSubmit\} noValidate/.test(form));
 check('the field still stops at SUBJECT_NAME_MAX', /maxLength=\{SUBJECT_NAME_MAX\}/.test(form));
 

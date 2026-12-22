@@ -153,6 +153,12 @@ export interface StudentHomeProps {
    */
   proOffer?: React.ReactNode;
   /**
+   * Camera first (`ScanFirst`): the first card under the greeting, only in the
+   * iOS app and only with no subject yet; the caller decides. Null or absent
+   * draws the home exactly as before.
+   */
+  scanFirst?: React.ReactNode;
+  /**
    * Shell 2 (the app from build 9): the plan pill of a Pro student is a
    * purchase word, so there it is marked as Settings marks the plan's status
    * (`data-kf-iap="status"`, SettingsPanel `iapMarked`). The picture is the
@@ -217,6 +223,7 @@ export function StudentHome({
   samplePreview,
   mistakes = null,
   proOffer = null,
+  scanFirst = null,
   iapMarked = false,
 }: StudentHomeProps) {
   const stepsLeft = onboarding.filter((s) => !s.done).length;
@@ -349,6 +356,9 @@ export function StudentHome({
             </Link>
           )}
         </header>
+
+        {/* ── Camera first: one tap from the empty home to the camera. ── */}
+        {scanFirst}
 
         {/* ── Activation fix 2: with no material yet, the three steps come
             first and the Ask card follows them (`homeStepsFirst`). ── */}

@@ -14,12 +14,13 @@ import { DAILY_CAPS } from '@/lib/rate-limit'
 import { keptUploadsToday } from '@/lib/upload-allowance'
 import { formatDate, formatDayDate } from '@/lib/format-date'
 import { accountInitial, buildHomeLabels, buildHomeProgress, buildHrefs, buildMistakesCard, buildOnboarding, buildQuotas } from '@/lib/home-props'
-import { currentPlatform, currentShellVersion } from '@/lib/platform-server'
+import { currentCameraFirst, currentPlatform, currentShellVersion } from '@/lib/platform-server'
 import { iapAllowed } from '@/lib/platform'
 import { sampleDocuments } from '@/lib/sample-file-server'
 import { markSampleRows } from '@/lib/sample-file'
 import { logPageTiming, startPageTiming } from '@/lib/server-timing'
 import { HomeProOffer } from '@/components/iap/ProOffer'
+import { ScanFirst } from '@/components/dashboard/ScanFirst'
 
 // Thin server wrapper: auth + data only. Presentation lives in <StudentHome/>
 // (dumb, prop-driven) so it can be reused/storybooked in Phase 8.
@@ -156,6 +157,9 @@ export default async function DashboardPage({
         // Shell 2: a Pro student's plan pill is marked, as Settings marks the plan's status.
         iapMarked={iapAllowed(await currentShellVersion())}
         proOffer={<HomeProOffer title={t.dashboard.iap.title} body={t.dashboard.iap.offerBody} button={t.dashboard.iap.offerButton} />}
+        // Camera first: the iOS app, and a subject count that was read and is 0
+        // (a failed read is null, and then the home is the one it was).
+        scanFirst={kbCount === 0 && (await currentCameraFirst()) ? <ScanFirst locale={safeLocale} /> : null}
         // Step Redesign-2: the weekday from the real date in the student's zone.
         dateLine={formatDayDate(new Date(), safeLocale, timeZone)}
         {...buildHrefs(safeLocale, platform)}

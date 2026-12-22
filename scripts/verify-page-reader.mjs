@@ -93,7 +93,8 @@ export const NextResponse = {
 export function after() {}`;
 const ENTITLEMENT_STUB = `export async function getEntitlement() { return { tier: globalThis.__pr.tier }; }`;
 const LIMITS_STUB = `
-export async function checkDocumentLimit(kbId) { globalThis.__pr.calls.docLimit++; globalThis.__pr.calls.docLimitIds.push(kbId); return { allowed: !globalThis.__pr.docLimitReached, limit: 10, tier: globalThis.__pr.tier }; }`;
+export async function checkDocumentLimit(kbId) { globalThis.__pr.calls.docLimit++; globalThis.__pr.calls.docLimitIds.push(kbId); return { allowed: !globalThis.__pr.docLimitReached, limit: 10, tier: globalThis.__pr.tier }; }
+export async function checkKBLimit() { globalThis.__pr.calls.kbLimit++; return { allowed: !globalThis.__pr.kbLimitReached, limit: 5, tier: globalThis.__pr.tier }; }`;
 const STUDY_EVENTS_STUB = `export async function recordStudyEvent() { globalThis.__pr.calls.studyEvent++; }`;
 
 // The student's session client: auth, rows, the day's counter and storage.
@@ -269,7 +270,7 @@ const fromSrc = (ctx) => typeof ctx.parentURL === 'string' && ctx.parentURL.star
 // fix/storage-server-writes: the stored file goes through src/lib/document-storage-server.ts
 // (service role, after the key and subject checks), proved in
 // scripts/verify-storage-server-writes.mjs; here it forwards to this proof's session storage fake.
-const DOC_STORAGE_STUB = `export async function storeOwnDocumentFile({ session, key, body, contentType }) { const { error } = await session.storage.from(\x27documents\x27).upload(key, body, contentType === undefined ? { upsert: false } : { upsert: false, contentType }); return error ? { ok: false, reason: \x27storage\x27, message: error.message } : { ok: true, message: \x27\x27 }; } export async function removeOwnDocumentFile() { return true; } export function ownDocumentKey() { return true; }`;
+const DOC_STORAGE_STUB = `export async function storeOwnDocumentFile({ session, key, body, contentType }) { const { error } = await session.storage.from(\x27documents\x27).upload(key, body, contentType === undefined ? { upsert: false } : { upsert: false, contentType }); return error ? { ok: false, reason: \x27storage\x27, message: error.message } : { ok: true, message: \x27\x27 }; } export async function removeOwnDocumentFile() { return true; } export function ownDocumentKey() { return true; } export async function deleteOwnNewSubject(userId, kbId) { globalThis.__pr.calls.subjectUndo.push([userId, kbId]); return true; }`;
 registerHooks({
   resolve(spec, ctx, next) {
     if (spec === 'next/server') return { url: inline(NEXT_SERVER), shortCircuit: true };
@@ -401,7 +402,12 @@ function reset({ tier = 'free', consent = true, consentVersion = 2, user = true,
     objects: new Map(),
     ledger: spent > 0 ? [{ user_id: USER, kind: 'answer', usd: spent, estimated: false, at: new Date(Date.now() - 86400000).toISOString() }] : [],
     subjectId: KB,
-    calls: { docLimit: 0, docLimitIds: [], studyEvent: 0, list: [], adminList: [], download: [], upload: [], remove: [], ingest: [], insert: [], claim: [], claimList: [], release: [] },
+    calls: { docLimit: 0, docLimitIds: [], studyEvent: 0, list: [], adminList: [], download: [], upload: [], remove: [], ingest: [], insert: [], claim: [], claimList: [], release: [], kbLimit: 0, subjectInsert: [], subjectUndo: [] },
+    // Camera first: what the subject insert and the documents insert answer, and what the undo counts.
+    kbLimitReached: false,
+    subjectInsertError: null,
+    documentInsertDown: false,
+    undoCount: 0,
     claims: new Set(),
     claimDown: false,
     claimListNext: null,
@@ -446,16 +452,25 @@ async function defaultReply(params) {
 state.db = (q, mode) => {
   if (q.table === 'knowledge_bases') {
     if (state.subjectDown) return { data: null, error: { message: 'database unreachable' } };
+    if (q.op === 'insert') {
+      state.calls.subjectInsert.push({ row: q.row, modelCalls: state.modelCalls.length, ingested: state.calls.ingest.length });
+      if (state.subjectInsertError?.code === '23505' && state.subjectInsertError.mine) { state.subject = true; state.subjectId = q.row.id; }
+      if (state.subjectInsertError) return { data: null, error: state.subjectInsertError };
+      state.subject = true;
+      state.subjectId = q.row.id;
+      return { data: null, error: null };
+    }
     const byId = q.filters.find((f) => f[0] === 'eq' && f[1] === 'id');
     // A uuid compares without regard to case and comes back in lower case, as in Postgres.
     return { data: state.subject && byId && String(byId[2]).toLowerCase() === state.subjectId ? { id: state.subjectId } : null, error: null };
   }
   if (q.table === 'documents' && q.op === 'insert') {
     state.calls.insert.push(q.row);
+    if (state.documentInsertDown) return { data: null, error: { message: 'insert refused' } };
     return { data: { ...q.row }, error: null };
   }
   if (q.table === 'documents' && q.op === 'update') return { data: null, error: null };
-  if (q.table === 'documents') return { data: [], error: null, count: 0 };
+  if (q.table === 'documents') return { data: [], error: state.undoCount === null ? { message: 'unread' } : null, count: state.undoCount };
   return { data: mode === 'many' ? [] : null, error: null };
 };
 // The ingestion service: captures the .md and answers like the real one.
@@ -748,7 +763,7 @@ await attempt('the route, its order and its refusals', async () => {
   const { AI_ALLOWANCE_REFUSAL } = await load('src/lib/ai-allowance.ts');
   const { TEMPORARILY_UNAVAILABLE, uploadRefusalMessage } = await load('src/lib/limit-messages.ts');
   const { AI_CONSENT_REFUSAL } = await load('src/lib/ai-consent.ts');
-  const { en } = await load('src/lib/i18n/locales/en.ts');
+  const { en } = await load('src/lib/i18n/locales/en.ts'); const { ar } = await load('src/lib/i18n/locales/ar.ts');
   const ten = async () => {
     for (let n = 1; n <= 10; n++) {
       put(`${n}.jpg`, await solidJpeg(1200 + 10 * n, 1600));
@@ -820,6 +835,55 @@ await attempt('the route, its order and its refusals', async () => {
   out = await callRoute(POST, { kb_id: KB, keys, name: 'n', locale: 'en' });
   check('the subject cannot be read: 503 temporarily unavailable, not "not found"', out.status === 503 && out.body.error === TEMPORARILY_UNAVAILABLE.en, JSON.stringify(out.body));
   nothingSpent('subject unread');
+  // Camera first (src/lib/camera-subject.ts): the subject is made by this route, late, once, and undone when nothing was saved.
+  const NEW = 'b1b2b3b4-c5c6-4d7d-8e8e-f9f9a0a0b1b1';
+  const scan = (more = {}) => ({ kb_id: NEW, new_subject: true, keys, name: 'n', locale: 'ar', ...more });
+  const fresh = async (o = {}) => { reset({ subject: false }); Object.assign(state, o); keys = await ten(); };
+  await fresh();
+  out = await callRoute(POST, scan());
+  {
+    const made = state.calls.subjectInsert;
+    check('camera first: 200, and ONE subject made under the id the phone sent, for the caller, with the default name', out.status === 200 && made.length === 1 && made[0].row.id === NEW && made[0].row.user_id === USER && made[0].row.name === ar.dashboard.upload.camera.subjectName && made[0].row.language === 'both', JSON.stringify([out.status, made]));
+    check('camera first: ...after every page was read and before anything went to the ingestion service', made[0]?.modelCalls === 10 && made[0]?.ingested === 0 && state.calls.ingest[0]?.kb_id === NEW && state.calls.insert[0]?.kb_id === NEW, JSON.stringify(made));
+    check('camera first: nothing undone; the subject limit was asked once and the files cap of a subject that is not there was not', state.calls.subjectUndo.length === 0 && state.calls.kbLimit === 1 && state.calls.docLimit === 0);
+  }
+  state.claims.clear(); // the second send is a new batch
+  keys = await ten();
+  out = await callRoute(POST, scan());
+  check('camera first: a second send under the same id goes into the same subject, held to its files cap', out.status === 200 && state.calls.subjectInsert.length === 1 && state.calls.docLimit === 1, JSON.stringify([out.status, state.calls.subjectInsert.length]));
+  for (const flag of ['true', 1, undefined]) {
+    await fresh();
+    out = await callRoute(POST, scan({ new_subject: flag }));
+    check(`camera first: new_subject ${JSON.stringify(flag)} is not true: 404 as before, no subject`, out.status === 404 && state.calls.subjectInsert.length === 0);
+  }
+  await fresh({ kbLimitReached: true });
+  out = await callRoute(POST, scan());
+  check('camera first: at the subject limit: 403 subject_limit with the app sentence, no plan named', out.status === 403 && out.body.code === 'subject_limit' && out.body.error === ar.dashboard.newKb.errorLimitApp.replace('{limit}', '5') && state.calls.subjectInsert.length === 0, JSON.stringify(out.body));
+  nothingSpent('camera first at the subject limit');
+  await fresh({ subjectInsertError: { code: 'KF001', message: 'subject_limit', details: '5' } });
+  out = await callRoute(POST, scan());
+  check('camera first: KF001 from the database is that same 403, nothing saved, nothing undone', out.status === 403 && out.body.code === 'subject_limit' && /5/.test(out.body.error) && !/subject_limit/.test(out.body.error) && state.calls.ingest.length === 0 && state.calls.insert.length === 0 && state.calls.subjectUndo.length === 0, JSON.stringify(out.body));
+  await fresh({ subjectInsertError: { code: '23505', message: 'duplicate key', mine: true } });
+  out = await callRoute(POST, scan());
+  check('camera first: a twin request made it first (23505): this one goes on into the same subject', out.status === 200 && state.calls.ingest[0]?.kb_id === NEW, JSON.stringify(out.body));
+  await fresh({ subjectInsertError: { code: '23505', message: 'duplicate key' } });
+  out = await callRoute(POST, scan());
+  check('camera first: an id that is someone else\'s: 500 nothing saved, no database message, nothing ingested', out.status === 500 && !/duplicate/.test(JSON.stringify(out.body)) && state.calls.ingest.length === 0 && state.calls.subjectUndo.length === 0, JSON.stringify(out.body));
+  await fresh({ documentInsertDown: true });
+  out = await callRoute(POST, scan());
+  check('camera first: the material could not be saved: the subject this request made is taken away', out.status >= 500 && state.calls.subjectUndo.length === 1 && state.calls.subjectUndo[0].join() === `${USER},${NEW}`, JSON.stringify([out.status, state.calls.subjectUndo]));
+  for (const [undoCount, what] of [[1, 'holds a material'], [null, 'cannot be read']]) {
+    await fresh({ documentInsertDown: true, undoCount });
+    out = await callRoute(POST, scan());
+    check(`camera first: ...but not when it ${what}`, out.status >= 500 && state.calls.subjectUndo.length === 0);
+  }
+  await fresh({ documentInsertDown: true, subjectInsertError: { code: '23505', message: 'duplicate key', mine: true } });
+  out = await callRoute(POST, scan());
+  check('camera first: ...nor a subject another request made', out.status >= 500 && state.calls.subjectUndo.length === 0);
+  await fresh();
+  state.reply = async () => ({ content: [{ type: 'text', text: '' }], stop_reason: 'end_turn', usage: G2_USAGE });
+  out = await callRoute(POST, scan());
+  check('camera first: no page could be read: 422 and no subject was ever made', out.status === 422 && state.calls.subjectInsert.length === 0, JSON.stringify([out.status, state.calls.subjectInsert.length]));
   reset({ docLimitReached: true });
   keys = await ten();
   out = await callRoute(POST, { kb_id: KB, keys, name: 'n', locale: 'en' });

@@ -817,6 +817,20 @@ jobs:
       - name: Verify the camera screen is gated to shell 2, uploads only policy keys and posts each batch once
         run: node --experimental-strip-types scripts/verify-camera-screen.mjs
 
+      # Camera first on the empty home: who sees it (the iOS app from shell 2, not
+      # Android's KnowFlowApp/2), one tap and no subject made on the phone, and the
+      # new-subject form without a database message. Each plant must fail it.
+      - name: Verify the camera-first proof fails on its plants
+        run: |
+          for p in android unread raw; do
+            if KF_CAMERA_FIRST_PLANT=$p node --experimental-strip-types scripts/verify-camera-first.mjs > "$RUNNER_TEMP/camera-first-$p.log"; then
+              echo "KF_CAMERA_FIRST_PLANT=$p PASSED: the proof is blind to it"; exit 1
+            fi
+            grep -qE ' passed, 1 failed' "$RUNNER_TEMP/camera-first-$p.log" || { echo "$p did not fail exactly its own check"; cat "$RUNNER_TEMP/camera-first-$p.log"; exit 1; }
+          done
+      - name: Verify camera first on the empty home
+        run: node --experimental-strip-types scripts/verify-camera-first.mjs
+
       # Item 4j (build 9, the first camera send after the photos permission
       # held "reading" 13 minutes with no request at Vercel): the reading line
       # shows only after fetch() was called in the same turn, the permission

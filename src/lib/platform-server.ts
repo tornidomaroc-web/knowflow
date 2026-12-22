@@ -1,5 +1,5 @@
 import { headers } from 'next/headers';
-import { platformFromHeaders, shellVersionFromHeaders, type Platform } from '@/lib/platform';
+import { cameraFirstFromHeaders, platformFromHeaders, shellVersionFromHeaders, type Platform } from '@/lib/platform';
 
 /**
  * The platform of the request a server component is rendering for.
@@ -22,4 +22,10 @@ export async function currentPlatform(): Promise<Platform> {
 export async function currentShellVersion(): Promise<number> {
   const h = await headers();
   return shellVersionFromHeaders((name) => h.get(name));
+}
+
+/** Whether the empty home leads with the camera: the iOS app from shell 2 (`cameraFirstFromHeaders`). */
+export async function currentCameraFirst(): Promise<boolean> {
+  const h = await headers();
+  return cameraFirstFromHeaders((name) => h.get(name));
 }

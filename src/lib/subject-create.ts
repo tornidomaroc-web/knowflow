@@ -17,6 +17,21 @@ export function isSubjectId(id: unknown): id is string {
   return typeof id === 'string' && UUID.test(id)
 }
 
+/**
+ * WHAT A FAILED INSERT MEANS TO THE STUDENT, never the database's own message
+ * (English, and it can name tables, constraints and policies). `name`: the one
+ * CHECK an insert can meet (knowledge_bases_name_length). `session`: the token
+ * is gone, expired or refused (RLS answers 42501 to a caller with no account).
+ * Everything else, a lost connection included, is `unavailable`. The subject
+ * limit (KF001) is read before this, by `subjectLimitRefusal`.
+ */
+export function subjectInsertFailure(error: { code?: unknown } | null | undefined): 'name' | 'session' | 'unavailable' {
+  const code = error?.code
+  if (code === '23514') return 'name'
+  if (code === '42501' || (typeof code === 'string' && /^PGRST30[0-3]$/.test(code))) return 'session'
+  return 'unavailable'
+}
+
 /** The page a just-created subject opens on; the list when there is no usable id. */
 export function subjectCreatedPath(locale: Locale, id: unknown): string {
   return isSubjectId(id) ? `/${locale}/dashboard/knowledge/${id}` : `/${locale}/dashboard/knowledge`

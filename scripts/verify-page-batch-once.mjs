@@ -210,7 +210,7 @@ export default class Anthropic {
     };
   }
 }`;
-const DOC_STORAGE_STUB = `export async function storeOwnDocumentFile() { return { ok: true, message: '' }; } export async function removeOwnDocumentFile() { return true; } export function ownDocumentKey() { return true; }`;
+const DOC_STORAGE_STUB = `export async function storeOwnDocumentFile() { return { ok: true, message: '' }; } export async function removeOwnDocumentFile() { return true; } export function ownDocumentKey() { return true; } export async function deleteOwnNewSubject() { return true; }`;
 
 installTsxHooks(ROOT, {
   'next/server': NEXT_SERVER,
@@ -218,7 +218,7 @@ installTsxHooks(ROOT, {
   '@supabase/supabase-js': SERVICE_STUB,
   '@anthropic-ai/sdk': ANTHROPIC_STUB,
   '@/lib/entitlement': `export async function getEntitlement() { return { tier: 'pro' }; }`,
-  '@/lib/limits-server': `export async function checkDocumentLimit() { return { allowed: true, limit: 100, tier: 'pro' }; }`,
+  '@/lib/limits-server': `export async function checkDocumentLimit() { return { allowed: true, limit: 100, tier: 'pro' }; } export async function checkKBLimit() { return { allowed: true, limit: 50, tier: 'pro' }; }`,
   '@/lib/study-events': `export async function recordStudyEvent() {}`,
   '@/lib/document-storage-server': DOC_STORAGE_STUB,
   '@/lib/supabase/client': 'export function createClient(){ throw new Error("no Supabase in a proof"); }',

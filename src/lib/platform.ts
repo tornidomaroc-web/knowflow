@@ -137,6 +137,18 @@ export function cameraAllowed(shellVersion: number): boolean {
 }
 
 /**
+ * CAMERA FIRST ON THE EMPTY HOME: the iOS app only, from the camera's shell on
+ * (src/components/dashboard/ScanFirst.tsx). The Android shell sends
+ * `KnowFlowApp/2` too and keeps the home it has, so the user agent is asked
+ * for both. An iPad may call itself a Macintosh; it is not Android, and the
+ * marker already says it is the app. Like the camera tile it adds a button and
+ * grants nothing: the route behind it makes the same checks for everyone.
+ */
+export function cameraFirstFromHeaders(get: (name: string) => string | null | undefined): boolean {
+  return cameraAllowed(shellVersionFromHeaders(get)) && !/\bAndroid\b/i.test(get('user-agent') ?? '');
+}
+
+/**
  * THE FIRST SHELL THAT MAY SELL PRO (iOS 1.1, item 4d, app half). Build 9 is
  * the 1.1 submission and carries the camera AND the in-app purchase, so the
  * gate is the camera's: `KnowFlowApp/2`. Build 8 (`KnowFlowApp/1`, 1.0 on the

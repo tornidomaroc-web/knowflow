@@ -732,7 +732,9 @@ export const ar: Translation = {
         problemNotRead: "لم تكتمل قراءتها. صوّرها مرة أخرى.",
         retry: "أعد المحاولة",
         close: "إغلاق",
-        defaultName: "صفحات مصوّرة"
+        defaultName: "صفحات مصوّرة",
+        // DRAFT (camera first): docs/copy-drafts/camera_first.md
+        subjectName: "مادتي"
       }
     }
   }

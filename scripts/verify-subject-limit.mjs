@@ -166,11 +166,12 @@ const form = read('src/app/[locale]/dashboard/knowledge/new/page.tsx');
   const iIns = at(form, ".from('knowledge_bases')\n      .insert(");
   const iBlock = at(form, 'if (insertError) {');
   const iMap = at(form, 'subjectLimitRefusal(insertError,');
-  const iName = at(form, "insertError.code === '23514'");
+  const iName = at(form, "if (failure === 'name') {");
   const iBranch = at(form, /\} else if \(dbLimit !== null\) \{\s+showLimit\(dbLimit, dbLimit === PRO_LIMITS\.knowledge_bases \? 'pro' : 'free'\);/);
-  const iRaw = at(form, 'setError(insertError.message)');
+  const iRaw = at(form, "setError(failure === 'session' ? t.dashboard.newKb.errorAuth : TEMPORARILY_UNAVAILABLE[safeLocale]);");
   check(iIns >= 0 && iBlock > iIns && iMap > iBlock, 'the form: subjectLimitRefusal reads the insert\'s own error');
-  check(iName >= 0 && iBranch > iName && iRaw > iBranch, 'the form: KF001 shows the limit sentence (showLimit) BEFORE the raw-message fallback, after the name sentence');
+  check(iName >= 0 && iBranch > iName && iRaw > iBranch, 'the form: KF001 shows the limit sentence (showLimit) BEFORE the fallback, after the name sentence');
+  check(!/insertError\.message/.test(form), 'the form: the database\'s own message is never shown');
   const showLimit = /const showLimit = \(n: unknown, plan: unknown\) => \{([\s\S]*?)\n    \};/.exec(form)?.[1] ?? '';
   check(/errorLimitApp/.test(showLimit) && /errorLimitPro/.test(showLimit) && /errorLimitFree/.test(showLimit) && /errorLimitUpgrade/.test(showLimit) && /setLimitReached\(true\)/.test(showLimit),
     'the form: showLimit is the existing sentence (dashboard.newKb.errorLimitApp / Pro / Free + errorLimitUpgrade) and sets limitReached (the #395 offer under it)');

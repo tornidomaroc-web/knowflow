@@ -1,7 +1,7 @@
 import { after, NextResponse } from 'next/server';
 import Anthropic from '@anthropic-ai/sdk';
 import { createClient } from '@/lib/supabase/server';
-import { checkDocumentLimit } from '@/lib/limits-server';
+import { checkDocumentLimit, checkKBLimit } from '@/lib/limits-server';
 import { SUBJECT_FILES_REFUSAL } from '@/lib/limits';
 import { enforceUploadLimit } from '@/lib/rate-limit';
 import { defaultLocale, resolveLocale, type Locale } from '@/lib/i18n';
@@ -29,16 +29,20 @@ import {
 import { claimPageBatch, readPagePhotos, releasePageBatch, removePagePhotos } from '@/lib/page-reader-server';
 import { sweepStalePagePhotos } from '@/lib/page-photo-sweep';
 import { withServerTiming } from '@/lib/server-timing';
+import { cameraSubjectLimitMessage, createCameraSubject, SUBJECT_LIMIT_REFUSAL, undoCameraSubject } from '@/lib/camera-subject';
 
 /**
  * POST /api/page-read: "photograph your pages" (صوّر صفحاتك), the server half.
  * The rules and the reasons are in src/lib/page-reader.ts; this file is the
  * order they run in.
  *
- * BODY (JSON): { kb_id, keys: string[] (1 to 10, in page order), name, locale }
+ * BODY (JSON): { kb_id, keys: string[] (1 to 10, in page order), name, locale, new_subject? }
  *   keys  the photos the app uploaded to `{userId}/page-photos/{batchId}/…`
  *   name  the new material's name; it is stored as `<name>.md`, under the same
  *         rules a rename follows (src/lib/material-name.ts).
+ *   new_subject  true from the empty home's camera: `kb_id` was minted on the
+ *         phone and its subject may not exist. It is made here, under that id,
+ *         only once there is text to save (src/lib/camera-subject.ts).
  *
  * ORDER, as in every paid route: the session; the keys, all of them the
  * caller's own, before anything touches storage; the student's permission
@@ -91,6 +95,8 @@ async function handlePOST(request: Request) {
   // The batch folder, once this request holds its claim.
   let claimedFolder: string | null = null;
   let photos: PhotoOutcome[] | undefined;
+  // Camera first: takes away the subject this request made, if nothing was saved into it.
+  let undoSubject: (() => Promise<void>) | null = null;
   try {
     const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
     const b: Record<string, unknown> = body && typeof body === 'object' ? body : {};
@@ -183,15 +189,27 @@ async function handlePOST(request: Request) {
       console.error('Subject not read:', subjectError.message);
       return NextResponse.json({ success: false, error: TEMPORARILY_UNAVAILABLE[safeLocale] }, { status: 503 });
     }
-    if (!subject) {
+    if (!subject && b.new_subject !== true) {
       return NextResponse.json(
         { success: false, error: uploadRefusalMessage(safeLocale, 'request') },
         { status: 404 }
       );
     }
 
-    const docLimit = await checkDocumentLimit(kbId, user.id);
-    if (!docLimit.allowed) {
+    const subjectLimitAnswer = (limit: number) =>
+      NextResponse.json(
+        { success: false, error: cameraSubjectLimitMessage(safeLocale, limit), code: SUBJECT_LIMIT_REFUSAL, ...(photos ? { photos } : {}) },
+        { status: 403 }
+      );
+    // Camera first: a subject still to be made needs a free place, asked before anything is spent.
+    if (!subject) {
+      const room = await checkKBLimit(user.id);
+      if (!room.allowed) return subjectLimitAnswer(room.limit);
+    }
+
+    // A subject still to be made holds no file.
+    const docLimit = subject ? await checkDocumentLimit(kbId, user.id) : null;
+    if (docLimit && !docLimit.allowed) {
       return NextResponse.json(
         { error: subjectMaterialsMessage(safeLocale, docLimit.limit, docLimit.tier, platformFromRequest(request)), code: SUBJECT_FILES_REFUSAL },
         { status: 403 }
@@ -247,6 +265,18 @@ async function handlePOST(request: Request) {
         { status: 422 }
       );
     }
+    // Camera first: the pages have text, so the subject is made now and not before.
+    if (!subject) {
+      const made = await createCameraSubject(supabase, user.id, kbId, safeLocale);
+      if (made.kind === 'limit') return subjectLimitAnswer(made.limit);
+      if (made.kind === 'failed') {
+        return NextResponse.json(
+          { success: false, error: uploadRefusalMessage(safeLocale, 'nothing-saved'), photos },
+          { status: 500 }
+        );
+      }
+      if (made.created) undoSubject = () => undoCameraSubject(supabase, user.id, kbId);
+    }
     // What is left of maxDuration, less a margin to answer in: past it the
     // route stops waiting and answers `unconfirmed` (the service still
     // finishes the material) rather than leave the platform to cut it off.
@@ -277,6 +307,7 @@ async function handlePOST(request: Request) {
     if (owned.length > 0 && !removed) await removePagePhotos(owned);
     // Nothing was handed to the ingestion service, so nothing was saved: the
     // claim goes (after the photos), and asking again is answered 410.
+    if (undoSubject && !trace.forwarded) await undoSubject();
     if (claimedFolder && !trace.forwarded) await releasePageBatch(claimedFolder);
   }
 }
