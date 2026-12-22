@@ -1281,3 +1281,63 @@ jobs:
             grep -qF "$want" plant-$p.log || { echo "KF_SUBJECT_LIMIT_PLANT=$p failed for another reason"; cat plant-$p.log; exit 1; }
             echo "KF_SUBJECT_LIMIT_PLANT=$p failed, as it must:"; grep -E 'FAIL|passed,|Error' plant-$p.log | head -20
           done
+
+  # The camera-first path (#402) end to end: the production build in Chromium
+  # with the iOS app's user agent, a student with no subject, the empty home,
+  # the camera screen, the permission, the send, POST /api/page-read for real
+  # over Supabase's postgres + PostgREST + Storage. It ends with ONE subject
+  # under the approved name holding ONE ready material, and with no empty
+  # subject when the read, the save, the upload, the ingestion or the answer
+  # fails, or the student says no or closes. NO AI CALL, no secret and no
+  # production: the AI, the ingestion service and the auth server are answered
+  # by the script itself (its header lists what is stubbed and what is out of
+  # reach: WebKit, the shell, the real camera, Railway). Then three planted
+  # faults, each a build of its own, must fail on the check that names them:
+  # the subject made before the pages are read, a new subject id on every
+  # press, and the undo left out. Its own job, NOT required (a new check
+  # proves itself on main first).
+  camera-first-path:
+    needs: detect
+    if: ${{ !cancelled() && needs.detect.outputs.code != 'no' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      PW_DIR: /tmp/kf-pw
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+
+      - name: Set up Node
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: 22.23.1
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Playwright and its Chromium, pinned, outside the app
+        run: |
+          npm install --prefix "$PW_DIR" --no-audit --no-fund --ignore-scripts playwright@1.63.0
+          (cd "$PW_DIR" && npx playwright install --with-deps chromium)
+
+      - name: Verify the camera-first path from the empty home to one ready subject
+        run: node --experimental-strip-types scripts/verify-camera-path.mjs
+
+      - name: The same proof must FAIL on each planted fault
+        run: |
+          for p in early second-id no-undo; do
+            if KF_CAMERA_PATH_PLANT=$p node --experimental-strip-types scripts/verify-camera-path.mjs > plant-$p.log 2>&1; then
+              echo "KF_CAMERA_PATH_PLANT=$p PASSED: the proof is blind to it"; cat plant-$p.log; exit 1
+            fi
+            # A crash, a port clash or a pull failure is NOT a caught plant: the run must
+            # reach its summary with failures, and fail for the planted reason.
+            grep -qE ' passed, [1-9][0-9]* failed' plant-$p.log || { echo "KF_CAMERA_PATH_PLANT=$p did not reach its summary"; cat plant-$p.log; exit 1; }
+            case $p in
+              early) want='FAIL  unreadable pages: no subject was ever made' ;;
+              second-id) want='FAIL  the retry goes into the SAME subject' ;;
+              no-undo) want='FAIL  the send failed after the subject was made' ;;
+            esac
+            grep -qF "$want" plant-$p.log || { echo "KF_CAMERA_PATH_PLANT=$p failed for another reason"; cat plant-$p.log; exit 1; }
+            echo "KF_CAMERA_PATH_PLANT=$p failed, as it must:"; grep -E 'FAIL|passed,|Error' plant-$p.log | head -20
+          done

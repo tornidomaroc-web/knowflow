@@ -64,8 +64,8 @@
  *     the consent PR (#397) moved the AI permission sheet's signed-out line
  *     into the dictionaries as dashboard.aiConsent.signedOut, approved by the
  *     owner 2026-12-20 in app v22; 581 after camera first added
- *     dashboard.upload.camera.subjectName, a DRAFT wired for review,
- *     docs/copy-drafts/camera_first.md).
+ *     dashboard.upload.camera.subjectName, wired as a draft and approved by
+ *     the owner 2026-12-22 in app v23).
  *  7. RETIRED KEYS. A key the app no longer has is listed in RETIRED with the
  *     ruling that removed it. Its rows stay in the batch files, which are the
  *     owner's approved record and are never edited; they are read and checked
