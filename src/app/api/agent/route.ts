@@ -138,6 +138,15 @@ function refusalLine(locale: Locale): string {
   return dictionaryFor(locale).dashboard.agent.refused;
 }
 
+/**
+ * What the student reads when the answer dies on its way (the AI service
+ * failed mid-stream, or sent no text at all): the generic approved line. The
+ * chat reads the same key.
+ */
+function failedLine(locale: Locale): string {
+  return dictionaryFor(locale).dashboard.quiz.errors.temporary;
+}
+
 async function handlePOST(request: Request) {
   try {
     const { message, kb_id, conversation_id, locale } = await request.json();
@@ -371,6 +380,9 @@ async function handlePOST(request: Request) {
         const kept: typeof msgs = [];
         let remaining = HISTORY_TOKEN_BUDGET;
         for (const m of msgs) {
+          // An empty answer stored before big item 10: the API refuses an
+          // empty message, so it would fail every later question here.
+          if (!m.content.trim()) continue;
           const cost = estimateTokens(m.content);
           if (cost > remaining) break;
           remaining -= cost;
@@ -432,6 +444,13 @@ async function handlePOST(request: Request) {
 
     const readable = new ReadableStream({
       async start(controller) {
+        // A student who left is not a failed answer. Where the host passes the
+        // disconnect on (Vercel does only when asked to: supportsCancellation),
+        // enqueue() throws, which ended the loop and lost an answer already
+        // counted and paid for. It is read to its end and stored all the same.
+        const send = (text: string) => {
+          try { controller.enqueue(encoder.encode(text)); } catch { /* the reader is gone */ }
+        };
         let assistantMessage = '';
         // THE MEASUREMENT. Until this line existed the app read `response.usage`
         // nowhere, so every cost figure this project has ever quoted - including
@@ -461,7 +480,7 @@ async function handlePOST(request: Request) {
             } else if (chunk.type === 'content_block_delta' && chunk.delta.type === 'text_delta') {
               const text = chunk.delta.text;
               assistantMessage += text;
-              controller.enqueue(encoder.encode(text));
+              send(text);
             }
           }
 
@@ -494,9 +513,9 @@ async function handlePOST(request: Request) {
           // `finally` below for what Anthropic billed.
           if (stopReason === 'refusal') {
             const line = refusalLine(safeLocale);
-            controller.enqueue(encoder.encode(assistantMessage ? `
+            send(assistantMessage ? `
 
-${line}` : line));
+${line}` : line);
             console.error(
               JSON.stringify({
                 tag: 'kf-answer-refused',
@@ -506,10 +525,12 @@ ${line}` : line));
                 partial_chars: assistantMessage.length,
               })
             );
+          } else if (!assistantMessage.trim()) {
+            // No text at all: nothing to store (an empty message draws an
+            // empty card and breaks the conversation's next question).
+            send(failedLine(safeLocale));
           } else {
-            if (assistantMessage.trim()) {
-              await recordStudyEvent(supabase, 'question_asked');
-            }
+            await recordStudyEvent(supabase, 'question_asked');
 
             await supabase.from('messages').insert({
               conversation_id: convoId,
@@ -565,6 +586,10 @@ ${line}` : line));
           );
         } catch (error) {
           console.error('Stream error:', error);
+          // Said in the stream, after whatever text arrived: the 200 is sent.
+          // Not stored, like a refusal; a reopened conversation says it again
+          // (src/lib/ask-failure.ts).
+          send(assistantMessage ? `\n\n${failedLine(safeLocale)}` : failedLine(safeLocale));
         } finally {
           // The AI allowance: what Anthropic billed for this answer, from the
           // stream's own usage. In `finally` so an answer that died mid-stream,
@@ -583,7 +608,7 @@ ${line}` : line));
             cache_read_tokens: cacheReadTokens,
             cache_write_tokens: cacheWriteTokens,
           }) : 0);
-          controller.close();
+          try { controller.close(); } catch { /* the reader is gone */ }
         }
       },
     });

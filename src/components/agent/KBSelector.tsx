@@ -13,6 +13,7 @@ import { createClient } from '@/lib/supabase/client';
 import { initialAskSubject } from '@/lib/material-text';
 import { SubjectChips, AskNoAnswerableSubject } from './SubjectChips';
 import { sampleQuestionFor } from '@/lib/sample-file';
+import { withUnanswered } from '@/lib/ask-failure';
 
 export interface Conversation {
   id: string;
@@ -106,11 +107,11 @@ export function KBSelector({ kbs, materials = [], answerableIds, preview, sample
     const supabase = createClient();
     const { data: msgs } = await supabase
       .from('messages')
-      .select('role, content')
+      .select('role, content, created_at')
       .eq('conversation_id', conv.id)
       .order('created_at', { ascending: true });
     // Set both atomically so ChatBox remounts with correct data
-    setSelection({ conversationId: conv.id, messages: msgs ?? [] });
+    setSelection({ conversationId: conv.id, messages: withUnanswered(msgs ?? [], t.dashboard.quiz.errors.temporary, Date.now()) });
     setMountKey(k => k + 1); // explicit selection → remount with loaded history
     setDrawerOpen(false); // close the mobile history drawer after picking
   };
