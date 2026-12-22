@@ -41,7 +41,7 @@
  */
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { createServer, request as httpRequest } from 'node:http';
 import { dirname, join, resolve as resolvePath } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -61,10 +61,11 @@ const PLANTS = {
     ['src/components/iap/IapProvider.tsx', 'const selling = offer && !paid;', 'const selling = offer;'],
     // The purchases StoreKit holds are asked for at launch only.
     ['src/components/iap/IapProvider.tsx', "    document.addEventListener('visibilitychange', front);\n", ''],
-    // The time zone's redraw is the bare refresh again.
-    ['src/components/dashboard/TimeZoneSync.tsx', "import { useRedraw } from '@/lib/use-redraw';\n", "import { useRouter } from 'next/navigation';\n"],
-    ['src/components/dashboard/TimeZoneSync.tsx', 'const redraw = useRedraw();', 'const router = useRouter();'],
-    ['src/components/dashboard/TimeZoneSync.tsx', '    redraw();\n  }, [redraw]);', '    router.refresh();\n  }, [router]);'],
+    // The home is not drawn again once the zone is known. NOT the bare refresh
+    // itself: whether that is drawn is a matter of chance (2 of 7 lost on a
+    // quiet machine, 22 of 24 on a busy one), so the browser cannot be asked
+    // to catch it every time. BARE, below, refuses it in the source instead.
+    ['src/components/dashboard/TimeZoneSync.tsx', '    redraw();\n  }, [redraw]);', '  }, [redraw]);'],
   ],
 };
 const PLANT = process.env.KF_REDRAW_PLANT || '';
@@ -84,6 +85,22 @@ const failures = [];
 function check(name, ok, detail = '') {
   if (ok) pass += 1; else failures.push(name);
   console.log(`  ${ok ? 'OK  ' : 'FAIL'}  ${name}${!ok && detail ? `\n        ${String(detail).slice(0, 600)}` : ''}`);
+}
+
+// --- a bare router.refresh() is refused in the source ---------------------------------------
+/** The only files that may hold one, and why. Anything else goes through useRedraw(). */
+const BARE = {
+  'src/lib/use-redraw.ts': 'the one that sees it to the screen',
+  'src/lib/subject-delete-client.ts': 'after a replace to the home: drawn 60 times in 60',
+  'src/components/materials/SubjectSettings.tsx': 'redraws nothing on its own screen; the next home is asked for afresh',
+  'src/components/upload/DropZone.tsx': 'only without onSuccess, which its one real caller passes',
+};
+const isBare = (text) => /\brouter\s*\??\.\s*refresh\s*\(/.test(text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, ''));
+if (!MATRIX) {
+  const bare = readdirSync(resolvePath(ROOT, 'src'), { recursive: true }).map((f) => `src/${String(f).replaceAll('\\', '/')}`)
+    .filter((f) => /\.tsx?$/.test(f) && isBare(readFileSync(resolvePath(ROOT, f), 'utf8'))).sort();
+  check('a bare router.refresh() stands only where it was measured or draws nothing', bare.join() === Object.keys(BARE).sort().join(), `found in: ${bare.join(', ')}`);
+  check('  and that check is not blind: it sees one in code, not one in a comment', isBare('if (pro) router.refresh();') && !isBare('/** router.refresh() */ // router.refresh()'));
 }
 
 // --- the build ------------------------------------------------------------------------------

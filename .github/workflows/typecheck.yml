@@ -1391,7 +1391,7 @@ jobs:
           # A crash is NOT a caught plant: the run must reach its summary, and
           # each of the three faults must fail its own check.
           grep -qE ' passed, [1-9][0-9]* failed' plant.log || { echo "the planted run did not reach its summary"; cat plant.log; exit 1; }
-          for want in '(buy-home, 400 ms)' '(approved-front, 400 ms)' '(zone-soft, 400 ms)'; do
+          for want in '(buy-home, ' '(approved-front, ' '(zone-soft, '; do
             grep -F 'FAIL' plant.log | grep -qF "$want" || { echo "planted, and not caught: $want"; cat plant.log; exit 1; }
           done
           grep -E 'FAIL|passed,' plant.log
