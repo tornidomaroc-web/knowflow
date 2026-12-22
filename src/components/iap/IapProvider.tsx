@@ -1,9 +1,10 @@
 'use client';
 
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { useRouter } from 'next/navigation';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { usePathname } from 'next/navigation';
 import { storeBridge } from '@/lib/iap/bridge';
 import { postVerify, syncPending, type NativeCall } from '@/lib/iap/flow';
+import { useRedraw } from '@/lib/use-redraw';
 
 /**
  * IN-APP PRO'S CONTEXT (iOS 1.1, item 4d). Mounted by the dashboard layout
@@ -32,22 +33,54 @@ interface IapContextValue {
   preview?: boolean;
 }
 
-const IapContext = createContext<IapContextValue | null>(null);
+interface IapContextShape extends IapContextValue {
+  /** The server has just answered that this account is Pro (a purchase, a restore, the sync below). */
+  onPro: () => void;
+}
 
+const IapContext = createContext<IapContextShape | null>(null);
+
+/**
+ * A STUDENT WHO HAS PAID NEVER SEES FREE. The plan the app shows is drawn by
+ * the server in the dashboard's LAYOUT, which the router keeps from screen to
+ * screen, so after a purchase it has to be asked for again. The paywall used
+ * to ask, with a bare router.refresh(), and Next 15.5 throws that away in the
+ * ordinary case: it marks a refresh still on its way `discarded` when the
+ * student leaves, and "Home" is what a student taps next. The offer to buy Pro
+ * then stayed on the home of a student who had bought it, until the app was
+ * started again.
+ *
+ * So it is asked for HERE, where no screen change unmounts it, and asked again
+ * on each screen the student opens until the layout the server drew says Pro
+ * (`offer` false): one request per screen, never a loop. Until then no offer
+ * is shown (`offer && !paid`). `paid` is only ever the server's own answer
+ * (tier `pro`), it changes what is drawn and nothing that is allowed, and it
+ * is forgotten once the layout agrees, so a later lapse shows as it should.
+ */
 export function IapProvider({ userId, offer, locale, offerLabel, preview, sync = true, children }: IapContextValue & {
   /** Design previews in live mode only (PreviewIap `live`): false skips the launch sync. */
   sync?: boolean;
   children: ReactNode;
 }) {
+  const [paid, setPaid] = useState(false);
+  const onPro = useCallback(() => setPaid(true), []);
+  const redraw = useRedraw();
+  const pathname = usePathname();
+  useEffect(() => {
+    if (!paid) return;
+    if (offer) redraw();
+    else setPaid(false);
+  }, [paid, offer, pathname, redraw]);
+  const selling = offer && !paid;
   return (
-    <IapContext.Provider value={{ userId, offer, locale, offerLabel, preview }}>
-      {!preview && sync && <IapSync />}
+    <IapContext.Provider value={{ userId, offer: selling, locale, offerLabel, preview, onPro }}>
+      {!preview && sync && <IapSync onPro={onPro} offer={selling} />}
       {children}
     </IapContext.Provider>
   );
 }
 
-export function useIap(): IapContextValue | null {
+export function useIap(): IapContextShape | null {
   return useContext(IapContext);
 }
 
@@ -65,19 +98,32 @@ export function useStore(): { call: NativeCall | null; ready: boolean } {
  * plugin's listener (started when the shell loads it) keeps what StoreKit
  * delivered; this asks for it once per dashboard load, verifies each with the
  * server and finishes it on 200 only (src/lib/iap/flow.ts). Renders nothing.
+ *
+ * And again whenever the app comes back to the front, for an account that is
+ * not Pro: iOS keeps an app open for days, and a parent approves an Ask to Buy
+ * while it is in the background. Asked only at launch, a student whose
+ * purchase had been approved, or whose first verify had failed, stayed Free.
  */
-function IapSync() {
-  const router = useRouter();
+function IapSync({ onPro, offer }: { onPro: () => void; offer: boolean }) {
+  // Read when the app comes back, so that turning Pro does not start a sync of its own.
+  const free = useRef(offer);
+  free.current = offer;
   useEffect(() => {
     const call = storeBridge();
     if (!call) return;
-    let gone = false;
-    syncPending({ call, verify: (jws) => postVerify(jws) }).then((pro) => {
-      if (pro && !gone) router.refresh();
-    });
-    return () => {
-      gone = true;
+    let busy = false;
+    const sync = async () => {
+      if (busy) return;
+      busy = true;
+      if (await syncPending({ call, verify: (jws) => postVerify(jws) })) onPro();
+      busy = false;
     };
-  }, [router]);
+    sync();
+    const front = () => {
+      if (free.current && document.visibilityState === 'visible') sync();
+    };
+    document.addEventListener('visibilitychange', front);
+    return () => document.removeEventListener('visibilitychange', front);
+  }, [onPro]);
   return null;
 }

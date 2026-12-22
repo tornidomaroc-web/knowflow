@@ -2,10 +2,10 @@
 
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { Button, Card } from '@/components/ui';
 import { LatinText } from '@/components/ui/LatinText';
 import { keepTogetherPaywall } from '@/lib/keep-together';
+import { useIap } from './IapProvider';
 import { PriceSentence } from './PriceText';
 import { ClayStar } from '@/components/clay/ClayIcons';
 import { storeBridge } from '@/lib/iap/bridge';
@@ -68,7 +68,7 @@ const fill = (s: string, k: string, v: string | number) => s.split(`{${k}}`).joi
  * of Use and the Privacy Policy, all on the screen where the student buys.
  */
 export function Paywall({ labels, figures, userId, pro, termsHref, privacyHref, preview }: PaywallProps) {
-  const router = useRouter();
+  const iap = useIap();
   const initial: PaywallState = preview?.state ?? (pro === 'apple' ? 'pro-apple' : pro === 'web' ? 'pro-web' : 'loading');
   const [state, setState] = useState<PaywallState>(initial);
   const [price, setPrice] = useState<string | null>(preview?.price ?? null);
@@ -119,7 +119,8 @@ export function Paywall({ labels, figures, userId, pro, termsHref, privacyHref, 
     const next = kind === 'purchase' ? await purchaseFlow(userId, deps) : await restoreFlow(deps);
     // A cancelled sheet is not a message: back to the offer as it was.
     setState(next === 'ready' && !price ? 'unavailable' : next);
-    if (next === 'success') router.refresh();
+    // The provider, not this screen, brings the plan to the screen: the student may be gone from here.
+    if (next === 'success') iap?.onPro();
   }
 
   const message: Partial<Record<PaywallState, string>> = {

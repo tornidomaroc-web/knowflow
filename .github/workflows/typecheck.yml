@@ -1345,3 +1345,53 @@ jobs:
             grep -qF "$want" plant-$p.log || { echo "KF_CAMERA_PATH_PLANT=$p failed for another reason"; cat plant-$p.log; exit 1; }
             echo "KF_CAMERA_PATH_PLANT=$p failed, as it must:"; grep -E 'FAIL|passed,|Error' plant-$p.log | head -20
           done
+
+  # What the student has just changed is on the screen, with no reload: Pro
+  # after a purchase, a restore, an approval or a launch sync; the home after a
+  # delete or a rename; the streak once the zone is known. The production build
+  # in Chromium and in WebKit (the iPhone's engine), StoreKit and Apple's verify
+  # stubbed, no container, no purchase. NOT a required check yet: it is new, and
+  # WebKit on a shared runner has no record here.
+  redraw:
+    needs: detect
+    if: ${{ !cancelled() && needs.detect.outputs.code != 'no' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      PW_DIR: /tmp/kf-pw
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+
+      - name: Set up Node
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: 22.23.1
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Playwright, Chromium and WebKit, pinned, outside the app
+        run: |
+          npm install --prefix "$PW_DIR" --no-audit --no-fund --ignore-scripts playwright@1.63.0
+          (cd "$PW_DIR" && npx playwright install --with-deps chromium webkit)
+
+      - name: Verify a changed screen is drawn again, a student who paid first of all (Chromium)
+        run: node --experimental-strip-types scripts/verify-redraw.mjs
+
+      - name: The same build in WebKit
+        run: KF_REDRAW_BUILT=1 KF_REDRAW_ENGINE=webkit node --experimental-strip-types scripts/verify-redraw.mjs
+
+      - name: The same proof must FAIL on each planted fault
+        run: |
+          if KF_REDRAW_PLANT=faults node --experimental-strip-types scripts/verify-redraw.mjs > plant.log 2>&1; then
+            echo "KF_REDRAW_PLANT=faults PASSED: the proof is blind to it"; cat plant.log; exit 1
+          fi
+          # A crash is NOT a caught plant: the run must reach its summary, and
+          # each of the three faults must fail its own check.
+          grep -qE ' passed, [1-9][0-9]* failed' plant.log || { echo "the planted run did not reach its summary"; cat plant.log; exit 1; }
+          for want in '(buy-home, 400 ms)' '(approved-front, 400 ms)' '(zone-soft, 400 ms)'; do
+            grep -F 'FAIL' plant.log | grep -qF "$want" || { echo "planted, and not caught: $want"; cat plant.log; exit 1; }
+          done
+          grep -E 'FAIL|passed,' plant.log
