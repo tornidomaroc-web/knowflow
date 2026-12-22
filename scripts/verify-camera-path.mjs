@@ -322,6 +322,7 @@ const openHome = async (s) => { await s.page.goto(`${APP}/${s.locale}/dashboard`
 /** The tap on the card must itself open the phone's file input; `n` photographed pages come back. */
 async function shoot(s, n = 1) {
   const chooser = s.page.waitForEvent('filechooser');
+  chooser.catch(() => {}); // awaited below, unless the click itself fails
   await s.page.click(CARD);
   await (await chooser).setFiles(Array.from({ length: n }, (_, i) => ({ name: `IMG_${i}.jpg`, mimeType: 'image/jpeg', buffer: photo })));
   await s.page.waitForSelector(`[data-kf-camera-pages="${n}"]`);
@@ -508,7 +509,8 @@ async function closeWhileReading(s, ms) {
   await press(s, 'read');
   await answer(s, 'accept');
   await reading(s);
-  s.read = s.page.waitForResponse((r) => r.url().includes('/api/page-read')).then((r) => r.finished());
+  s.read = s.page.waitForResponse((r) => r.url().includes('/api/page-read'), { timeout: 120_000 }).then((r) => r.finished());
+  s.read.catch(() => {}); // awaited in finish(); a scenario that fails before that must not end the whole run
   await press(s, 'close');
   // The same document to the end, and no loading screen over the home meanwhile.
   await s.page.evaluate(() => {
@@ -535,8 +537,9 @@ await scenario('9. closed, gone to Settings, and back on the home before the rea
   await closeWhileReading(s, 40);
   await go(s, '/dashboard/settings');
   await go(s, '/dashboard');
-  await s.page.waitForSelector(CARD);
-  check('the home came back while the pages were still being read', held(s).rows.length === 0);
+  const card = await s.page.waitForSelector(CARD, { timeout: 6000 }).then(() => true, () => false);
+  const early = held(s);
+  check('the home came back while the pages were still being read', card && early.rows.length === 0, `card ${card} ${show(early)}`);
   await finish(s);
   check('the read ends: the home they came back to draws itself again', await redrawn(s, s.sent[0]?.kb_id), s.page.url());
 });
@@ -554,7 +557,8 @@ await scenario('10. closed, gone to Settings, the read ends there, then back', '
 await scenario('11. closed, the read ends, and the student leaves before the home is drawn again', 'en', async (s) => {
   await closeWhileReading(s, 1500);
   await finish(s);
-  while (!s.redraws) await sleep(20);
+  for (let i = 0; i < 300 && !s.redraws; i += 1) await sleep(20);
+  check('the redraw was on its way when they left', s.redraws === 1, `asked ${s.redraws} times`);
   await go(s, '/dashboard/settings');
   await s.page.goBack();
   check('back: the redraw that was dropped on the way is asked for again', await redrawn(s, s.sent[0]?.kb_id), `${s.page.url()} asked ${s.redraws} times`);
