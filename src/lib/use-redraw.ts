@@ -15,8 +15,9 @@ const LAST_WAKE_MS = 2000;
  * stays suspended on data that has already arrived, and nothing wakes it
  * (pendingLanes = suspendedLanes, pingedLanes = 0; vercel/next.js#98303 and
  * #98305, answered by the maintainers with "Next 16"). It is not about a fast
- * link: on this app's home it was lost at 0, 40, 150 and 400 ms, in Chromium
- * and in WebKit. A second refresh is lost the same way.
+ * link: on this app's home Chromium lost it at 0, 40, 150 and 400 ms, and
+ * WebKit when the answer came late or in pieces. A second refresh can be lost
+ * the same way.
  *
  * What frees it is any ordinary state update under the same root: React then
  * clears the suspended mark and tries the parked lane again. So while the
