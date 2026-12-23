@@ -3,7 +3,7 @@
  * the APPLICATION half, with no database and no network: the real
  * src/lib/subject-deletion.ts, DELETE /api/subjects/[id], sweepPrefix /
  * sweepUserStorage (src/lib/account-deletion/storage.ts), the #47 material
- * delete, todaysKeptUploads and checkConversationLimit, against a scripted
+ * delete, todaysKeptUploads, against a scripted
  * session, a scripted service client and a scripted bucket. The database half
  * (the two functions, the ledger, the grants, the cascades) is
  * scripts/verify-subject-delete-db.mjs.
@@ -26,10 +26,8 @@
  *   5. the late sweep: a file stored while the function runs is removed after
  *      it; a late file that cannot be removed is logged kf-storage-left and the
  *      answer is still 200.
- *   6. no allowance comes back: the day's kept uploads and the month's
- *      conversation verdict read the same before and after a delete
- *      (todaysKeptUploads + removed_uploads, checkConversationLimit +
- *      removed_conversations).
+ *   6. no allowance comes back: the day's kept uploads read the same before
+ *      and after a delete (todaysKeptUploads + removed_uploads).
  *   7. account deletion unchanged: sweepUserStorage refuses a non-UUID with
  *      the same reason, sweeps every file of the user (page-photos included)
  *      and answers the same shape.
@@ -399,7 +397,7 @@ console.log('5. the late sweep: a file stored while the function runs goes after
 }
 
 // ══ 6. No allowance comes back. ═══════════════════════════════════════════════
-console.log('6. no used allowance comes back: the day\'s kept uploads and the month\'s conversations read the same after a delete');
+console.log('6. no used allowance comes back: the day\'s kept uploads read the same after a delete');
 {
   reset();
   const now = new Date().toISOString();
@@ -411,16 +409,12 @@ console.log('6. no used allowance comes back: the day\'s kept uploads and the mo
   );
   for (let i = 0; i < 100; i++) db.conversations.push({ id: `c${i}`, kb_id: i < 60 ? KB : KB2, user_id: U, created_at: now });
   const ing = await load('src/lib/ingest-material.ts');
-  const lim = await load('src/lib/limits-server.ts');
   const kept0 = await ing.todaysKeptUploads(await sessionFactory());
-  const conv0 = await lim.checkConversationLimit(U);
   const r = await del(KB);
   const kept1 = await ing.todaysKeptUploads(await sessionFactory());
-  const conv1 = await lim.checkConversationLimit(U);
-  check('before: 3 kept uploads today (ready, processing, the other subject\'s; the failed one not), 100 conversations: refused', kept0 === 3 && conv0.allowed === false, `${kept0} ${JSON.stringify(conv0)}`);
+  check('before: 3 kept uploads today (ready, processing, the other subject\'s; the failed one not)', kept0 === 3, `${kept0}`);
   check('the delete recorded 2 uploads and 60 conversations in the ledger', r.status === 200 && r.line?.evidence?.removedUploads === 2 && r.line?.evidence?.removedConversations === 60, JSON.stringify(r.line?.evidence));
   check('after: still 3 kept uploads today (1 row + 2 in removed_uploads)', kept1 === 3, `${kept1}`);
-  check('after: the month\'s conversations still refused (40 rows + 60 in removed_conversations = 100)', conv1.allowed === false, JSON.stringify(conv1));
 }
 
 // ══ 7. Account deletion unchanged. ════════════════════════════════════════════

@@ -7,16 +7,15 @@
 //      1. the auth check resolves before any other call starts;
 //      2. the ready-files read and the AI allowance read start together
 //         (both before either resolves);
-//      3. the daily counter (increment_usage) and the monthly conversation
-//         count start together, and only after the ready and allowance reads
-//         have resolved;
-//      4. the embedding starts only after the counter and the count resolved;
+//      3. the daily counter (increment_usage) starts only after the ready and
+//         allowance reads have resolved, and no conversation is counted;
+//      4. the embedding starts only after the counter resolved;
 //      5. the embedding's spend record and match_chunks start together;
 //      6. the history read starts before the retrieval chain resolves;
 //      7. the guards still guard: without consent, without material, over the
-//         allowance, over the daily cap, over the month, nothing is embedded,
+//         allowance, over the daily cap, nothing is embedded,
 //         nothing reaches the model, and the counter is touched exactly as on
-//         main (not for consent/material/allowance, yes for the month).
+//         main (not for consent/material/allowance).
 //   B. The home page (the real page.tsx, transpiled): the auth check resolves
 //      before any read starts; all eleven reads (the recent conversations
 //      included) start before the first resolves; without a user it redirects
@@ -230,16 +229,15 @@ if (POST) {
   check('A1 the auth check resolves before any other call starts', authEnd >= 0 && authEnd < firstOther, timeline());
   let t = together(['documents:ready', 'ai_spend_since']);
   check('A2 the ready-files read and the AI allowance read start together', t.ok, t.detail);
-  t = together(['increment_usage', 'conversations:count:own-month']);
-  check('A3 the daily counter and the monthly conversation count start together', t.ok, t.detail);
+  check('A3 no conversation is counted: there is no cap on them', !started('conversations:count:own-month'), timeline());
   const inc = idx('start', 'increment_usage');
   check('A3 ...and only after the ready read and the allowance read resolved', inc > idx('end', 'documents:ready') && inc > idx('end', 'ai_spend_since'), timeline());
   const emb = idx('start', 'embed');
-  check('A4 the embedding starts only after the counter and the month count resolved', emb > idx('end', 'increment_usage') && emb > idx('end', 'conversations:count:own-month'), timeline());
+  check('A4 the embedding starts only after the counter resolved', emb > idx('end', 'increment_usage'), timeline());
   t = together(['ai_spend:insert', 'match_chunks']);
   check('A5 the embedding\'s spend record and match_chunks start together', t.ok, t.detail);
   const hist = idx('start', 'messages:role, content, created_at');
-  check('A6 the history read starts before the retrieval chain resolves', hist >= 0 && hist < idx('end', 'match_chunks') && hist > idx('end', 'conversations:count:own-month'), timeline());
+  check('A6 the history read starts before the retrieval chain resolves', hist >= 0 && hist < idx('end', 'match_chunks') && hist > idx('end', 'increment_usage'), timeline());
   check('A6 the user message is stored after the history read resolved', idx('start', 'messages:insert') > idx('end', 'messages:role, content, created_at'), timeline());
   check('the model is called once, after retrieval and the user message', idx('start', 'model') > idx('end', 'messages:insert') && idx('start', 'model') > idx('end', 'match_chunks'), timeline());
 
@@ -251,7 +249,6 @@ if (POST) {
     ['a subject with no answerable file', { material: false }, 409, false],
     ['over the AI allowance', { spent: 999 }, 429, false],
     ['over the daily question cap', { usage: 9999 }, 429, true],
-    ['over the month\'s conversations', { convos: 9999 }, 200, true],
   ];
   for (const [name, o, status, counted] of guards) {
     const g = await ask(o);

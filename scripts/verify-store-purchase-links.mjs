@@ -5,7 +5,7 @@
  * every one of them still does.
  *
  * The REAL things under test:
- *   - `dailyLimitMessage`, `monthlyConversationMessage`, `subjectMaterialsMessage`
+ *   - `dailyLimitMessage`, `subjectMaterialsMessage`
  *     (`src/lib/limit-messages.ts`), the three refusals the server composes,
  *     called with `platform: 'native'` and `'web'` in both locales.
  *   - `platformFromRequest` (`src/lib/platform.ts`), which is how a route
@@ -55,7 +55,6 @@ const now = new Date(Date.UTC(2026, 8, 25, 12));
 for (const locale of ['en', 'ar']) {
   const cases = [
     ['daily', (p) => lm.dailyLimitMessage(locale, 'query', 10, 'free', reset, now, p)],
-    ['monthly', (p) => lm.monthlyConversationMessage(locale, 100, 'free', reset, now, p)],
     ['materials', (p) => lm.subjectMaterialsMessage(locale, 10, 'free', p)],
   ];
   for (const [name, fn] of cases) {

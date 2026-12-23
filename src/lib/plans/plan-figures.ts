@@ -22,9 +22,8 @@ import type { Tier } from '@/types';
  * NOT ROWS, AND WHY. The file size (4 MB, one ceiling for both plans) goes in
  * the line under the cards, from `uploadLimitLabel`. The rolling 30-day AI
  * allowance (src/lib/ai-allowance.ts) is a spend ceiling, not a count, so it
- * is named in that line as the reason every figure is "up to". The monthly
- * cap on new Ask conversations (limits.ts, conversations_per_month) is not
- * shown: see the report for big item 8, objection 2.
+ * is named in that line as the reason every figure is "up to". There is no cap
+ * on conversations.
  */
 export type PlanRow = 'subjects' | 'materials' | 'questions' | 'uploads' | 'summaries' | 'quizzes';
 export const PLAN_ROWS: readonly PlanRow[] = ['subjects', 'materials', 'questions', 'uploads', 'summaries', 'quizzes'];

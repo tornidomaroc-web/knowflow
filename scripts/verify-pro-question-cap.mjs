@@ -9,21 +9,17 @@
  * measured mean of $0.005622 a question that is $337 per 30 days against a
  * $12 month.
  *
- * It also settles a claim about the monthly meter. `checkConversationLimit`
- * counts CONVERSATIONS started this month (`src/lib/limits-server.ts`), so a
- * student who never opens a second conversation never moves it. The question
- * here is whether that lets them past the DAILY question cap too. It must not:
- * `enforceLimit(user.id, 'query')` runs on every POST, in front of the
- * conversation check, whatever `conversation_id` says.
+ * One conversation or many makes no difference: `enforceLimit(user.id, 'query')`
+ * runs on every POST, whatever `conversation_id` says. (The monthly cap on
+ * conversations that this proof also drove is gone, 2026-12-22;
+ * scripts/verify-question-count.mjs.)
  *
  * This imports the REAL `POST` from `src/app/api/agent/route.ts`, the REAL
- * `enforceLimit` and `DAILY_CAPS` (`src/lib/rate-limit.ts`), the REAL
- * `checkConversationLimit` (`src/lib/limits-server.ts`) and the real limit
+ * `enforceLimit` and `DAILY_CAPS` (`src/lib/rate-limit.ts`) and the real limit
  * messages. What is stubbed, and why that is honest: `NextResponse` (a response
  * reads as data); `getEntitlement` (the tier is chosen); the Supabase server
  * client, whose `increment_usage` RPC is an in-memory counter that returns the
- * new count exactly as the SQL function does, and whose `conversations` count
- * stays at 1 because every question goes into the same conversation; the
+ * new count exactly as the SQL function does; the
  * Anthropic SDK (every call is counted, none leaves the machine); `embedQuery`
  * and `recordStudyEvent`. `Date.now` advances 3 s per question so the 2-second
  * burst guard, which is not under test, never fires.
@@ -57,9 +53,8 @@ export const NextResponse = {
 const ENTITLEMENT_STUB = `
 export async function getEntitlement() { return { tier: globalThis.__proCapStub.tier }; }`;
 
-// Every query builder is a thenable chain. Only three reads matter: the
-// increment_usage RPC (the daily meter), the conversations count (the monthly
-// meter, always 1: one conversation), and the history read (empty).
+// Every query builder is a thenable chain. Only two reads matter: the
+// increment_usage RPC (the daily meter) and the history read (empty).
 const SUPABASE_STUB = `
 const S = () => globalThis.__proCapStub;
 function chain(table) {
@@ -123,6 +118,8 @@ const withTs = (base) => {
 registerHooks({
   resolve(spec, ctx, next) {
     // The AI allowance is proved by scripts/verify-ai-allowance.mjs; here it always allows and records nothing.
+    // Giving a question back is proved by scripts/verify-question-count.mjs; here it does nothing.
+    if (spec === '@/lib/question-count-server') return { url: inline("export async function giveBackQuestion() { return true; } export function usageDay() { return 'day'; }"), shortCircuit: true };
     if (spec === '@/lib/ai-allowance-server') return { url: inline('export async function checkAiAllowance() { return { allowed: true }; } export async function recordAiSpend() {}'), shortCircuit: true };
     if (spec === 'next/server') return { url: inline(NEXT_SERVER), shortCircuit: true };
     if (spec === '@anthropic-ai/sdk') return { url: inline(ANTHROPIC_STUB), shortCircuit: true };

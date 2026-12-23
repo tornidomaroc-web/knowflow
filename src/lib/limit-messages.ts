@@ -11,12 +11,10 @@ import { MAX_QUESTION_CHARS } from '@/lib/question-cap';
  * WHY SERVER-SIDE AND NOT A DICTIONARY KEY THE CLIENT RENDERS. Register #1's own
  * disposition names the remedy: "needs locale plumbed into API routes", and
  * register #27 already shipped it for `/api/summarize`, which takes `locale` in
- * its body and whitelists it here-style. Two of the four walls this closes cannot
- * be done any other way without a contract change: `/api/agent`'s monthly
- * conversation limit returns 200 and STREAMS its text as an assistant message
- * (register #8), so there is no status for a client to branch on, and its daily
- * limit returns text/plain that ChatBox renders verbatim. Threading locale reaches
- * all four with no response-shape change and no client rendering logic.
+ * its body and whitelists it here-style. One of the walls this closes cannot be
+ * done any other way without a contract change: `/api/agent`'s daily limit
+ * returns text/plain that ChatBox renders verbatim. Threading locale reaches
+ * them all with no response-shape change and no client rendering logic.
  *
  * ============================================================================
  * WHY THE COPY STATES TIME REMAINING AND NOT A CLOCK TIME
@@ -40,17 +38,17 @@ import { MAX_QUESTION_CHARS } from '@/lib/question-cap';
  *     make us early, never wrong. "about" carries the imprecision honestly.
  *
  *  2. THE GRANULARITY CASCADES minutes → hours → days, so one formatter serves
- *     both the daily reset (always under 24h) and the monthly conversation reset
- *     (up to ~31 days) without either reading absurdly. Minutes never round to
- *     zero: the floor is 1, so the copy never says "in about 0 minutes".
+ *     any reset without reading absurdly (every one left is daily, under 24h).
+ *     Minutes never round to zero: the floor is 1, so the copy never says
+ *     "in about 0 minutes".
  *
  * The remaining weakness, stated rather than hidden: the string is rendered once
  * and does not tick. It is shown in a transient error surface, not a dashboard,
  * and "about" absorbs the drift. The strictly better answer — render the reset
  * instant in the STUDENT'S OWN local time, client-side — needs a machine-readable
- * timestamp in the response, and neither wall this module exists to fix has a
- * field to put one in: the monthly denial is a 200 text stream and the daily
- * denial is text/plain. That is register #8's contract change, not this one's.
+ * timestamp in the response, and the wall this module exists to fix has no
+ * field to put one in: the daily denial is text/plain. That is register #8's
+ * contract change, not this one's.
  *
  * WHAT IS DELIBERATELY NOT HERE. The per-subject SUBJECT cap (`knowledge_bases`)
  * is still rendered client-side from the dictionary (`dashboard.newKb.errorLimit*`)
@@ -66,10 +64,9 @@ import { MAX_QUESTION_CHARS } from '@/lib/question-cap';
  * NO PRICE APPEARS ANYWHERE — undecided (register #80). A Pro user at a ceiling
  * is never shown an upgrade line either, because there is nothing above them.
  *
- * NO PRO DAILY OR MONTHLY FIGURE IS PRINTED. Register #80 records those ceilings
+ * NO PRO DAILY FIGURE IS PRINTED. Register #80 records those ceilings
  * as unsettled AND as the largest open cost exposure in the product: Pro's 2,000
- * questions/day is $615/month of inference against $9-11 net revenue, and the
- * monthly conversation ceiling sits in the same unclosed row. They are abuse
+ * questions/day is $615/month of inference against $9-11 net revenue. They are abuse
  * ceilings we intend to move, so printing one publishes a number we plan to
  * break. A Pro user is told they hit today's limit and when it returns, which is
  * everything they can act on. Free figures ARE printed: they are settled product
@@ -285,29 +282,6 @@ const SUMMARY_FAILURES_HEAD: Record<Locale, string> = {
 
 export function summaryFailuresMessage(locale: Locale, resetAt: Date, now: Date = new Date()): string {
   return join([SUMMARY_FAILURES_HEAD[locale], resetClause(locale, resetAt, now)]);
-}
-
-export function monthlyConversationMessage(
-  locale: Locale,
-  cap: number,
-  tier: Tier,
-  resetAt: Date,
-  now: Date = new Date(),
-  platform: Platform = 'web'
-): string {
-  const head =
-    tier === 'pro'
-      ? locale === 'ar'
-        ? 'بلغت حدك الشهري من المحادثات.'
-        : `You've reached this month's limit for conversations.`
-      : locale === 'ar'
-        ? `بلغت حدك الشهري من المحادثات: ${cap}.`
-        : `You've reached this month's limit of ${cap} conversations.`;
-  return join([
-    head,
-    resetClause(locale, resetAt, now),
-    upgradeLine(UPGRADE, locale, tier, platform),
-  ]);
 }
 
 /**

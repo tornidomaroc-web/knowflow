@@ -797,6 +797,32 @@ console.log("8. the AI permission sheet's events: the server appends, no student
   check("deleting D's account removes D's rows (on delete cascade)", cascade === '0', cascade);
 }
 
+// --- 9. a question given back (src/lib/question-count-server.ts) --------------------------
+console.log('');
+console.log('9. the real giveBackQuestion, as the server, among questions being counted on the same row:');
+{
+  const E = '0000000e-0000-4000-8000-000000000137';
+  admin(`insert into auth.users (id, email, raw_user_meta_data) values ('${E}', 'e@example.invalid', '{"full_name":"E"}');`);
+  const asE = clientFor(tokenFor(E));
+  const ask = () => asE.rpc('increment_usage', { p_kind: 'query' });
+  const counted = () => admin(`select query_count from public.usage_counters where user_id = '${E}';`).trim();
+  const realFetch = globalThis.fetch;
+  process.env.NEXT_PUBLIC_SUPABASE_URL = `http://localhost:${PORT}`;
+  process.env.SUPABASE_SERVICE_ROLE_KEY = tokenFor(null, 'service_role');
+  // PostgREST alone answers here, with no /rest/v1 in front of it.
+  globalThis.fetch = (input, init) => realFetch(String(input).replace('/rest/v1', ''), init);
+  const { giveBackQuestion } = await import(new URL('../src/lib/question-count-server.ts', import.meta.url).href);
+  const day = admin('select current_date;').trim();
+  await Promise.all(Array.from({ length: 15 }, ask));
+  check('15 questions at once are counted: 15', counted() === '15', counted());
+  const both = await Promise.all(Array.from({ length: 27 }, (_, i) => (i % 9 < 5 ? ask().then((r) => r.error === null) : giveBackQuestion(E, day))));
+  check('15 more and 12 given back, all at once: every write lands, and the row reads 18', both.every(Boolean) && counted() === '18', `${both.filter(Boolean).length} of 27, count ${counted()}`);
+  globalThis.fetch = realFetch;
+  delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+  delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+  admin(`delete from public.profiles where id = '${E}'; delete from auth.users where id = '${E}';`);
+}
+
 const total = pass + failures.length;
 console.log('');
 console.log(`${pass} passed, ${failures.length} failed, ${total} total (${since()})`);

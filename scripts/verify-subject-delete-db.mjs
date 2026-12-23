@@ -523,7 +523,7 @@ console.log('8. the ledger is the student\'s to read, not to write:');
   let r = await asA.from('usage_counters').select('removed_uploads').eq('day', DAY);
   check('A reads today\'s removed_uploads as todaysKeptUploads does: one row, 6', r.error === null && r.data?.length === 1 && r.data[0].removed_uploads === 6, err(r));
   r = await asA.from('usage_counters').select('removed_conversations').eq('user_id', A).gte('day', `${DAY.slice(0, 8)}01`);
-  check("A reads the month's removed_conversations as checkConversationLimit does: 4", r.error === null && r.data?.reduce((s, x) => s + x.removed_conversations, 0) === 4, err(r));
+  check("A reads the month's removed_conversations (kept as a record; nothing reads it since the conversation cap went): 4", r.error === null && r.data?.reduce((s, x) => s + x.removed_conversations, 0) === 4, err(r));
   r = await asB.from('usage_counters').select('removed_uploads').eq('day', DAY);
   check("B reads none of A's ledger", r.error === null && r.data?.length === 0, err(r));
   const before = usageOf(A);

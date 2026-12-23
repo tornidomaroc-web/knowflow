@@ -52,6 +52,7 @@ const PLANTS = {
     ['src/app/api/agent/route.ts', '          send(assistantMessage ? `\\n\\n${failedLine(safeLocale)}` : failedLine(safeLocale));\n', ''],
     ['src/app/api/agent/route.ts', '              send(text);\n', '              controller.enqueue(encoder.encode(text));\n'],
     ['src/app/api/agent/route.ts', '          if (!m.content.trim()) continue;\n', ''],
+    ['src/app/api/agent/route.ts', '      await giveBackQuestion(user.id, limit.day);\n', ''],
     ['src/components/agent/KBSelector.tsx', 'withUnanswered(msgs ?? [], t.dashboard.quiz.errors.temporary, Date.now())', 'msgs ?? []'],
     ['src/components/upload/CameraPages.tsx', '(offer || filesOffer || subjectsOffer) && !closedSince', 'false'],
     ['src/app/[locale]/dashboard/error.tsx'],
@@ -147,7 +148,7 @@ const worldOfCookie = (h) => worlds.get(/kf_proof=([0-9a-f-]{36})/.exec(h ?? '')
 
 function rest(w, req, url, body) {
   const table = url.pathname.slice('/rest/v1/'.length);
-  if (table.startsWith('rpc/')) return [200, { 'rpc/increment_usage': w.used, 'rpc/match_chunks': [] }[table] ?? null, {}];
+  if (table.startsWith('rpc/')) return [200, table === 'rpc/increment_usage' ? (w.used += 1) : table === 'rpc/match_chunks' ? [] : null, {}];
   if (w.crash === table) return [200, { planted: 'not a list' }, {}];
   let list = w[table] ?? [];
   for (const [col, v] of url.searchParams) {
@@ -211,6 +212,17 @@ const server = createServer(async (req, res) => {
       return w ? json(200, w.user) : json(401, { code: 401, error_code: 'bad_jwt', msg: 'invalid JWT' });
     }
     if (url.pathname === '/rest/v1/rpc/ai_spend_since') return json(200, 0);
+    // The server's own role, on the day's count alone (question-count-server.ts).
+    if (url.pathname === '/rest/v1/usage_counters' && req.headers.authorization === 'Bearer stub-service') {
+      const eq = (k) => url.searchParams.get(k)?.replace(/^eq\./, '');
+      const w = worlds.get(eq('user_id'));
+      if (!w || eq('day') !== new Date().toISOString().slice(0, 10)) throw new Error(`no such count: ${url.search}`);
+      if (req.method === 'PATCH') {
+        if (eq('query_count') !== String(w.used)) return json(200, []);
+        w.used = JSON.parse(body).query_count;
+      }
+      return json(200, [{ query_count: w.used }]);
+    }
     if (url.pathname.startsWith('/rest/v1/')) {
       const w = worldOfToken(req.headers.authorization ?? '');
       return w ? json(...rest(w, req, url, body)) : json(req.method === 'POST' ? 201 : 200, []);
@@ -242,7 +254,7 @@ async function student(shape = {}) {
   const old = new Date(Date.now() - 864e5).toISOString();
   const conv = randomUUID();
   const w = {
-    id, kb, conv, used: 1, ai: 'answers', asked: [], uploads: 0, crash: null, host: null, camera: null,
+    id, kb, conv, used: 3, ai: 'answers', asked: [], uploads: 0, crash: null, host: null, camera: null,
     knowledge_bases: [{ id: kb, user_id: id, name: 'Biology', description: '', language: 'both', icon: null, created_at: old }],
     documents: [{ id: randomUUID(), kb_id: kb, filename: 'Cells.pdf', file_type: 'pdf', status: 'ready', embedding_status: 'ready', chunk_count: 3, summary: null, is_sample: false, created_at: old }],
     user: { id, aud: 'authenticated', role: 'authenticated', email: `s-${id.slice(0, 8)}@verify.invalid`, email_confirmed_at: old, created_at: old, app_metadata: { provider: 'email', providers: ['email'] }, user_metadata: { ai_consent: { version: 2, at: old } }, identities: [] },
@@ -288,15 +300,21 @@ const storedAnswers = (s) => (s.w.messages ?? []).filter((m) => m.role === 'assi
 const until = async (fn, ms = 6000) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(50)) if (fn()) return true; return false; };
 
 const SCENARIOS = {
-  answered: ['an ordinary question: the answer and nothing else, stored', async (s) => {
+  answered: ['an ordinary question: the answer and nothing else, stored and counted', async (s) => {
     await go(s, '/agent'); await ask(s);
     const b = await bubbles(s);
-    return [b.length === 2 && b[1][1] === ANSWER.join('') && storedAnswers(s).join() === ANSWER.join(''), { b, stored: storedAnswers(s) }];
+    return [b.length === 2 && b[1][1] === ANSWER.join('') && storedAnswers(s).join() === ANSWER.join('') && s.w.used === 4, { b, stored: storedAnswers(s), used: s.w.used }];
   }],
-  'route-fault': ['the route fails: a sentence, not {"error":"Internal Server Error"}', async (s) => {
+  'past-100': ['a free student with 150 conversations this month is answered', async (s) => {
+    s.w.conversations = Array.from({ length: 150 }, () => ({ id: randomUUID(), kb_id: s.w.kb, user_id: s.w.id, created_at: new Date().toISOString() }));
+    await go(s, '/agent'); await ask(s);
+    const b = await bubbles(s);
+    return [b.at(-1)[1] === ANSWER.join('') && s.w.used === 4, { b, used: s.w.used }];
+  }],
+  'route-fault': ['the route fails: a sentence, not {"error":"Internal Server Error"}; the question is not counted', async (s) => {
     await go(s, '/agent'); await ask(s); await shot(s, 'route-fault');
     const b = await bubbles(s);
-    return [b.at(-1)[1] === LINE.en, b];
+    return [b.at(-1)[1] === LINE.en && s.w.used === 3, { b, used: s.w.used }];
   }, { ai: 'refuses' }],
   'route-fault-ar': ['  the same in Arabic', async (s) => {
     await go(s, '/agent', 'ar'); await ask(s, 'ما الخلية؟'); await shot(s, 'route-fault-ar');
@@ -313,20 +331,20 @@ const SCENARIOS = {
     const b = await bubbles(s);
     return [b.at(-1)[1] === SESSION, b];
   }, { host: [401, { 'content-type': 'application/json' }, '{"error":"Unauthorized"}'] }],
-  limit: ['the day\'s limit still reads the route\'s own sentence, with the way to Pro', async (s) => {
+  limit: ['the day\'s limit still reads the route\'s own sentence, with the way to Pro; the count stays 10', async (s) => {
     await go(s, '/agent'); await ask(s);
     const b = await bubbles(s);
-    return [/10 questions/.test(b.at(-1)[1]) && (await s.page.$$('[data-kf-iap="offer"] a[href$="/dashboard/pro"]')).length === 1, b];
-  }, { used: 11 }],
-  dies: ['the answer dies part way: what arrived, then the line; nothing stored', async (s) => {
+    return [/10 questions/.test(b.at(-1)[1]) && (await s.page.$$('[data-kf-iap="offer"] a[href$="/dashboard/pro"]')).length === 1 && s.w.used === 10, { b, used: s.w.used }];
+  }, { used: 10 }],
+  dies: ['the answer dies part way: what arrived, then the line; nothing stored, not counted', async (s) => {
     await go(s, '/agent'); await ask(s); await shot(s, 'dies');
     const b = await bubbles(s);
-    return [b.at(-1)[1].startsWith(ANSWER[0].trim()) && b.at(-1)[1].endsWith(LINE.en) && storedAnswers(s).length === 0, { b, stored: storedAnswers(s) }];
+    return [b.at(-1)[1].startsWith(ANSWER[0].trim()) && b.at(-1)[1].endsWith(LINE.en) && storedAnswers(s).length === 0 && s.w.used === 3, { b, stored: storedAnswers(s), used: s.w.used }];
   }, { ai: 'dies' }],
-  silent: ['the answer has no text: the line, not an empty card; nothing stored', async (s) => {
+  silent: ['the answer has no text: the line, not an empty card; nothing stored, not counted', async (s) => {
     await go(s, '/agent'); await ask(s);
     const b = await bubbles(s);
-    return [b.at(-1)[1] === LINE.en && storedAnswers(s).length === 0, { b, stored: storedAnswers(s) }];
+    return [b.at(-1)[1] === LINE.en && storedAnswers(s).length === 0 && s.w.used === 3, { b, stored: storedAnswers(s), used: s.w.used }];
   }, { ai: 'silent' }],
   reopened: ['a reopened conversation: the unanswered question and the empty answer both read the line', async (s) => {
     await go(s, '/agent'); await reopen(s); await shot(s, 'reopened');

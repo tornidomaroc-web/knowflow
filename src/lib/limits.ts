@@ -6,7 +6,6 @@ export const FREE_LIMITS = {
   // limit-reached message). Later copy sub-steps must keep those in sync with 5.
   knowledge_bases: 5,
   documents: 10,
-  conversations_per_month: 100,
 }
 
 /**
@@ -48,5 +47,4 @@ export function subjectLimitRefusal(error: unknown, fallback: number): number | 
 export const PRO_LIMITS = {
   knowledge_bases: 50,
   documents: 200,
-  conversations_per_month: 2000,
 } satisfies typeof FREE_LIMITS

@@ -24,6 +24,7 @@ import {
   summaryFailuresMessage,
   uploadFailuresMessage,
 } from '@/lib/limit-messages';
+import { giveBackQuestion, usageDay } from '@/lib/question-count-server';
 import { uploadVerdict } from '@/lib/upload-allowance';
 import { summaryVerdict, unsavedTryNotCounted } from '@/lib/summary-allowance';
 
@@ -55,7 +56,9 @@ export type UsageKind = LimitKind;
 // `pro.query` (register #80(b)): 25 a day. At $0.005622 a question that is $4.22
 // per 30 days. It was 2,000 ($337). `enforceLimit` counts every question, so
 // keeping one conversation open does not get past it
-// (scripts/verify-pro-question-cap.mjs).
+// (scripts/verify-pro-question-cap.mjs), and neither does opening many: there
+// is no monthly cap on conversations. A question that ended with no answer is
+// given back (src/lib/question-count-server.ts).
 //
 // `pro.summary` and `pro.quiz` (register #80(b)): 5 and 5, EQUAL to Free's.
 // A quiz is $0.014168 (measured). A summary was $0.015891 on Haiku 4.5 and is
@@ -117,6 +120,12 @@ export interface LimitResult {
    * counted the try) or the next try would be refused.
    */
   unsavedNotCounted?: boolean;
+  /**
+   * Kind 'query' only, on an allow: the UTC day this question was counted on,
+   * for `giveBackQuestion` if it ends with no answer. Null when the day turned
+   * while it was being counted, so which row holds it is not known.
+   */
+  day?: string | null;
 }
 
 /** The stable code of a refusal by the day's cap. */
@@ -173,7 +182,9 @@ export async function enforceLimit(
   if (keptRead && !summaryVerdict({ kept, attempts: null, cap }).allowed) return dailyDenial();
 
   const supabase = await createClient();
+  const dayBefore = usageDay();
   const { data, error } = await supabase.rpc('increment_usage', { p_kind: kind });
+  const day = usageDay() === dayBefore ? dayBefore : null;
 
   if (error || typeof data !== 'number') {
     // Fail CLOSED: the whole point of B7 is to never let runaway cost through, so
@@ -198,9 +209,14 @@ export async function enforceLimit(
     return { allowed: true, count: data, unsavedNotCounted: unsavedTryNotCounted({ kept, attempts: data, cap }) };
   }
 
-  if (data > cap) return dailyDenial();
+  if (data > cap) {
+    // A refused question is not a question asked. Left on the counter it would
+    // sit above the cap, and a place given back later would be eaten by it.
+    if (kind === 'query') await giveBackQuestion(userId, day);
+    return dailyDenial();
+  }
 
-  return { allowed: true, count: data };
+  return { allowed: true, count: data, ...(kind === 'query' ? { day } : {}) };
 }
 
 /**
