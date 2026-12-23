@@ -12,6 +12,8 @@ import {
   detectPasswordReplaced,
 } from '@/lib/auth/password-replaced';
 import { LOCALE_COOKIE, landingLocale, localisePath } from '@/lib/auth/landing-locale';
+import { NEXT_COOKIE, nextPath, readNext, type NextKey } from '@/lib/auth/next-path';
+import { platformFromRequest } from '@/lib/platform';
 import type { Locale } from '@/lib/i18n';
 
 export const dynamic = 'force-dynamic';
@@ -53,6 +55,12 @@ export async function GET(request: NextRequest) {
   const linkLocale = searchParams.get('locale');
   const refusedLocale = landingLocale({ cookie: cookieLocale, link: linkLocale });
 
+  // A sign-in asked for from /pricing returns there. Google's half arrives in a
+  // short cookie the button wrote; a value outside the closed list, or a
+  // request from a shell, is no target at all (src/lib/auth/next-path.ts).
+  const platform = platformFromRequest(request);
+  const googleNext = readNext(request.cookies.get(NEXT_COOKIE)?.value, platform);
+
   // 1. GoTrue refused before handing us anything.
   const providerError = searchParams.get('error');
 
@@ -82,7 +90,9 @@ export async function GET(request: NextRequest) {
     console.log('[auth/callback] provider cancelled by user', {
       error_code: searchParams.get('error_code'),
     });
-    return NextResponse.redirect(new URL(localisePath('/login', refusedLocale), origin));
+    const back = new URL(localisePath('/login', refusedLocale), origin);
+    if (googleNext) back.searchParams.set('next', googleNext);
+    return forgetNext(request, NextResponse.redirect(back));
   }
 
   if (providerError) {
@@ -93,7 +103,7 @@ export async function GET(request: NextRequest) {
       error_description: searchParams.get('error_description'),
     };
     console.error('[auth/callback] provider refused', detail);
-    return NextResponse.redirect(loginWith(origin, 'signin_required', refusedLocale, detail));
+    return forgetNext(request, NextResponse.redirect(loginWith(origin, 'signin_required', refusedLocale, detail, googleNext)));
   }
 
   // 2. Hashed OTP. This arm needs no PKCE verifier, so it still works when the
@@ -130,7 +140,10 @@ export async function GET(request: NextRequest) {
       stored: data?.user?.user_metadata?.locale,
       link: linkLocale,
     });
-    return applyCookies(landing(request, origin, locale, rawType));
+    // The confirmation link reads the key the sign-up page wrote, so it works on
+    // the phone that opens the mail too. Only this link: the metadata outlives it.
+    const next = rawType === 'signup' || rawType === 'email' ? readNext(data?.user?.user_metadata?.next, platform) : null;
+    return applyCookies(landing(request, origin, locale, rawType, next));
   }
 
   // 3. PKCE code: a provider return, or a mail link opened on the same device.
@@ -154,7 +167,7 @@ export async function GET(request: NextRequest) {
       error_code: error.code ?? String(error.status ?? ''),
       error_description: error.message,
     });
-    return applyCookies(NextResponse.redirect(loginWith(origin, 'signin_required', refusedLocale)));
+    return applyCookies(forgetNext(request, NextResponse.redirect(loginWith(origin, 'signin_required', refusedLocale, undefined, googleNext))));
   }
 
   // An unconfirmed password user who arrives here via Google has just had their
@@ -214,7 +227,8 @@ export async function GET(request: NextRequest) {
     cookie: cookieLocale,
     stored: data.user?.user_metadata?.locale,
     link: linkLocale,
-  })));
+    // The notice that a password was replaced is shown on the dashboard, and it matters more than the way back.
+  }), null, passwordReplaced ? null : googleNext));
 
   if (passwordReplaced) {
     // Not `httpOnly`: the banner clears this from the browser once it has been
@@ -245,12 +259,15 @@ function landing(
   request: NextRequest,
   origin: string,
   locale: Locale | null,
-  otpType?: string | null
+  otpType: string | null,
+  next: NextKey | null
 ) {
-  const path = resolveLandingPath({
+  const resolved = resolveLandingPath({
     otpType,
     hasRecoveryCookie: request.cookies.get(RECOVERY_COOKIE)?.value === '1',
   });
+  // A reset link always goes to the reset form, whatever was asked for before.
+  const path = resolved === '/dashboard' ? nextPath(next) : resolved;
   // The prefix is only ever `/ar` or `/en` (`landingLocale`), so this is the
   // same page the middleware would have redirected to, one hop earlier. The
   // middleware then writes `kf-locale` for it as it does for any page opened,
@@ -259,7 +276,13 @@ function landing(
   if (path === '/reset-password') {
     response.cookies.set(RECOVERY_COOKIE, '', { path: '/', maxAge: 0 });
   }
-  console.log('[auth/callback] landing', { otpType: otpType ?? null, path, locale });
+  console.log('[auth/callback] landing', { otpType, path, locale });
+  return forgetNext(request, response);
+}
+
+/** The return key is used once: cleared on the way out, only when this browser sent one. */
+function forgetNext(request: NextRequest, response: NextResponse) {
+  if (request.cookies.has(NEXT_COOKIE)) response.cookies.set(NEXT_COOKIE, '', { path: '/', maxAge: 0 });
   return response;
 }
 
@@ -267,10 +290,12 @@ function loginWith(
   origin: string,
   notice: 'signin_required' | FailedLinkNotice,
   locale: Locale | null,
-  detail?: Record<string, string | null | undefined>
+  detail?: Record<string, string | null | undefined>,
+  next?: NextKey | null
 ) {
   const url = new URL(localisePath('/login', locale), origin);
   url.searchParams.set('notice', notice);
+  if (next) url.searchParams.set('next', next);
   if (detail) {
     Object.entries(detail).forEach(([k, v]) => {
       if (v && k !== 'stage') url.searchParams.set(k, v);

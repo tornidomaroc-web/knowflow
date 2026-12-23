@@ -43,6 +43,7 @@ export function SiteChrome({ locale, showPricing, children }: { locale: Locale; 
           signIn: t.nav.signIn,
           // Step Wording-1: the app's chrome may not say "free".
           getStarted: showPricing ? t.nav.getStarted : t.nav.createAccount,
+          dashboard: t.dashboard.nav.dashboard,
           menu: t.nav.menu,
           appearance: t.nav.appearance,
           themeDark: t.nav.themeDark,

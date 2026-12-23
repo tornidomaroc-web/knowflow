@@ -384,7 +384,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { kfWording, KF_WORDING_SRC, KF_PURCHASE_SRC } from '../lib/app-wording.mjs';
-import { iapScreens, iapCheck, iapPlant, shellOf, refusalMock, refusalAct, splitButtons, splitPlant, priceCheck, pricePlant, priceExpect, adjacentIsolates, adjacentPlant, keepPaywallList, keepPlant, PAYWALL_SCOPE, PRO_ENTRY_KEYS } from './iap.mjs';
+import { iapScreens, iapCheck, iapPlant, webOfferPlant, WEB_OFFER_KINDS, shellOf, refusalMock, refusalAct, splitButtons, splitPlant, priceCheck, pricePlant, priceExpect, adjacentIsolates, adjacentPlant, keepPaywallList, keepPlant, PAYWALL_SCOPE, PRO_ENTRY_KEYS } from './iap.mjs';
 import { audit } from '../redesign-built/audit.mjs';
 import { pr4Screens, pr4Mock, pr4Act, pr4Checks, phraseChecks, keepTogetherList, keyRing, pageLabelPlant, g2Rules, latinRules, latinPlant, markerLines, markerPlant, orphanLines, orphanPlant } from './pr4.mjs';
 import { activation5Screens, a5Prepare, a5Act, askPathCheck, askPathPlant, dropZoneErrorCheck, dropZoneErrorPlant } from './activation5.mjs';
@@ -639,6 +639,15 @@ askCitedScreens(add, { APP });
 // shows, so they stay held to main's picture; check 48 drives the scrim on them after the screens.
 const CONSENT48_RELEASED = consentScreens(add, { APP, SAFARI }, SCREENS);
 console.log(`check 22, released on purpose (the consent PR, new screens): ${CONSENT48_RELEASED.length} screen(s): ${CONSENT48_RELEASED.join(', ') || 'none'}`);
+// THE WEB LIMIT OFFER: EVERY APP-SHELL SCREEN IS HELD TO MAIN'S PICTURE AGAIN (check 22), registered LAST, after every
+// marking and release above. Each release above let go of a picture its own change made new; those changes are on main
+// now, so main's own picture is the new one, and only 80 of the app's screens were still held. The offer this change
+// adds is for the web alone, so nothing in a shell may move: not one screen here is released, and a later change that
+// moves one names its key below this line. (Check 22 compares pixels: within 3/255 a channel, and at most a few stray
+// pixels under 7/255; samePicture.)
+const SHELL_HELD = SCREENS.filter((s) => /KnowFlowApp\//.test(s.ua));
+for (const s of SHELL_HELD) s.same = true;
+console.log(`check 22, every app-shell screen held to main's picture (the web limit offer): ${SHELL_HELD.length} screen(s)`);
 // Check 45's refusal line, both locales, read from the dictionaries (askcited.mjs).
 const REFUSED45 = refusalLines(resolve('.'), readFileSync, join);
 // Check 45 (askcited.mjs): per fixture, the BEFORE renders it ran on and those where main failed it (it must, every one).
@@ -684,7 +693,7 @@ const KNOWN = [
   // #338 review renders (design-c 44380662481): the Ask bubble breaks "الذكاء / الاصطناعي" in the Arabic AI-allowance
   // refusal on EVERY shell, main included (BEFORE shows it). ChatBox does not keep-together a refusal; fixing it changes
   // the web and build 8 picture, which this PR must keep byte-identical, so it is the owner's call (report, follow-up).
-  { screen: /^ar-(light|dark)-refusal-ask-allowance-(app1|app2|app2-360|web)$/, finding: /^pr4: the phrase "الذكاء الاصطناعي" splits across/, why: 'pre-existing on main: ChatBox does not keep-together the refusal sentence; fix proposed, owner decides (shell 1 and the web stay byte-identical here)' },
+  { screen: /^ar-(light|dark)-refusal-ask-allowance-(app1|app2|app2-360|web|web-360|web-desk)$/, finding: /^pr4: the phrase "الذكاء الاصطناعي" splits across/, why: 'pre-existing on main: ChatBox does not keep-together the refusal sentence; fix proposed, owner decides (shell 1 and the web stay byte-identical here)' },
 ];
 
 const JOBS = [];
@@ -720,7 +729,7 @@ if (SHARD?.kind === 'render' && SHARD.n !== RENDER_SHARDS) { console.log(`FAIL $
 // declared in the block before shoot() must be here (declaredCounters reads
 // the source), or no run starts: an unregistered counter would read zero in
 // the gate.
-const COUNTER_NAMES = ['results', 'failures', 'fontSets', 'dottedForced', 'authForced', 'sampleForced', 'wholeForced', 'a360Forced', 'askwForced', 'asksForced', 'shift22Seen', 'askpForced', 'pill22Seen', 'same22Forced', 'cameraForced', 'iapForced', 'priceForced', 'splitForced', 'adjacentForced', 'keepForced', 'sameSeen', 'voiceForced', 'stackForced', 'phraseForced', 'appleForced', 'rateForced', 'termsForced', 'shiftForced', 'offerForced', 'legalForced', 'pricingForced', 'mistakesForced', 'ssForced', 'skelForced', 'tapSeen'];
+const COUNTER_NAMES = ['results', 'failures', 'fontSets', 'dottedForced', 'authForced', 'sampleForced', 'wholeForced', 'a360Forced', 'askwForced', 'asksForced', 'shift22Seen', 'askpForced', 'pill22Seen', 'same22Forced', 'cameraForced', 'iapForced', 'webOfferForced', 'priceForced', 'splitForced', 'adjacentForced', 'keepForced', 'sameSeen', 'voiceForced', 'stackForced', 'phraseForced', 'appleForced', 'rateForced', 'termsForced', 'shiftForced', 'offerForced', 'legalForced', 'pricingForced', 'mistakesForced', 'ssForced', 'skelForced', 'tapSeen'];
 {
   const declared = declaredCounters(readFileSync(new URL(import.meta.url), 'utf8'));
   const unregistered = declared.filter((x) => !COUNTER_NAMES.includes(x));
@@ -1440,6 +1449,8 @@ const same22Forced = { ran: 0, caught: 0, oldOrderWorst: [], statesSame: 0, stat
 let cameraForced = 0;
 // Check 24's forced case (iap.mjs): the shell-2 AFTER renders where a planted purchase word was caught.
 let iapForced = 0;
+// Check 24's forced cases for the web's offer (iap.mjs): per kind (WEB_OFFER_KINDS), the AFTER renders it ran on and those flagged.
+const webOfferForced = {};
 // #338 review: check 25's forced case (a price drawn with no isolate) and the split-button rule's.
 let priceForced = 0;
 let splitForced = 0;
@@ -1554,8 +1565,8 @@ async function shoot(side, job) {
     : job.s.refusal ? await refusalAct(tab, job, side).catch((e) => ({ act: `refusal-${job.s.refusal.surface}`, error: String(e).slice(0, 200) }))
     : job.s.voice ? await voiceAct(tab, job, side).catch((e) => ({ act: `voice-${job.s.voice.view}`, error: String(e).slice(0, 200) }))
     : job.s.apple?.open ? await appleOpenAct(tab).catch((e) => ({ act: 'delete-open', error: String(e).slice(0, 200) }))
-    : job.s.mistakes?.act && side === 'after' ? await mistakesAct(tab, job).catch((e) => ({ act: `mistakes-${job.s.mistakes.act}`, error: String(e).slice(0, 200) }))
-    : job.s.ss?.kind === 'blank' && side === 'after' ? await subjectSettingsAct(tab).catch((e) => ({ act: 'blank-name', error: String(e).slice(0, 200) })) : null;
+    : job.s.mistakes?.act ? await mistakesAct(tab, job).catch((e) => ({ act: `mistakes-${job.s.mistakes.act}`, error: String(e).slice(0, 200) }))
+    : job.s.ss?.kind === 'blank' ? await subjectSettingsAct(tab).catch((e) => ({ act: 'blank-name', error: String(e).slice(0, 200) })) : null;
   // Finite animations are finished. An INFINITE one (a processing spinner,
   // Tailwind's `animate-spin`, which reduced motion does not stop: it is the
   // state itself) is paused at its first frame, the same on both sides, and
@@ -1820,6 +1831,8 @@ async function shoot(side, job) {
   const iap24Plant = iapExpect.shell >= 2 && side === 'after' ? await tab.evaluate(iapPlant) : null;
   // The split-button rule's forced case (the manage button as 69f160f drew it), then check 25's (the price with no isolate, Arabic, no letter in it).
   const split24Plant = iapExpect.shell >= 2 && side === 'after' ? await tab.evaluate(splitPlant) : null;
+  // Check 24's forced cases for the web's offer, after the shot (iap.mjs, webOfferPlant): in a shell, and on the web where one is due.
+  const webOffer24Plant = side === 'after' && job.s.iap && (iapExpect.shell >= 1 || iapExpect.webOffer) ? await (async () => { await tab.evaluate(`window.iapCheck = ${iapCheck.toString()};`); return tab.evaluate(webOfferPlant, iapExpect); })() : null;
   // Check 49's forced case, after the shot, on AFTER: the recorder restarted, a 103 px block appended to the allowance
   // card two frames later; it must be flagged as a move.
   const shift49Rec2 = job.s.shift && side === 'after' ? await tab.evaluate(shiftPlant, SHIFT49_PX) : null;
@@ -1897,7 +1910,7 @@ async function shoot(side, job) {
   }
   for (const h of held) h.abort().catch(() => {});
   await ctx.close();
-  return { url, landed, status: res.status(), fonts, anim, theme, a, home, lines, gate, tiles, pr3, picker, review, plant, acted, pr4, hidden, shotCard: job.s.shot ? !!card : undefined, phrases, ring, labelPlant, latin, markers, orphans, firstView, firstPlant, stepsView, stepsPlant, crossLink, askPath, askPlant, dzError, dzPlant, runs15, runs15Plant, auth16, auth16Plant, sample17, sample17Plant, whole18, whole18Plant, whole18Revert, stats19, stats19Plant, note20, note20Plant, term20Plant, chipCut, camera21, camera21Plant, iap24, iap24Plant, price25, price25Plant, split24Plant, adjacent24Plant, paywall26, keep26Plant, voice27, voice27Plant, voice28, voice28Plant, voice29, voice29Plant, apple30, apple30Plant, rate31, rate31Plant, terms34, terms34Plant, legal35, legal35Plant, pricing40, pricing40Plant, mistakes36, mistakes36Plant, ss37, ss37Plant, skel32, tap33, askw41, askw41Plant, same22, asks42, asks42Plant, shift22, pill22, askp44, askp44Plant, askc45, shift49, shift49Plant, shift49Late, offer50, offer50Plant };
+  return { url, landed, webOffer24Plant, status: res.status(), fonts, anim, theme, a, home, lines, gate, tiles, pr3, picker, review, plant, acted, pr4, hidden, shotCard: job.s.shot ? !!card : undefined, phrases, ring, labelPlant, latin, markers, orphans, firstView, firstPlant, stepsView, stepsPlant, crossLink, askPath, askPlant, dzError, dzPlant, runs15, runs15Plant, auth16, auth16Plant, sample17, sample17Plant, whole18, whole18Plant, whole18Revert, stats19, stats19Plant, note20, note20Plant, term20Plant, chipCut, camera21, camera21Plant, iap24, iap24Plant, price25, price25Plant, split24Plant, adjacent24Plant, paywall26, keep26Plant, voice27, voice27Plant, voice28, voice28Plant, voice29, voice29Plant, apple30, apple30Plant, rate31, rate31Plant, terms34, terms34Plant, legal35, legal35Plant, pricing40, pricing40Plant, mistakes36, mistakes36Plant, ss37, ss37Plant, skel32, tap33, askw41, askw41Plant, same22, asks42, asks42Plant, shift22, pill22, askp44, askp44Plant, askc45, shift49, shift49Plant, shift49Late, offer50, offer50Plant };
 }
 
 // THE GATE (--merge): every shard's state checked (shards.mjs loadStates), then
@@ -1905,7 +1918,7 @@ async function shoot(side, job) {
 let MERGED_PASSES = null;
 if (MERGE_DIR) {
   const states = loadStates(MERGE_DIR, { names: ALL_NAMES, fontHashes });
-  const counters = { sampleForced, wholeForced, a360Forced, asksForced, shift22Seen, askpForced, pill22Seen, same22Forced, keepForced, sameSeen, voiceForced, stackForced, phraseForced, appleForced, rateForced, termsForced, shiftForced, offerForced, legalForced, pricingForced, mistakesForced, ssForced, skelForced, tapSeen, askcMain };
+  const counters = { sampleForced, wholeForced, a360Forced, asksForced, shift22Seen, askpForced, pill22Seen, same22Forced, keepForced, sameSeen, webOfferForced, voiceForced, stackForced, phraseForced, appleForced, rateForced, termsForced, shiftForced, offerForced, legalForced, pricingForced, mistakesForced, ssForced, skelForced, tapSeen, askcMain };
   for (const st of states) {
     addInto(counters, st.counters, `${st.shard}.counters`);
     failures += st.scalars.failures; dottedForced += st.scalars.dottedForced; authForced += st.scalars.authForced; askwForced += st.scalars.askwForced;
@@ -1992,6 +2005,7 @@ for (const job of MERGE_DIR ? [] : JOBS) {
       ...(r.camera21Plant?.finding ? [`camera: ${r.camera21Plant.finding}`] : []),
       // Check 24 (iap.mjs), and its forced case on a shell-2 AFTER render.
       ...(r.iap24?.finding ? [`iap: ${r.iap24.finding}`] : []),
+      ...(r.webOffer24Plant || []).filter((x) => !x.caught).map((x) => `iap: check 24 is blind: the forced case "${x.kind}" was not flagged`),
       ...(r.iap24Plant?.finding ? [`iap: ${r.iap24Plant.finding}`] : []),
       ...(r.price25?.finding ? [`price: ${r.price25.finding}`] : []),
       ...(r.price25Plant?.finding ? [`price: ${r.price25Plant.finding}`] : []),
@@ -2078,6 +2092,7 @@ for (const job of MERGE_DIR ? [] : JOBS) {
     if (side === 'after' && r.same22) { same22Forced.ran++; if (!r.same22.moved.same) same22Forced.caught++; same22Forced.oldOrderWorst.push(`${job.name} ${r.same22.oldOrder.worst}/255 on ${r.same22.oldOrder.off} px`); if (r.same22.states.same) same22Forced.statesSame++; same22Forced.states.push(`${job.name} ${r.same22.states.off} px over 3/255, worst ${r.same22.states.worst}`); }
     if (side === 'after' && r.camera21Plant?.caught) cameraForced++;
     if (side === 'after' && r.iap24Plant?.caught) iapForced++;
+    if (side === 'after') for (const x of r.webOffer24Plant || []) { const c = (webOfferForced[x.kind] ||= { ran: 0, caught: 0 }); c.ran++; if (x.caught) c.caught++; }
     if (side === 'after' && r.price25Plant?.caught) priceForced++;
     if (side === 'after' && r.split24Plant?.caught) splitForced++;
     if (side === 'after' && r.adjacent24Plant?.caught) adjacentForced++;
@@ -2248,7 +2263,7 @@ if (SHARD) {
     commits: { before: process.env.KF_DESIGN_C_BEFORE_SHA || null, after: process.env.KF_DESIGN_C_AFTER_SHA || null },
     done: JOBS.map((j) => j.name),
     scalars: { failures, dottedForced, authForced, askwForced, cameraForced, iapForced, priceForced, splitForced, adjacentForced },
-    counters: { sampleForced, wholeForced, a360Forced, asksForced, shift22Seen, askpForced, pill22Seen, same22Forced, keepForced, sameSeen, voiceForced, stackForced, phraseForced, appleForced, rateForced, termsForced, shiftForced, offerForced, legalForced, pricingForced, mistakesForced, ssForced, skelForced, tapSeen, askcMain },
+    counters: { sampleForced, wholeForced, a360Forced, asksForced, shift22Seen, askpForced, pill22Seen, same22Forced, keepForced, sameSeen, webOfferForced, voiceForced, stackForced, phraseForced, appleForced, rateForced, termsForced, shiftForced, offerForced, legalForced, pricingForced, mistakesForced, ssForced, skelForced, tapSeen, askcMain },
     fontSets: [...fontSets], results,
     passes: SHARD.kind === 'passes' ? { sheetPortal, subjectDelete, consentScrim, authInset, cameraFirst, landingTwo } : null,
   };
@@ -2357,6 +2372,13 @@ for (const k of LEGAL_KINDS) {
   if (!c || !c.ran) never(`check 35 was never forced for "${k}": no AFTER legal render ran it`);
   else if (c.caught !== c.ran) never(`check 35 is blind for "${k}": caught on ${c.caught} of ${c.ran} AFTER render(s)`);
   else console.log(`check 35 (/privacy and /refund from build 9), forced case "${k}": caught on ${c.caught} of ${c.ran} AFTER render(s)`);
+}
+// Check 24, the web's offer (iap.mjs): every forced kind ran and was caught on every AFTER render it ran on.
+for (const k of WEB_OFFER_KINDS) {
+  const c = webOfferForced[k];
+  if (!c || !c.ran) never(`check 24 was never forced for "${k}": no AFTER render ran it`);
+  else if (c.caught !== c.ran) never(`check 24 is blind for "${k}": caught on ${c.caught} of ${c.ran} AFTER render(s)`);
+  else console.log(`check 24 (the web's offer: on the web to /pricing, never in a shell), forced case "${k}": caught on ${c.caught} of ${c.ran} AFTER render(s)`);
 }
 // Check 40 (pricing.mjs): every forced kind ran and was caught on every AFTER render it ran on.
 for (const k of PRICING_KINDS) {

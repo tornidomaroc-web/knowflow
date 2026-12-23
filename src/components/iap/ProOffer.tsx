@@ -12,6 +12,7 @@ import { PRO_LIMITS, SUBJECT_FILES_REFUSAL } from '@/lib/limits';
 import type { IapSource } from '@/lib/iap/events';
 import { noteIapSource } from '@/lib/iap/report';
 import { useIap, useStore } from './IapProvider';
+import { useWebOffer } from './WebOffer';
 import { STORE_ATTRIBUTE } from '@/lib/iap/bridge';
 
 /** The paywall's address (src/app/[locale]/dashboard/pro/page.tsx). Never /pricing. */
@@ -19,12 +20,28 @@ export function paywallHref(locale: string): string {
   return `/${locale}/dashboard/pro`;
 }
 
-/** Whether an entry point may show: shell 2 (the provider exists), not Pro, and the plugin answers. */
-function useOfferVisible(): { visible: boolean; locale: string; label: string } {
+/**
+ * Whether an entry point may show, and where it leads. In the app: shell 2 (the
+ * provider exists), not Pro, and the plugin answers; it leads to the paywall
+ * inside the app. On the web: a student who is not Pro (`useWebOffer`, null in
+ * every shell); it leads to the web's own plans page.
+ */
+function useOfferVisible(): { visible: boolean; locale: string; label: string; href: string; web: boolean } {
   const iap = useIap();
   const { call } = useStore();
-  if (!iap || !iap.offer) return { visible: false, locale: 'en', label: '' };
-  return { visible: !!call || !!iap.preview, locale: iap.locale, label: iap.offerLabel };
+  const web = useWebOffer();
+  if (web) return { visible: true, locale: web.locale, label: web.label, href: web.href, web: true };
+  if (!iap || !iap.offer) return { visible: false, locale: 'en', label: '', href: '', web: false };
+  return { visible: !!call || !!iap.preview, locale: iap.locale, label: iap.offerLabel, href: paywallHref(iap.locale), web: false };
+}
+
+/**
+ * The offer's mark. `data-kf-iap` means "purchase words allowed here" to the
+ * app's own probe and to every check of a shell's screen, and none may appear
+ * outside shell 2, so the web's offer carries a mark of its own.
+ */
+function offerMark(web: boolean, name: string) {
+  return web ? { 'data-kf-web-offer': name } : { 'data-kf-iap': name };
 }
 
 /** The refusal codes the offer follows (src/lib/rate-limit.ts, src/lib/ai-allowance.ts). */
@@ -54,19 +71,20 @@ export function isSubjectFilesRefusal(status: number, code: unknown): boolean {
 }
 
 /**
- * THE BUTTON UNDER A DAILY-LIMIT OR AI-ALLOWANCE REFUSAL (shell 2 only).
+ * THE BUTTON UNDER A DAILY-LIMIT OR AI-ALLOWANCE REFUSAL (shell 2, and the web).
  * Rendered by the refusal surfaces whenever the refusal carries the code
- * `daily-limit` or `ai-allowance-used`; it shows nothing on the web, in
- * build 8, for a Pro account, or without the plugin. A link to the paywall
- * inside the app, never to a web purchase page (3.1.1). `from` is the screen,
- * noted for the paywall's events when the link is pressed.
+ * `daily-limit` or `ai-allowance-used`; it shows nothing in build 8, for a Pro
+ * account, or in a shell without the plugin. In the app it links to the
+ * paywall inside the app, never to a web purchase page (3.1.1). `from` is the
+ * screen, noted for the paywall's events when the link is pressed (the web
+ * records none).
  */
 export function ProOfferButton({ className, from }: { className?: string; from: IapSource }) {
-  const { visible, locale, label } = useOfferVisible();
+  const { visible, label, href, web } = useOfferVisible();
   if (!visible) return null;
   return (
-    <span data-kf-iap="offer" className={cn('mt-3 block', className)}>
-      <Link href={paywallHref(locale)} onClick={() => noteIapSource(from)} className={cn(buttonVariants({ variant: 'secondary' }), 'w-full sm:w-auto')}>
+    <span {...offerMark(web, 'offer')} className={cn('mt-3 block', className)}>
+      <Link href={href} onClick={() => noteIapSource(from)} className={cn(buttonVariants({ variant: 'secondary' }), 'w-full sm:w-auto')}>
         <span><LatinText text={label} /></span>
       </Link>
     </span>
@@ -75,8 +93,10 @@ export function ProOfferButton({ className, from }: { className?: string; from: 
 
 /** Settings, shell 2, a free account: the plan card's place, one card, one button. */
 export function ProOfferCard({ title, body, button }: { title: string; body: string; button: string }) {
-  const { visible, locale } = useOfferVisible();
+  const { visible, locale, web } = useOfferVisible();
   if (!visible) return null;
+  // The web's Settings has its own plan card with its own Upgrade.
+  if (web) return null;
   return (
     <Card data-kf-iap="plan" className="p-5">
       <ClaySectionTitle icon={<ClayStar />}>
@@ -163,18 +183,18 @@ export function HomeProOffer({ title, body, button }: { title: string; body: str
  * limit ("With Pro", the row's name, "Up to {n}"), the figure read from the
  * code that enforces it (src/lib/limits.ts, PRO_LIMITS), then "See Pro".
  *
- * The refusal sentence above it is unchanged and still names no plan; every
- * purchase word here is inside the one marked element. Shows nothing on the
- * web, in build 8, in the Android shell or for a Pro account.
+ * The refusal sentence above it is unchanged; every purchase word here is
+ * inside the one marked element. On the web it leads to the web's plans page.
+ * Shows nothing in build 8, in the Android shell or for a Pro account.
  */
 export function ProLimitOffer({ kind, className }: { kind: 'subjects' | 'files'; className?: string }) {
-  const { visible, locale, label } = useOfferVisible();
+  const { visible, locale, label, href, web } = useOfferVisible();
   const t = useTranslation(resolveLocale(locale)).dashboard.iap;
   if (!visible) return null;
   const row = kind === 'subjects' ? t.rowSubjects : t.rowMaterials;
   const figure = kind === 'subjects' ? PRO_LIMITS.knowledge_bases : PRO_LIMITS.documents;
   return (
-    <div data-kf-iap={`limit-${kind}`} data-kf-limit-offer={kind} className={cn('mt-3 w-full text-start', className)}>
+    <div {...offerMark(web, `limit-${kind}`)} data-kf-limit-offer={kind} className={cn('mt-3 w-full text-start', className)}>
       <p className="text-sm font-extrabold text-foreground">
         <LatinText text={t.givesHeading} />
       </p>
@@ -183,7 +203,7 @@ export function ProLimitOffer({ kind, className }: { kind: 'subjects' | 'files';
         <span className="shrink-0 font-bold" data-kf-limit-figure={figure}>{t.upTo.split('{n}').join(String(figure))}</span>
       </p>
       <Link
-        href={paywallHref(locale)}
+        href={href}
         onClick={() => noteIapSource(kind === 'subjects' ? 'limit-subjects' : 'limit-files')}
         className={cn(buttonVariants({ variant: 'secondary' }), 'mt-3 w-full sm:w-auto')}
       >

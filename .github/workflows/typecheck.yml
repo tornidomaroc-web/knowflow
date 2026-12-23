@@ -209,7 +209,20 @@ jobs:
       # here. Shown red on a deliberate break (the Google gate removed; an
       # ungated /pricing link added) before it was merged.
       - name: Verify the platform marker only removes, and every purchase link and Google button is gated (STORE_PATH.md step a)
-        run: node --experimental-strip-types scripts/verify-platform-gate.mjs
+        run: |
+          # Four planted leaks of the web's Pro offer into the app (shell 1, shell 2, the layout, the way back to
+          # /pricing): each must be caught by its own finding. Then the real run.
+          node --experimental-strip-types scripts/verify-platform-gate.mjs --plants
+          node --experimental-strip-types scripts/verify-platform-gate.mjs
+
+      # The web limit offer: at a limit Pro raises, a web student gets a way to
+      # /pricing; signing in from there returns there, from a closed list and
+      # never an address; an account that is already Pro is not sold Pro again.
+      # One check per rule, each with its planted fault first.
+      - name: Verify the web's way to Pro at a limit, the return to /pricing, and that nobody pays twice
+        run: |
+          node --experimental-strip-types scripts/verify-web-limit-offer.mjs --plants
+          node --experimental-strip-types scripts/verify-web-limit-offer.mjs
 
       # Step Wording-1, Apple 3.1.3(f). The app's one wording rule
       # (scripts/lib/app-wording.mjs: plan, subscription, upgrade, premium, Pro,
@@ -731,6 +744,7 @@ jobs:
         run: |
           node --experimental-strip-types scripts/verify-paddle-webhook-safety.mjs
           node --experimental-strip-types scripts/verify-webhook-failure-classification.mjs
+          node --experimental-strip-types scripts/verify-checkout-route.mjs --plants
           node --experimental-strip-types scripts/verify-checkout-route.mjs
           node --experimental-strip-types scripts/verify-checkout-error-classification.mjs
 

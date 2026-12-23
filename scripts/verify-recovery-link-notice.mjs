@@ -254,9 +254,10 @@ check(!/error_description/.test(page), 'the login page reads error_description; 
     const f = await run('?code=xyz', { exchange: { data: {}, error: { name: 'AuthApiError', message: 'invalid' } }, cookie: 'kf-locale=ar' });
     check(onlyNoticeAt(f.url, '/ar/login', 'signin_required'), `a failed exchange on an ar device goes to ${f.url}`);
   }
-  // The signup page writes the choice, beside full_name, and only there.
+  // The signup page writes the choice, beside full_name, and only there (the return key to /pricing may follow it, and
+  // only when there is one: scripts/verify-web-limit-offer.mjs).
   const signup = readFileSync(resolvePath(ROOT, 'src/app/[locale]/signup/page.tsx'), 'utf8');
-  check(/data:\s*\{\s*full_name:\s*fullName,\s*locale\s*\}/.test(signup), "the signup page does not send { full_name, locale } as the account's metadata");
+  check(/data:\s*\{\s*full_name:\s*fullName,\s*locale(?:,\s*\.\.\.\(next \? \{ next \} : \{\}\))?\s*\}/.test(signup), "the signup page does not send { full_name, locale } as the account's metadata");
 }
 
 if (failures.length === 0) {

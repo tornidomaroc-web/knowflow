@@ -15,6 +15,7 @@ import { AuthField, PasswordField } from '@/components/auth/AuthField';
 import { useTranslation, Locale } from '@/lib/i18n';
 import { isAuthErrorFragment, loginNotice } from '@/lib/auth/login-notice';
 import { authErrorMessage } from '@/lib/auth/auth-error';
+import { nextPath, readNext, withNext, type NextKey } from '@/lib/auth/next-path';
 
 export default function LoginPage({ params }: { params: Promise<{ locale: Locale }> }) {
   const { locale } = use(params);
@@ -24,7 +25,8 @@ export default function LoginPage({ params }: { params: Promise<{ locale: Locale
   // the app from shell 2 where the KnowFlowApple plugin answers (item 4f;
   // known after mount only, so the server markup is today's everywhere).
   const apple = useAppleSignIn();
-  const providerShown = googleSignInAllowed(usePlatform()) || apple !== null;
+  const platform = usePlatform();
+  const providerShown = googleSignInAllowed(platform) || apple !== null;
   const isRtl = locale === 'ar';
 
   const router = useRouter();
@@ -34,6 +36,10 @@ export default function LoginPage({ params }: { params: Promise<{ locale: Locale
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [noticeCode, setNoticeCode] = useState<string | null>(null);
+  // Where signing in returns when it was asked for from /pricing: a key of a
+  // closed list, read after mount like the notice (src/lib/auth/next-path.ts).
+  const [next, setNext] = useState<NextKey | null>(null);
+  const home = `/${locale}${nextPath(next)}`;
 
   // Read on the client rather than with useSearchParams: this page is a client
   // component with no Suspense boundary, and useSearchParams would opt the whole
@@ -41,12 +47,13 @@ export default function LoginPage({ params }: { params: Promise<{ locale: Locale
   // copy during render keeps the effect free of the dictionary.
   useEffect(() => {
     setNoticeCode(new URLSearchParams(window.location.search).get('notice'));
+    setNext(readNext(new URLSearchParams(window.location.search).get('next'), platform));
     // GoTrue's error fragment rides along from a refused mail link; take it out
     // of the address bar, keeping the path, the query and the router's state.
     if (isAuthErrorFragment(window.location.hash)) {
       window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
     }
-  }, []);
+  }, [platform]);
 
   const notice = loginNotice(noticeCode, t, locale);
 
@@ -60,7 +67,7 @@ export default function LoginPage({ params }: { params: Promise<{ locale: Locale
       setError(authErrorMessage(error, 'login', t));
       setLoading(false);
     } else {
-      router.push(`/${locale}/dashboard`);
+      router.push(home);
     }
   };
 
@@ -109,8 +116,8 @@ export default function LoginPage({ params }: { params: Promise<{ locale: Locale
           {/* Sign in with Apple FIRST (item 4f, the owner's decision): native,
               in the app only (src/components/auth/AppleButton.tsx). Google is
               never shown in the app, so on the web this slot is Google alone. */}
-          {apple && <AppleButton bridge={apple} label={t.auth.appleLogin} errorLabel={t.auth.appleUnfinished} locale={locale} onSignedIn={() => router.push(`/${locale}/dashboard`)} />}
-          <GoogleButton label={t.auth.googleLogin} errorLabel={t.auth.googleFailed} />
+          {apple && <AppleButton bridge={apple} label={t.auth.appleLogin} errorLabel={t.auth.appleUnfinished} locale={locale} onSignedIn={() => router.push(home)} />}
+          <GoogleButton label={t.auth.googleLogin} errorLabel={t.auth.googleFailed} next={next} />
         </div>
 
         {providerShown && (
@@ -159,7 +166,7 @@ export default function LoginPage({ params }: { params: Promise<{ locale: Locale
             the approved `nav.createAccount` words, which carry no plan or
             "free" word, so the app and the web say the same thing. */}
         <Link
-          href={`/${locale}/signup`}
+          href={withNext(`/${locale}/signup`, next)}
           data-kf-create-account=""
           className="pressable kf-pill flex min-h-[3.375rem] w-full items-center justify-center rounded-full px-4 text-[1.0625rem] font-extrabold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >

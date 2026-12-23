@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { startOAuth } from '@/lib/auth/oauth';
+import { rememberNext, type NextKey } from '@/lib/auth/next-path';
 import { googleSignInAllowed } from '@/lib/platform';
 import { usePlatform } from '@/components/platform/PlatformProvider';
 
@@ -44,9 +45,12 @@ import { usePlatform } from '@/components/platform/PlatformProvider';
 export function GoogleButton({
   label,
   errorLabel,
+  next = null,
 }: {
   label: string;
   errorLabel: string;
+  /** Where the sign-in returns when it was asked for from /pricing (src/lib/auth/next-path.ts). */
+  next?: NextKey | null;
 }) {
   const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -59,6 +63,7 @@ export function GoogleButton({
   const start = async () => {
     setFailed(false);
     setLoading(true);
+    rememberNext(next);
     // The start itself lives in `@/lib/auth/oauth`, shared with the Apple
     // button (guideline 4.8), and the reasoning below is about that module.
     const refusal = await startOAuth('google');

@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { BrandIcon } from '@/components/brand/BrandIcon';
 import { ClayClose, ClayMenu } from '@/components/clay/ClayIcons';
 import { ENDONYM, otherLocale, switchLocaleHref, type Locale } from '@/lib/i18n';
+import { nextFromPage, withNext } from '@/lib/auth/next-path';
 import { ThemeToggle } from './ThemeToggle';
 
 export interface SiteHeaderLabels {
@@ -16,6 +17,8 @@ export interface SiteHeaderLabels {
   about: string;
   signIn: string;
   getStarted: string;
+  /** In place of the two above, on /pricing, for a visitor who is signed in. */
+  dashboard: string;
   /** Screen-reader only: the hamburger's name. Never rendered as text. */
   menu: string;
   appearance: string;
@@ -61,6 +64,23 @@ export function SiteHeader({ locale, labels, showPricing }: { locale: Locale; la
   // control (register #83 (b)); the middleware remembers whichever is followed.
   const other = otherLocale(locale);
   const switchHref = switchLocaleHref(locale, pathname);
+
+  // Signing in from /pricing returns to /pricing (src/lib/auth/next-path.ts); from every other page, as before.
+  const next = showPricing ? nextFromPage(pathname, locale) : null;
+  const loginHref = withNext(`/${locale}/login`, next);
+  const signupHref = withNext(`/${locale}/signup`, next);
+  // So a visitor who has just signed in stands on a page that offered them only to sign in: on /pricing the header asks
+  // the browser's own session and gives the way on to their subjects. Nothing is loaded on any other page.
+  const [signedIn, setSignedIn] = useState(false);
+  useEffect(() => {
+    if (!next) return setSignedIn(false);
+    let live = true;
+    import('@/lib/supabase/client')
+      .then(({ createClient }) => createClient().auth.getSession())
+      .then(({ data }) => { if (live) setSignedIn(!!data.session); })
+      .catch(() => {});
+    return () => { live = false; };
+  }, [next]);
 
   const links = [
     // ABSOLUTE, not the bare `#how-it-works` the landing carried alone. This
@@ -122,14 +142,16 @@ export function SiteHeader({ locale, labels, showPricing }: { locale: Locale; la
             variant="clay"
             labels={{ appearance: labels.appearance, dark: labels.themeDark, light: labels.themeLight }}
           />
-          <Link href={`/${locale}/login`} className="text-muted-foreground transition-colors hover:text-foreground">
-            {labels.signIn}
-          </Link>
+          {!signedIn && (
+            <Link href={loginHref} className="text-muted-foreground transition-colors hover:text-foreground">
+              {labels.signIn}
+            </Link>
+          )}
           <Link
-            href={`/${locale}/signup`}
+            href={signedIn ? `/${locale}/dashboard` : signupHref}
             className="kf-gold inline-flex min-h-[2.75rem] items-center justify-center rounded-full px-6 font-bold transition-colors"
           >
-            {labels.getStarted}
+            {signedIn ? labels.dashboard : labels.getStarted}
           </Link>
         </div>
 
@@ -172,12 +194,14 @@ export function SiteHeader({ locale, labels, showPricing }: { locale: Locale; la
               {l.label}
             </Link>
           ))}
-          <Link
-            href={`/${locale}/login`}
-            className="min-h-[2.75rem] flex items-center text-muted-foreground transition-colors hover:text-primary"
-          >
-            {labels.signIn}
-          </Link>
+          {!signedIn && (
+            <Link
+              href={loginHref}
+              className="min-h-[2.75rem] flex items-center text-muted-foreground transition-colors hover:text-primary"
+            >
+              {labels.signIn}
+            </Link>
+          )}
           <a
             href={switchHref}
             hrefLang={other}
@@ -188,10 +212,10 @@ export function SiteHeader({ locale, labels, showPricing }: { locale: Locale; la
           </a>
           {/* Last, and the only filled control: the one thing this menu is for. */}
           <Link
-            href={`/${locale}/signup`}
+            href={signedIn ? `/${locale}/dashboard` : signupHref}
             className="kf-gold mt-3 inline-flex min-h-[3rem] items-center justify-center rounded-full px-6 text-base font-extrabold transition-colors"
           >
-            {labels.getStarted}
+            {signedIn ? labels.dashboard : labels.getStarted}
           </Link>
         </nav>
       </div>

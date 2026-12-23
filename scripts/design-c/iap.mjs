@@ -84,7 +84,8 @@ const PRICE_STATES = STATES.filter((s) => !['loading', 'unavailable', 'success',
  * (aiAllowanceRefusalMessage) return; scripts/verify-iap-app.mjs compares
  * each one with those functions, so a change there fails that proof first.
  * `native` is what the routes send to the app (shell 1 and 2), `web` to a
- * browser.
+ * browser. Since the web limit offer a day's summaries and quizzes name no plan
+ * on the web either (5 a day on both), so those two are the app's sentence.
  */
 export const REFUSAL_SURFACES = ['ask', 'summary', 'quiz', 'upload', 'camera'];
 export const REFUSAL_CODES = [['daily', 'daily-limit'], ['allowance', 'ai-allowance-used']];
@@ -106,8 +107,8 @@ export const REFUSALS = {
     web: {
       query: 'بلغت حدك اليومي من الأسئلة: 10. يتجدد الحد بعد نحو 5 ساعات. الباقة الاحترافية تتيح حدودًا أعلى.',
       upload: 'بلغت حدك اليومي من الملفات المرفوعة: 5. يتجدد الحد بعد نحو 5 ساعات. الباقة الاحترافية تتيح حدودًا أعلى.',
-      summary: 'بلغت حدك اليومي من الملخصات: 5. يتجدد الحد بعد نحو 5 ساعات. الباقة الاحترافية تتيح حدودًا أعلى.',
-      quiz: 'بلغت حدك اليومي من الاختبارات: 5. يتجدد الحد بعد نحو 5 ساعات. الباقة الاحترافية تتيح حدودًا أعلى.',
+      summary: 'بلغت حدك اليومي من الملخصات: 5. يتجدد الحد بعد نحو 5 ساعات.',
+      quiz: 'بلغت حدك اليومي من الاختبارات: 5. يتجدد الحد بعد نحو 5 ساعات.',
     },
     allowance: 'وصلت إلى حد استخدام الذكاء الاصطناعي المتاح لحسابك خلال آخر 30 يومًا. لم يُرسَل شيء. يعود الرفع والأسئلة والملخصات والاختبارات تدريجيًا كلما مضى 30 يومًا على استخدامك السابق.',
   },
@@ -121,8 +122,8 @@ export const REFUSALS = {
     web: {
       query: "You've reached today's limit of 10 questions. It resets in about 5 hours. Pro has higher limits.",
       upload: "You've reached today's limit of 5 uploads. It resets in about 5 hours. Pro has higher limits.",
-      summary: "You've reached today's limit of 5 summaries. It resets in about 5 hours. Pro has higher limits.",
-      quiz: "You've reached today's limit of 5 quizzes. It resets in about 5 hours. Pro has higher limits.",
+      summary: "You've reached today's limit of 5 summaries. It resets in about 5 hours.",
+      quiz: "You've reached today's limit of 5 quizzes. It resets in about 5 hours.",
     },
     allowance: 'You have reached the AI use available to your account in the last 30 days. Nothing was sent. Uploading, asking, summaries and quizzes come back gradually as your earlier use passes 30 days.',
   },
@@ -164,8 +165,6 @@ export function refusalMock(job, r) {
 /** Through the real controls: ask, press Summarize or the quiz, pick a file. Waits for the sentence (and, at shell 2, the offer). */
 export async function refusalAct(tab, job, side) {
   const { surface } = job.s.refusal;
-  // main has no frozen camera refusal (its preview draws the default view): nothing to wait for.
-  if (surface === 'camera' && side === 'before') return { act: 'refusal-camera', before: 'no refusal view on main' };
   if (surface === 'ask') {
     await tab.evaluate(() => {
       const t = document.querySelector('[data-kf-composer] textarea');
@@ -192,6 +191,7 @@ export async function refusalAct(tab, job, side) {
   const head = refusalText(job).slice(0, 14);
   await tab.waitForFunction((h) => document.body.textContent.replace(/ /g, ' ').includes(h), { timeout: 15000 }, head);
   if (shellOf(job.s.ua) >= 2 && side === 'after' && refusalOffers(surface, job.s.refusal.code)) await tab.waitForSelector('[data-kf-iap="offer"] a', { timeout: 10000 });
+  if (shellOf(job.s.ua) === 0 && side === 'after' && refusalOffers(surface, job.s.refusal.code)) await tab.waitForSelector('[data-kf-web-offer="offer"] a', { timeout: 10000 });
   return { act: `refusal-${surface}` };
 }
 
@@ -200,6 +200,12 @@ export function iapScreens(add, { APP, SAFARI, DESK, DESKTOP }, screens) {
   // Check 22 over every screen that existed before: build 8 and the web.
   for (const s of screens) if (!/KnowFlowApp\/2/.test(s.ua)) s.same = true;
   const c = (key, path, q, ua, opts = {}) => add(key, path, q, ua, { native: ua === APP || ua === APP2, ...opts });
+  const webSizes = (key, path, q, opts) => {
+    const o = { ...opts, same: false };
+    c(key, path, q, SAFARI, o);
+    c(`${key}-360`, path, q, SAFARI, { ...o, view: A360, only: (_l, theme) => theme === 'light' });
+    c(`${key}-desk`, path, q, DESK, { ...o, view: DESKTOP, targets: false, only: (_l, theme) => theme === 'light' });
+  };
   for (const state of STATES) {
     c(`pro-${state}-app2`, 'preview/pro', { state }, APP2, { iap: { shell: 2, state } });
     c(`pro-${state}-app2-360`, 'preview/pro', { state }, APP2, { view: A360, iap: { shell: 2, state } });
@@ -214,7 +220,9 @@ export function iapScreens(add, { APP, SAFARI, DESK, DESKTOP }, screens) {
   // Check 25 (#338 review): other storefronts' displayPrice shapes in the ready paywall ("$9.99" is every price state above).
   for (const [slug, price] of PRICE_SHAPES) c(`pro-ready-app2-price-${slug}`, 'preview/pro', { state: 'ready', price }, APP2, { iap: { shell: 2, state: 'ready', price } });
   // The "See Pro" button under a refusal Pro lifts (#338 review): five surfaces x two codes,
-  // shell 2 at 390 and 360; shell 1 and the web at 390, the same picture as main (check 22).
+  // shell 2 at 390 and 360; shell 1 at 390, the same picture as main (check 22). THE WEB LIMIT OFFER: on the web the
+  // same button leads to /pricing (`webOffer`, check 24), and a day's summaries and quizzes lose a line that named
+  // Pro: new pictures, at 390, and light only at 360 and at a desk.
   for (const surface of REFUSAL_SURFACES) for (const [c2, code] of REFUSAL_CODES) {
     const camera = surface === 'camera';
     const path = surface === 'ask' ? 'preview/ask' : camera ? 'preview/camera' : 'preview/subject';
@@ -225,7 +233,7 @@ export function iapScreens(add, { APP, SAFARI, DESK, DESKTOP }, screens) {
     c(`refusal-${surface}-${c2}-app2-360`, path, q('native'), APP2, { ...shot, view: A360, refusal: { surface, code }, iap: { shell: 2, refusal: surface, offers } });
     if (camera) continue; // the camera is shell 2 only: build 8 and the web have none
     c(`refusal-${surface}-${c2}-app1`, path, q('native'), APP, { ...shot, same: true, refusal: { surface, code }, iap: { shell: 1, refusal: surface } });
-    c(`refusal-${surface}-${c2}-web`, path, q('web'), SAFARI, { ...shot, same: true, refusal: { surface, code }, iap: { shell: 0, refusal: surface } });
+    webSizes(`refusal-${surface}-${c2}-web`, path, q('web'), { ...shot, refusal: { surface, code }, iap: { shell: 0, refusal: surface, webOffer: offers ? 'offer' : null } });
   }
   // COMMERCIAL GAP, STEP 2 (the way to Pro from the home, and under the two limits Pro raises).
   // None held to main: main draws no entry, and its previews have no `plan=pro` and no `state=limit`.
@@ -236,8 +244,8 @@ export function iapScreens(add, { APP, SAFARI, DESK, DESKTOP }, screens) {
   //     A Pro home in build 8 is not drawn: its plan pill is a purchase word the strict build-8
   //     rule refuses, as on main (the Settings twin has render.mjs's stated exception);
   //   - the subject limit (new subject) and the files-in-a-subject limit (the upload tile) at
-  //     shell 2, 390 and 360: the refusal, then what Pro holds (`limit`); in build 8 and on the
-  //     web the same refusal with nothing under it.
+  //     shell 2, 390 and 360: the refusal, then what Pro holds (`limit`); in build 8 the same
+  //     refusal with nothing under it; on the web the same offer, leading to /pricing (`webOffer`).
   // The keys start with "home", so homeChecks and check 36 run on the homes as on every home.
   const H = 'preview/student-home';
   const entry = (shell, home, more = {}) => ({ same: false, iap: { shell, home, ...more } });
@@ -251,7 +259,7 @@ export function iapScreens(add, { APP, SAFARI, DESK, DESKTOP }, screens) {
     c(`limit-${kind}-app2`, path, { platform: 'native', state: 'limit' }, APP2, { same: false, iap: { shell: 2, limit: kind, limitOn: true } });
     c(`limit-${kind}-app2-360`, path, { platform: 'native', state: 'limit' }, APP2, { view: A360, same: false, iap: { shell: 2, limit: kind, limitOn: true } });
     c(`limit-${kind}-app1`, path, { platform: 'native', state: 'limit' }, APP, { same: false, iap: { shell: 1, limit: kind, limitOn: false } });
-    c(`limit-${kind}-web`, path, { platform: 'web', state: 'limit' }, SAFARI, { same: false, iap: { shell: 0, limit: kind, limitOn: false } });
+    webSizes(`limit-${kind}-web`, path, { platform: 'web', state: 'limit' }, { iap: { shell: 0, limit: kind, limitOn: false, webOffer: `limit-${kind}` } });
   }
   // D3 ITEM 1, CHECK 49 (homeshift.mjs): the home's Pro row decided before first paint. `?iap=live` mounts the
   // in-app Pro context as the dashboard does, so the row follows the real (stubbed) KnowFlowStore plugin and the
@@ -263,15 +271,19 @@ export function iapScreens(add, { APP, SAFARI, DESK, DESKTOP }, screens) {
   c('home-entry-live-first-app2', H, { platform: 'native', iap: 'live' }, APP2, live(1, true));
   c('home-entry-live-free-app2-nostub', H, { platform: 'native', state: 'full', iap: 'live' }, APP2, live(0, false));
   // D3 ITEM 2, CHECK 50 (homeshift.mjs): the sample file refused at the subject limit (`?sample=limit`, 5 of 5
-  // subjects), with the subjects offer as the refusal's next sibling where #395 shows it (shell 2, free) and nowhere
-  // else. Check 24's limit branch judges the offer; check 17 (`sample: 'home'`) the button, on the free homes at 390 in the app only
+  // subjects), with the subjects offer as the refusal's next sibling where #395 shows it (shell 2, free) and, since the
+  // web limit offer, on the web (`webOffer`), and nowhere else. Check 24's limit branch judges the offer; check 17 (`sample: 'home'`) the button, on the free homes at 390 in the app only
   // (no zero-state home at 360, on the web at 390 or with the Pro pill has been held to check 17's first view).
   const sampleLimit = (shell, limitOn, more = {}) => ({ same: false, offer50: { limitOn }, ...more, iap: { shell, limit: 'subjects', limitOn, ...(more.iap || {}) } });
   c('home-entry-sample-limit-app2', H, { platform: 'native', sample: 'limit' }, APP2, sampleLimit(2, true, { sample: 'home', iap: { home: 1 } }));
   c('home-entry-sample-limit-app2-360', H, { platform: 'native', sample: 'limit' }, APP2, sampleLimit(2, true, { view: A360, iap: { home: 1 } }));
   c('home-entry-sample-limit-pro-app2', H, { platform: 'native', sample: 'limit', plan: 'pro' }, APP2, sampleLimit(2, false, { iap: { home: 0, proPill: true } }));
   c('home-entry-sample-limit-app1', H, { platform: 'native', sample: 'limit' }, APP, sampleLimit(1, false, { sample: 'home' }));
-  c('home-entry-sample-limit-web', H, { platform: 'web', sample: 'limit' }, SAFARI, sampleLimit(0, false));
+  // The Android shell: it sends shell 2 as well, is given the in-app provider, and has no store plugin. No offer of either
+  // kind, and the same picture as main.
+  const ANDROID_APP = 'Mozilla/5.0 (Linux; Android 15; Pixel 7 Build/AP3A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/140.0.0.0 Mobile Safari/537.36 KnowFlowApp/2';
+  c('home-entry-sample-limit-android', H, { platform: 'native', sample: 'limit', iap: 'live' }, ANDROID_APP, sampleLimit(2, false, { native: true, view: A360, iap: { home: 0 } }));
+  webSizes('home-entry-sample-limit-web', H, { platform: 'web', sample: 'limit' }, { offer50: { limitOn: true }, iap: { shell: 0, limit: 'subjects', limitOn: false, webOffer: 'limit-subjects' } });
   return APP2;
 }
 
@@ -351,6 +363,29 @@ export function iapCheck(expect) {
   } else {
     if (r.words.length) f.push(`check 24: shell 2 shows purchase words outside data-kf-iap: ${JSON.stringify(r.words)}`);
     if (r.hrefs.length) f.push(`check 24: shell 2 links to ${JSON.stringify(r.hrefs)}`);
+  }
+  // THE WEB LIMIT OFFER. In a shell it is never drawn, on any screen. On the web, where a screen says what it expects
+  // (`webOffer`: the mark, or null for none): one element, one link, to /pricing, 44 px tall and on the screen, and
+  // under a limit Pro's own figure.
+  const webOffers = q('[data-kf-web-offer]');
+  measured.webOffers = webOffers.length;
+  if (expect.shell >= 1 && webOffers.length) f.push(`check 24: shell ${expect.shell} draws the web's offer ${webOffers.length} time(s)`);
+  if (expect.shell === 0 && expect.webOffer !== undefined) {
+    const want = expect.webOffer ? 1 : 0;
+    const o = webOffers[0];
+    if (webOffers.length !== want || (o && o.getAttribute('data-kf-web-offer') !== expect.webOffer)) f.push(`check 24: the web shows ${webOffers.length} offer(s) (${o ? o.getAttribute('data-kf-web-offer') : 'none'}), want ${expect.webOffer ?? 'none'}`);
+    else if (o) {
+      const links = [...o.querySelectorAll('a')];
+      const box = links[0] && links[0].getBoundingClientRect();
+      measured.webOffer = box ? [Math.round(box.width), Math.round(box.height)] : null;
+      if (links.length !== 1 || !/^\/(ar|en)\/pricing$/.test(links[0].getAttribute('href') || '')) f.push(`check 24: the web's offer links to ${JSON.stringify(links.map((a) => a.getAttribute('href')))}, want /pricing alone`);
+      else if (box.height < 44 || box.height > 48) f.push(`check 24: the web's offer button is ${box.height.toFixed(1)} px tall, want one line of at least 44`);
+      const or = o.getBoundingClientRect();
+      if (or.width < 60 || or.left < -0.5 || or.right > window.innerWidth + 0.5) f.push("check 24: the web's offer is off the screen or collapsed");
+      const figure = { 'limit-subjects': '50', 'limit-files': '200' }[expect.webOffer];
+      const fig = o.querySelector('[data-kf-limit-figure]');
+      if (figure && !(fig && (fig.textContent || '').includes(figure))) f.push(`check 24: the web's ${expect.webOffer} offer does not show Pro's ${figure}`);
+    }
   }
   if (expect.state) {
     const root = document.querySelector('[data-kf-paywall]');
@@ -639,6 +674,35 @@ export function pricePlant(want) {
   try { r = window.kfPriceCheck(want, true); } finally { /* the shot is taken; the page is closed next */ }
   const caught = r.orderBad;
   return { forced: true, caught, drawn: r.measured, finding: caught ? null : `check 25 is blind: the disclosure's ${JSON.stringify(want.price)} drawn with no isolate was not flagged (${JSON.stringify(r.measured)})` };
+}
+
+export const WEB_OFFER_KINDS = ['web-offer-in-shell', 'web-offer-to-paywall', 'web-offer-gone'];
+/**
+ * Check 24's forced cases for the web's offer, after the shot. Self-contained; needs window.iapCheck. In a shell: the
+ * offer drawn there. On the web where one is expected: the offer gone, and its link turned to the app's paywall.
+ */
+export function webOfferPlant(expect) {
+  const rows = [];
+  const flagged = (words) => { const x = window.iapCheck(expect).finding; return !!x && x.includes(words); };
+  if (expect.shell >= 1) {
+    const s = document.createElement('span');
+    s.setAttribute('data-kf-web-offer', 'offer');
+    s.innerHTML = '<a href="/en/pricing">See</a>';
+    document.body.appendChild(s);
+    try { rows.push({ kind: 'web-offer-in-shell', caught: flagged("draws the web's offer") }); } finally { s.remove(); }
+    return rows;
+  }
+  const o = document.querySelector('[data-kf-web-offer]');
+  if (!o || !expect.webOffer) return rows;
+  const a = o.querySelector('a');
+  const was = a.getAttribute('href');
+  a.setAttribute('href', '/en/dashboard/pro');
+  try { rows.push({ kind: 'web-offer-to-paywall', caught: flagged('want /pricing alone') }); } finally { a.setAttribute('href', was); }
+  const at = o.nextSibling;
+  const parent = o.parentNode;
+  o.remove();
+  try { rows.push({ kind: 'web-offer-gone', caught: flagged('the web shows 0 offer(s)') }); } finally { parent.insertBefore(o, at); }
+  return rows;
 }
 
 /** Check 24's forced case: a purchase word outside data-kf-iap, shell 2. */

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { paddleClient } from '@/lib/paddle';
+import { readEntitlementDetail } from '@/lib/entitlement';
 import { classifyCheckoutFailure, newCheckoutReference } from '@/lib/paddle-errors';
 
 /**
@@ -16,6 +17,16 @@ import { classifyCheckoutFailure, newCheckoutReference } from '@/lib/paddle-erro
  *
  * See `src/lib/paddle-errors.ts` for the classification and for the argument
  * about which half of the truth goes to the screen and which to the log.
+ *
+ * NOT SOLD TWICE. An account that is already Pro, through Paddle or through
+ * the App Store, is refused before Paddle is asked (409 `already_pro`; /pricing
+ * then shows that Pro is active). The refusal needs a POSITIVE reading. When the
+ * plan cannot be read the student goes on to pay: refusing then would stop every
+ * Free student from buying for as long as the read fails, while the student it
+ * would protect has to be Pro, on /pricing, pressing a button the page hides
+ * from them, in that same minute.
+ * Not covered: an App Store subscription in billing retry reads as Free here,
+ * and Apple may still recover its payment later (`sources.appleBilling`).
  */
 export async function POST() {
   const reference = newCheckoutReference();
@@ -46,6 +57,22 @@ export async function POST() {
         { error: 'checkout_misconfigured', reference, retryable: false },
         { status: 500 }
       );
+    }
+
+    let alreadyPro: boolean;
+    try {
+      const detail = await readEntitlementDetail(supabase, user.id);
+      alreadyPro = detail.entitlement.tier === 'pro';
+    } catch (error) {
+      console.error('checkout: could not read the plan; going on to checkout', {
+        reference,
+        userId: user.id,
+        message: error instanceof Error ? error.message : String(error),
+      });
+      alreadyPro = false;
+    }
+    if (alreadyPro) {
+      return NextResponse.json({ error: 'already_pro' }, { status: 409 });
     }
 
     const transaction = await paddleClient.transactions.create({

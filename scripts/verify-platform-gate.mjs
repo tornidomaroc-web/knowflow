@@ -39,14 +39,25 @@
  *      stays prerendered; and no static web page or layout reads the request
  *      either, so the web stays on the CDN.
  *
+ *   4. THE WEB'S OFFER AT A LIMIT NEVER REACHES A SHELL (web limit offer).
+ *      The refusal button and the two limit offers are rendered in shell 1 and
+ *      in shell 2, with the web's provider mounted BY MISTAKE around them, so
+ *      the second lock is tested without the first: shell 1 draws nothing;
+ *      shell 2 draws nothing without the store plugin (the Android shell), and
+ *      with it only the app's own offer, which leads to the paywall inside the
+ *      app. The first lock, the layout handing the offer to the web only, is
+ *      read from the source. Each lock has a planted leak that must fail.
+ *
  * Tier 0: no network, no credential, no database, no app.
  *
  * Usage: node --experimental-strip-types scripts/verify-platform-gate.mjs
+ *        … --plants   runs it once per planted leak; each must be caught.
  */
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { dirname, resolve as resolvePath, relative } from 'node:path';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { installTsxHooks } from './lib/tsx-hooks.mjs';
+import { installPlant, runPlants } from './lib/plant.mjs';
 
 const ROOT = resolvePath(dirname(fileURLToPath(import.meta.url)), '..');
 const failures = [];
@@ -61,6 +72,16 @@ installTsxHooks(ROOT, {
   // here it is a pass-through so the platform redirect is what is under test.
   '@/lib/supabase/middleware': `import { NextResponse } from 'next/server'; export async function updateSession(request) { return NextResponse.next({ request }); }`,
 });
+
+const WEB_LOCK = 'if (!purchaseLinksAllowed(platform) || shell !== 0) return null;';
+const PLANTS = {
+  'leak-shell-1': { file: 'src/components/iap/WebOffer.tsx', from: WEB_LOCK, to: 'if (shell >= 2) return null;', want: 'shell 1 en: the web' },
+  'leak-shell-2': { file: 'src/components/iap/WebOffer.tsx', from: WEB_LOCK, to: 'if (shell === 1) return null;', want: 'shell 2 en, no store plugin: the web' },
+  'leak-layout': { file: 'src/app/[locale]/dashboard/layout.tsx', from: 'web={purchaseLinksAllowed(platform) ?', to: 'web={platform ?', want: 'the dashboard hands' },
+  'leak-return': { file: 'src/lib/auth/next-path.ts', from: "value === 'pricing' && purchaseLinksAllowed(platform)", to: "value === 'pricing'", want: 'a shell is given a way back to /pricing' },
+};
+if (process.argv.includes('--plants')) runPlants(fileURLToPath(import.meta.url), 'KF_PLATFORM_GATE_PLANT', PLANTS, /FAIL: \d+ problem/);
+const readPlanted = installPlant(ROOT, PLANTS, process.env.KF_PLATFORM_GATE_PLANT);
 
 const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148';
 const APP_UA = `${IPHONE_UA} KnowFlowApp/1`;
@@ -226,6 +247,31 @@ for (const locale of ['en', 'ar']) {
   onlyRemoves(`StudentHome ${locale}`, web, native, { mustKeep: [`/${locale}/dashboard/agent`, `/${locale}/dashboard/knowledge/new`] });
 }
 
+// ── 4. The web's offer at a limit never reaches a shell ────────────────────────
+{
+  const { WebOfferProvider } = await load('src/components/iap/WebOffer.tsx');
+  const { ProOfferButton, ProLimitOffer, ProOfferCard } = await load('src/components/iap/ProOffer.tsx');
+  const { IapProvider } = await load('src/components/iap/IapProvider.tsx');
+  const h = React.createElement;
+  for (const [locale, dict] of [['en', en], ['ar', ar]]) {
+    const L = dict.dashboard.iap;
+    const surfaces = [h(ProOfferButton, { key: 1, from: 'refusal-ask' }), h(ProLimitOffer, { key: 2, kind: 'subjects' }), h(ProLimitOffer, { key: 3, kind: 'files' }), h(ProOfferCard, { key: 4, title: L.title, body: L.offerBody, button: L.offerButton })];
+    const draw = (p, shell, inner) => renderToStaticMarkup(h(PlatformProvider, { platform: p, shell }, h(WebOfferProvider, { web: { offer: true, locale, label: L.offerButton } }, inner)));
+    const iap = (preview) => h(IapProvider, { userId: 'u', offer: true, locale, offerLabel: L.offerButton, preview, sync: false }, ...surfaces);
+    const web = draw('web', 0, surfaces);
+    check(hrefs(web).has(`/${locale}/pricing`) && /data-kf-web-offer/.test(web), `the web ${locale} is not shown the offer: this section would prove nothing`);
+    const one = draw('native', 1, surfaces);
+    check(one === '', `shell 1 ${locale}: the web's offer is drawn inside the app: ${one.slice(0, 160)}`);
+    const android = draw('native', 2, iap(false));
+    check(android === '', `shell 2 ${locale}, no store plugin: the web's offer is drawn inside the app: ${android.slice(0, 160)}`);
+    const ios = draw('native', 2, iap(true));
+    check(!/pricing|data-kf-web-offer/.test(ios) && [...hrefs(ios)].join() === `/${locale}/dashboard/pro`, `shell 2 ${locale}, with the plugin: the app's offer must lead only to its own paywall: ${[...hrefs(ios)].join()}`);
+  }
+  check(/<WebOfferProvider web=\{purchaseLinksAllowed\(platform\) \? \{/.test(readPlanted('src/app/[locale]/dashboard/layout.tsx')), 'the dashboard hands the web offer on without asking purchaseLinksAllowed(platform)');
+  const np = await load('src/lib/auth/next-path.ts');
+  check(np.readNext('pricing', 'web') === 'pricing' && np.readNext('pricing', 'native') === null, 'a shell is given a way back to /pricing after signing in');
+}
+
 // ── 3. Nothing rots: the source scan ───────────────────────────────────────────
 function walk(dir, out = []) {
   for (const name of readdirSync(dir)) {
@@ -235,7 +281,7 @@ function walk(dir, out = []) {
   }
   return out;
 }
-const files = walk(resolvePath(ROOT, 'src')).map((p) => [relative(ROOT, p).replace(/\\/g, '/'), readFileSync(p, 'utf8')]);
+const files = walk(resolvePath(ROOT, 'src')).map((p) => [relative(ROOT, p).replace(/\\/g, '/'), readFileSync(p, 'utf8').replace(/\r\n/g, '\n')]);
 const strip = (src) => src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/\{\/\*[\s\S]*?\*\/\}/g, '');
 
 // (a) Every pricing link, and the gate on its line.
@@ -247,6 +293,10 @@ const PRICING_OK = {
   // The home page: the app is never served it (section 1 drives the middleware: an app request for /<locale> is a 307
   // to the dashboard), and a prerendered page may not read the request ((e) below). Its one link, and no other.
   'src/app/[locale]/(site)/page.tsx': (line) => (line.match(/\/pricing/g) || []).length === 1 && /<Link href=\{`\/\$\{locale\}\/pricing`\} className="l2-quiet">/.test(line),
+  // The web's offer at a limit (section 4 renders it in both shells): one address, right under the lock that asks the platform and the shell.
+  'src/components/iap/WebOffer.tsx': (line) => line === '  const web = value && { ...value, href: `/${value.locale}/pricing` };' && strip(readFileSync(resolvePath(ROOT, 'src/components/iap/WebOffer.tsx'), 'utf8').replace(/\r\n/g, '\n')).includes(`  ${WEB_LOCK}\n${line}\n`),
+  // Where signing in may return: a closed list of one, read through purchaseLinksAllowed (section 4).
+  'src/lib/auth/next-path.ts': (line) => line.trim() === "const TARGETS: Record<NextKey, string> = { pricing: '/pricing' };",
   'src/lib/home-props.ts': (line) => /purchaseLinksAllowed\(platform\)/.test(line),
   'src/middleware.ts': (line) => /rest === '\/pricing'/.test(line),
 };

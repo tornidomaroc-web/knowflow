@@ -1,8 +1,10 @@
 'use client'
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { initializePaddle, Paddle, Environments } from '@paddle/paddle-js';
+import { useRouter } from 'next/navigation';
 import type { Locale } from '@/lib/i18n';
+import { withNext } from '@/lib/auth/next-path';
 import { keepTogetherPricing } from '@/lib/keep-together';
 
 export type ProCheckoutLabels = {
@@ -12,16 +14,61 @@ export type ProCheckoutLabels = {
   misconfigured: string;
   failed: string;
   reference: string;
+  /** Read in the button's place by an account that is already Pro. */
+  active: string;
 };
 
+/** Whether the signed-in account is Pro. Any failure is "no": the button stays, and the checkout API asks again. */
+async function readsPro(): Promise<boolean> {
+  try {
+    const res = await fetch('/api/entitlement', { cache: 'no-store' });
+    return res.ok && (await res.json())?.tier === 'pro';
+  } catch {
+    return false;
+  }
+}
+
+/** After a payment the plan is asked for every 3 s for a minute (the webhook usually takes seconds), then every 15 s. */
+const PAID_POLL_MS = 3000;
+const PAID_POLLS = 20;
+const PAID_SLOW_MS = 15000;
+
 /**
- * The Pro card's button on /pricing: Paddle's overlay checkout. MOVED, NOT
- * CHANGED, from the page (big item 8): the page is now a server component
- * that reads the plan figures from the limits code, and only this button runs
- * in the browser. The flow is the one the page had: no session -> /login; the
- * checkout API's transaction -> Paddle's overlay; a STABLE CODE -> the
+ * This browser's note that THIS account has just paid, so a reload or a second
+ * tab does not sell again while Paddle's webhook is on its way. It only ever
+ * keeps the button off, for ten minutes at most; it never says anyone is Pro.
+ * Storage can be refused (a private window): the note is then simply absent.
+ */
+const PAID_NOTE = 'kf-paid';
+const PAID_NOTE_MS = 10 * 60 * 1000;
+function notePaid(userId: string) {
+  try { localStorage.setItem(PAID_NOTE, `${userId} ${Date.now()}`); } catch { /* see above */ }
+}
+function paidLately(userId: string): boolean {
+  try {
+    const [who, at] = (localStorage.getItem(PAID_NOTE) ?? '').split(' ');
+    const age = Date.now() - Number(at);
+    return who === userId && age >= 0 && age < PAID_NOTE_MS;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The Pro card's button on /pricing: Paddle's overlay checkout. The page is a
+ * server component that reads the plan figures from the limits code, and only
+ * this button runs in the browser. The flow: no session -> /login, which
+ * returns here; the checkout API's transaction -> Paddle's overlay; a STABLE CODE -> the
  * sentence from the reader's own locale, with the reference the API logged.
  * The labels arrive as props, so the client bundle carries no dictionary.
+ *
+ * AN ACCOUNT THAT IS PRO IS NOT SOLD PRO AGAIN (web limit offer). The page is prerendered and knows no
+ * student, so the button asks for the plan once it is alive and gives way to
+ * one line for an account that is already Pro. The API refuses such an account
+ * as well (409 `already_pro`), whatever this page managed to read. After a
+ * completed payment the button stays off until the plan says Pro, after a
+ * reload too: Paddle's webhook takes some seconds, and until then nothing on
+ * the server could tell a second press from a first.
  *
  * `initial` exists for /preview/pricing only (a 404 on production): it draws
  * the error state the API's answer would put on screen, with no request.
@@ -42,13 +89,51 @@ export function ProCheckout({
     checkout_unavailable: labels.unavailable,
     checkout_misconfigured: labels.misconfigured,
   };
-  const [status, setStatus] = useState<'idle' | 'loading' | 'error'>(initial ? 'error' : 'idle');
+  const [status, setStatus] = useState<'idle' | 'loading' | 'error' | 'paid' | 'pro'>(
+    initial ? (initial.code === 'already_pro' ? 'pro' : 'error') : 'idle'
+  );
   const [errorMsg, setErrorMsg] = useState(initial ? messages[initial.code] ?? labels.failed : '');
   /** The reference the checkout API logged alongside the real cause, so a user
    *  report can be joined to the exact server log line. Null when the request
    *  never reached the server. */
   const [errorRef, setErrorRef] = useState<string | null>(initial?.reference ?? null);
-  const [paddle, setPaddle] = useState<Paddle | undefined>();
+  // A ref: the press reads it after a request, when the script may have arrived since the last draw.
+  const paddle = useRef<Paddle | undefined>(undefined);
+  const payer = useRef<string | null>(null);
+  const preview = initial !== undefined;
+  const router = useRouter();
+
+  useEffect(() => {
+    if (preview) return;
+    let live = true;
+    (async () => {
+      // The local session, so a visitor who is signed out costs no request.
+      const { data } = await createClient().auth.getSession();
+      if (!data.session) return;
+      const pro = await readsPro();
+      if (!live) return;
+      if (pro) setStatus('pro');
+      else if (paidLately(data.session.user.id)) setStatus('paid');
+    })().catch(() => {});
+    return () => { live = false; };
+  }, [preview]);
+
+  useEffect(() => {
+    if (status !== 'paid') return;
+    let live = true;
+    let timer: ReturnType<typeof setTimeout>;
+    const ask = async (left: number) => {
+      const pro = await readsPro();
+      if (!live) return;
+      if (pro) {
+        setStatus('pro');
+        // The dashboard the student came from is kept by the router as it was drawn for a Free student.
+        router.refresh();
+      } else timer = setTimeout(() => ask(left - 1), left > 1 ? PAID_POLL_MS : PAID_SLOW_MS);
+    };
+    timer = setTimeout(() => ask(PAID_POLLS), PAID_POLL_MS);
+    return () => { live = false; clearTimeout(timer); };
+  }, [status, router]);
 
   /**
    * The BROWSER half of the Paddle environment. `src/lib/paddle.ts` made the
@@ -102,8 +187,12 @@ export function ProCheckout({
     // No pwCustomer and no pwAuth: Paddle Retain (ProfitWell) is not set up.
     initializePaddle({
       environment: paddleEnvironment,
-      token: token!
-    }).then(setPaddle);
+      token: token!,
+      eventCallback: (event) => {
+        if (String(event.name) === 'checkout.completed' && payer.current) notePaid(payer.current);
+        if (String(event.name) === 'checkout.completed') setStatus('paid');
+      },
+    }).then((instance) => { paddle.current = instance; });
   }, [paddleEnvironment]);
 
   return (
@@ -118,13 +207,24 @@ export function ProCheckout({
           )}
         </p>
       )}
+      {status === 'pro' ? (
+        <p data-kf-plan-button="pro" data-kf-already-pro="" role="status" className="flex min-h-[3.375rem] w-full items-center justify-center text-center text-base font-extrabold text-foreground">
+          {labels.active}
+        </p>
+      ) : (
       <button
         data-kf-plan-button="pro"
         onClick={async () => {
           const supabase = createClient();
           const { data: { user } } = await supabase.auth.getUser();
           if (!user) {
-            window.location.href = `/${locale}/login`;
+            window.location.href = withNext(`/${locale}/login`, 'pricing');
+            return;
+          }
+          payer.current = user.id;
+          // Paid in another tab since this one was drawn.
+          if (paidLately(user.id)) {
+            setStatus('paid');
             return;
           }
           setStatus('loading');
@@ -133,14 +233,26 @@ export function ProCheckout({
             const data = await res.json();
 
             if (data.transactionId) {
-              paddle?.Checkout.open({ transactionId: data.transactionId });
+              if (!paddle.current) {
+                // Paddle's script did not load (blocked, or offline): say so, where the press used to do nothing.
+                setErrorMsg(labels.unavailable);
+                setErrorRef(null);
+                setStatus('error');
+                return;
+              }
+              paddle.current.Checkout.open({ transactionId: data.transactionId });
               setStatus('idle');
+              return;
+            }
+
+            if (data.error === 'already_pro') {
+              setStatus('pro');
               return;
             }
 
             // The session lapsed between the check above and this call.
             if (res.status === 401) {
-              window.location.href = `/${locale}/login`;
+              window.location.href = withNext(`/${locale}/login`, 'pricing');
               return;
             }
 
@@ -160,11 +272,12 @@ export function ProCheckout({
             setStatus('error');
           }
         }}
-        disabled={status === 'loading'}
+        disabled={status === 'loading' || status === 'paid'}
         className="kf-gold inline-flex min-h-[3.375rem] w-full items-center justify-center rounded-full px-6 text-base font-extrabold disabled:opacity-60"
       >
-        {status === 'loading' ? labels.processing : labels.button}
+        {status === 'loading' || status === 'paid' ? labels.processing : labels.button}
       </button>
+      )}
     </div>
   );
 }
