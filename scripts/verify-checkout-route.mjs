@@ -14,18 +14,37 @@
  * handler's own logic -- the auth check, the price-id guard, the classification
  * and the shape of what it returns and logs -- is the real thing, unmodified.
  *
+ * NOBODY PAYS TWICE (web limit offer). An account the entitlement code reads as
+ * Pro, from Paddle or from Apple, is answered 409 `already_pro` and Paddle is
+ * never asked for a transaction. The refusal needs a POSITIVE reading: a read
+ * that failed or threw is logged and the student goes on to pay, because the
+ * other choice would stop every Free student from buying for as long as a
+ * database read fails. The real `src/lib/entitlement.ts` decides, over rows
+ * this script hands it.
+ *
  * Tier 0: no network, no credential, no checkout, no browser.
  *
  * Usage: node --experimental-strip-types scripts/verify-checkout-route.mjs
+ *        … --plants   runs it once per planted fault; each must be caught.
  */
 import { registerHooks } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { dirname, resolve as resolvePath } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { installPlant, runPlants } from './lib/plant.mjs';
 
 const ROOT = resolvePath(dirname(fileURLToPath(import.meta.url)), '..');
 
-const state = { throw: null, user: { id: 'user-123' } };
+const ROUTE = 'src/app/api/paddle/checkout/route.ts';
+const PLANTS = {
+  'no-guard': { file: ROUTE, from: "if (alreadyPro) {", to: 'if (false) {', want: 'Pro from Paddle: status 200 != 409' },
+  'paddle-only': { file: ROUTE, from: "entitlement.tier === 'pro'", to: 'sources.paddle', want: 'Pro from Apple: status 200 != 409' },
+  'closed-on-error': { file: ROUTE, from: 'alreadyPro = false;', to: 'alreadyPro = true;', want: 'the entitlement read threw: status 409 != 200' },
+};
+if (process.argv.includes('--plants')) runPlants(fileURLToPath(import.meta.url), 'KF_CHECKOUT_PLANT', PLANTS, /FAIL: \d+ problem/);
+
+const FREE_ROWS = { subscriptions: { data: [], error: null }, apple_subscriptions: { data: [], error: null } };
+const state = { throw: null, user: { id: 'user-123' }, rows: FREE_ROWS, created: 0 };
 globalThis.__checkoutRouteStub = state;
 
 const NEXT_SERVER = `
@@ -34,12 +53,20 @@ export const NextResponse = {
 };`;
 const SUPABASE_STUB = `
 export async function createClient() {
-  return { auth: { getUser: async () => ({ data: { user: globalThis.__checkoutRouteStub.user } }) } };
+  const s = globalThis.__checkoutRouteStub;
+  return {
+    auth: { getUser: async () => ({ data: { user: s.user } }) },
+    from(table) {
+      if (s.rows === 'throw') throw new Error('socket closed');
+      return { select: () => ({ eq: async (col, id) => (col === 'user_id' && id === s.user.id ? s.rows[table] : { data: null, error: { code: 'WRONG', message: 'not this account' } }) }) };
+    },
+  };
 }`;
 const PADDLE_STUB = `
 export const paddleClient = {
   transactions: {
     create: async () => {
+      globalThis.__checkoutRouteStub.created += 1;
       const e = globalThis.__checkoutRouteStub.throw;
       if (e) throw e;
       return { id: 'txn_stubbed_success' };
@@ -61,6 +88,8 @@ registerHooks({
     return next(spec, ctx);
   },
 });
+
+installPlant(ROOT, PLANTS, process.env.KF_CHECKOUT_PLANT);
 
 const { POST } = await import(
   pathToFileURL(resolvePath(ROOT, 'src/app/api/paddle/checkout/route.ts')).href
@@ -87,7 +116,9 @@ console.error = (...a) => logs.push(a.map((x) => (typeof x === 'string' ? x : JS
 const failures = [];
 
 async function check(label, opts, expect) {
-  const { user = { id: 'user-123' }, err = null, unsetPrice = false } = opts;
+  const { user = { id: 'user-123' }, err = null, unsetPrice = false, rows = {} } = opts;
+  state.rows = rows === 'throw' ? 'throw' : { ...FREE_ROWS, ...rows };
+  state.created = 0;
   state.user = user;
   state.throw = err;
   // NB: an explicit flag, not `priceId: undefined` -- that would trigger a
@@ -110,6 +141,7 @@ async function check(label, opts, expect) {
   if (expect.logContains && !logged.includes(expect.logContains)) {
     failures.push(`${label}: log missing ${expect.logContains}`);
   }
+  if (expect.created !== undefined && state.created !== expect.created) failures.push(`${label}: Paddle was asked for ${state.created} transaction(s), want ${expect.created}`);
   if (expect.noLog && logged) failures.push(`${label}: expected no log, got one`);
   // Paddle prose must never reach the browser.
   if (/price_ids|Authentication header|developer\.paddle\.com/.test(JSON.stringify(res.body))) {
@@ -129,10 +161,28 @@ await check('rejected credential', { err: apiError('authentication_malformed', '
 await check('rate limited', { err: apiError('too_many_requests', 'Too many requests.') }, { status: 503, error: 'checkout_unavailable', logContains: 'too_many_requests' });
 await check('transport failure', { err: new TypeError('fetch failed') }, { status: 503, error: 'checkout_unavailable', logContains: 'transport' });
 
+// ── An account that is already Pro is never charged again ──
+const LATER = new Date(Date.now() + 20 * 86400000).toISOString();
+const BEFORE = new Date(Date.now() - 86400000).toISOString();
+const paddle = (...r) => ({ subscriptions: { data: r.map(([status, current_period_end]) => ({ status, current_period_end })), error: null } });
+const apple = (...r) => ({ apple_subscriptions: { data: r.map(([status, expires_at]) => ({ status, expires_at })), error: null } });
+const DOWN = { data: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } };
+const refused = { status: 409, error: 'already_pro', created: 0 };
+const pays = { status: 200, error: undefined, created: 1 };
+await check('Pro from Paddle', { rows: paddle(['active', LATER]) }, { ...refused, noLog: true });
+await check('Pro from Apple', { rows: apple(['active', LATER]) }, { ...refused, noLog: true });
+await check('Pro from an older row beside a cancelled one', { rows: paddle(['canceled', BEFORE], ['active', LATER]) }, refused);
+await check('Pro from Apple while the Paddle read fails', { rows: { subscriptions: DOWN, ...apple(['active', LATER]) } }, refused);
+await check('Free, never subscribed', {}, { ...pays, noLog: true });
+await check('Pro that ended', { rows: { ...paddle(['active', BEFORE]), ...apple(['expired', BEFORE]) } }, pays);
+await check('both reads failed', { rows: { subscriptions: DOWN, apple_subscriptions: DOWN } }, { ...pays, logContains: 'entitlement read failed' });
+await check('the entitlement read threw', { rows: 'throw' }, { ...pays, logContains: 'could not read the plan' });
+await check('signed out, before any read', { user: null, rows: 'throw' }, { status: 401, error: 'unauthorized', created: 0, noLog: true });
+
 console.error = realError;
 
 if (failures.length === 0) {
-  console.log('PASS: 7 route branches verified against the real handler.');
+  console.log('PASS: every route branch is verified against the real handler; an account that is Pro is refused before Paddle is asked, and a failed read never stops a Free student.');
   process.exit(0);
 }
 console.log(`FAIL: ${failures.length} problem(s)`);

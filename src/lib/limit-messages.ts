@@ -167,6 +167,15 @@ const UPGRADE: Record<Locale, string> = {
   ar: 'الباقة الاحترافية تتيح حدودًا أعلى.',
 };
 
+/**
+ * The kinds whose day's cap is the same on both plans (DAILY_CAPS, 5 and 5):
+ * their refusal names no plan, because Pro does not lift it. The sentence left,
+ * the head and the reset, is the one the app already shows. This module runs in
+ * the browser too, so the caps are not imported here;
+ * scripts/verify-web-limit-offer.mjs compares this list with them.
+ */
+const SAME_ON_BOTH_PLANS: readonly LimitKind[] = ['summary', 'quiz'];
+
 const UPGRADE_MATERIALS: Record<Locale, string> = {
   en: 'Pro subjects hold more.',
   ar: 'الباقة الاحترافية تتيح عددًا أكبر.',
@@ -248,7 +257,7 @@ export function dailyLimitMessage(
   return join([
     head,
     resetClause(locale, resetAt, now),
-    upgradeLine(UPGRADE, locale, tier, platform),
+    SAME_ON_BOTH_PLANS.includes(kind) ? '' : upgradeLine(UPGRADE, locale, tier, platform),
   ]);
 }
 

@@ -243,7 +243,7 @@ const GATED = {
   'dashboard.settings.deleteAccount.billingNote': 'only with a cancellable subscription row (deletionWouldCancelBilling)',
   'dashboard.settings.deleteAccount.errorBillingCanceled': 'only after a deletion that cancelled a subscription (api/account, stage orphaned)',
   'dashboard.settings.deleteAccount.errorSubscriptionElsewhere': 'only when billing rows cannot be cancelled here (api/account, stage billing-unverifiable)',
-  'dashboard.iap.': 'in-app Pro: shell 2 only (iapAllowed), inside an element marked data-kf-iap (KF_PURCHASE_SRC); the App Store manage lines (R1, R2) only for an account with an Apple row; proven by scripts/verify-iap-app.mjs',
+  'dashboard.iap.': 'in the app, shell 2 only (iapAllowed), inside an element marked data-kf-iap (KF_PURCHASE_SRC); the App Store manage lines (R1, R2) only for an account with an Apple row; proven by scripts/verify-iap-app.mjs. The limit offers and the Pro status line are shown on the web too, never in a shell: scripts/verify-platform-gate.mjs, section 4',
 };
 const gateFor = (key) => Object.entries(GATED).find(([k]) => (k.endsWith('.') ? key.startsWith(k) : key === k));
 const leaves = (o, p = [], out = []) => {

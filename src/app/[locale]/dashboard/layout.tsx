@@ -11,8 +11,9 @@ import { PlatformProvider } from '@/components/platform/PlatformProvider';
 import { AiConsentProvider } from '@/components/ai-consent/AiConsentProvider';
 import { hasAiConsent, PAGE_READ_CONSENT_VERSION } from '@/lib/ai-consent';
 import { consentSignIn } from '@/lib/consent-events';
-import { iapAllowed } from '@/lib/platform';
+import { iapAllowed, purchaseLinksAllowed } from '@/lib/platform';
 import { IapProvider } from '@/components/iap/IapProvider';
+import { WebOfferProvider } from '@/components/iap/WebOffer';
 import { logPageTiming, startPageTiming } from '@/lib/server-timing';
 
 export default async function DashboardLayout({
@@ -91,6 +92,9 @@ export default async function DashboardLayout({
           labels={t.dashboard.passwordReplaced}
         />
       )}
+      {/* The web's way to Pro under a limit Pro raises: the web only. A shell
+          is handed null, so neither the address nor the words are sent to it. */}
+      <WebOfferProvider web={purchaseLinksAllowed(platform) ? { offer: !isPro, locale: safeLocale, label: t.dashboard.iap.offerButton, userId: user.id } : null}>
       {/* In-app Pro (iOS 1.1, item 4d): shell 2 on only. The web and build 8
           render the tree they rendered before, with no provider at all. */}
       {iapAllowed(shell) ? (
@@ -100,6 +104,7 @@ export default async function DashboardLayout({
       ) : (
         children
       )}
+      </WebOfferProvider>
     </DashboardShell>
     </AiConsentProvider>
     </PlatformProvider>

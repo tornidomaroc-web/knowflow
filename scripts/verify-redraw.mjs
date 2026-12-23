@@ -3,7 +3,8 @@
  * on the production build, without a reload: Pro after a purchase, a restore
  * or a launch sync; the home after a subject is deleted, renamed or its files
  * change; the streak once the time zone is known; Settings after the student
- * cancels a Paddle subscription.
+ * cancels a Paddle subscription; and on the web, the dashboard of a student
+ * who has just paid on /pricing, whenever Paddle's webhook lands.
  *
  * WHY. On Next 15.5 the answer to a bare router.refresh() can arrive in full
  * and never be drawn (src/lib/use-redraw.ts, PR #404), and a refresh still on
@@ -24,6 +25,12 @@
  *     PADDLE ITSELF: the app's own read of it (readScheduledCancellation, the
  *     real SDK) is sent to this file; a request to Paddle never leaves.
  *   - DELETE /api/subjects/[id] and /api/documents/[id]: the rows go away.
+ *   - Paddle's overlay (`window.PaddleBillingV1`, what paddle-js looks for
+ *     before it loads the real script) reports a completed payment, and POST
+ *     /api/paddle/checkout hands out a transaction. NO payment. The webhook is
+ *     the subscription row, written when the scenario says.
+ * NOT COVERED: a reload before the webhook. The server still says Free, so its
+ * markup shows Upgrade until React hydrates; /pricing keeps the button off.
  * NOT REACHED: StoreKit, Apple, the Capacitor shell, a phone, Paddle, any AI.
  *
  * THE DELAY IS ON THE SERVER'S SIDE and the answer is streamed as it is, or in
@@ -57,8 +64,17 @@ for (const f of ['.env', '.env.local', '.env.production', '.env.production.local
     process.exit(2);
   }
 }
-// One build holds all three: each breaks its own check and no other's (typecheck.yml asks for the three).
+// A build holds its whole list: each breaks its own check and no other's (typecheck.yml asks for each by name).
 const PLANTS = {
+  // The web, a second build: the first one's faults and these would answer for each other.
+  web: [
+    // The dashboard learns that the plan is Pro and is not drawn again.
+    ['src/components/iap/WebOffer.tsx', '  useEffect(() => { if (pro) redraw(); }, [pro, pathname, redraw]);\n', ''],
+    // The offer under a limit does not know of the payment.
+    ['src/components/iap/WebOffer.tsx', 'offer: web.offer && !paid', 'offer: web.offer'],
+    // Nor does the plan card's Upgrade.
+    ['src/components/dashboard/PlanCard.tsx', '<UntilPaid>{offer}</UntilPaid>', 'offer'],
+  ],
   faults: [
     // Pro is asked for once and the offer trusts the old layout: what the student's next tap throws away.
     ['src/components/iap/IapProvider.tsx', '  }, [paid, offer, pathname, redraw]);', '  }, [paid, offer, redraw]);'],
@@ -224,6 +240,9 @@ const server = createServer(async (req, res) => {
         w.pro = true;
         return json(200, { tier: 'pro', applied: true });
       }
+      if (url.pathname === '/api/paddle/checkout' && req.method === 'POST') { w.sold += 1; return json(200, { transactionId: 'txn_stub' }); }
+      // The overlay's payment went through: the webhook's row, `webhook` ms later (null: never, in this scenario).
+      if (url.pathname === '/__paid') { if (w.webhook !== null) setTimeout(() => { w.paddle = true; }, w.webhook); return json(200, {}); }
       if (url.pathname === '/api/iap/event') { res.writeHead(204); return res.end(); }
       const gone = /^\/api\/(subjects|documents)\/([0-9a-f-]{36})$/.exec(url.pathname);
       if (gone && req.method === 'DELETE') {
@@ -254,6 +273,7 @@ const server = createServer(async (req, res) => {
 
 // --- a student --------------------------------------------------------------------------------
 const IOS_APP = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 KnowFlowApp/2';
+const WEB = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Safari/605.1.15';
 let browser;
 async function student(shape) {
   const id = randomUUID();
@@ -261,7 +281,7 @@ async function student(shape) {
   const now = new Date().toISOString();
   const doc = (n) => ({ id: randomUUID(), kb_id: kb, filename: `File ${n}.pdf`, file_type: 'pdf', status: 'ready', embedding_status: 'ready', chunk_count: 3, summary: null, summary_generated_at: null, pages_total: null, pages_no_text: null, is_sample: false, created_at: now });
   const w = {
-    id, kb, pro: false, paddle: false, cancelled: false, paddleEnd: new Date(Date.now() + 864e5 * 20).toISOString(), held: [], calls: [], asked: [], verified: 0, purchase: 'purchased', verify: 'pro', delay: 0, pieces: false, ...shape,
+    id, kb, pro: false, paddle: false, cancelled: false, paddleEnd: new Date(Date.now() + 864e5 * 20).toISOString(), held: [], calls: [], asked: [], verified: 0, purchase: 'purchased', verify: 'pro', sold: 0, webhook: 0, delay: 0, pieces: false, ...shape,
     knowledge_bases: [{ id: kb, user_id: id, name: 'Biology', description: '', language: 'both', icon: null, created_at: now }],
     documents: [doc(1), doc(2)],
     study_events: [{ user_id: id, occurred_at: now }],
@@ -269,11 +289,18 @@ async function student(shape) {
   };
   worlds.set(id, w);
   const session = { access_token: token(id), token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: 'none', user: w.user };
-  const ctx = await browser.newContext({ userAgent: IOS_APP, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'en', timezoneId: 'Africa/Casablanca' });
+  const ctx = await browser.newContext({ ...(shape.web ? { userAgent: WEB, viewport: { width: 1280, height: 900 } } : { userAgent: IOS_APP, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }), locale: 'en', timezoneId: 'Africa/Casablanca' });
   const cookie = (name, value) => ({ name, value, domain: '127.0.0.1', path: '/', sameSite: 'Lax' });
   await ctx.addCookies([cookie('sb-127-auth-token', `base64-${b64(session)}`), cookie('kf_proof', id), ...(shape.noZone ? [] : [cookie('kf_tz', 'Africa/Casablanca')])]);
   await ctx.route((u) => u.hostname !== '127.0.0.1' && /^https?:$/.test(u.protocol), (r) => r.abort());
-  await ctx.addInitScript(() => {
+  if (shape.web) await ctx.addInitScript(() => {
+    let report = () => {};
+    window.PaddleBillingV1 = {
+      Environment: { set() {} }, Initialize(o) { report = o.eventCallback; }, Update(o) { report = o.eventCallback; },
+      Checkout: { open: () => { fetch('/__paid', { method: 'POST' }).then(() => report({ name: 'checkout.completed' })); } },
+    };
+  });
+  else await ctx.addInitScript(() => {
     window.Capacitor = {
       isNativePlatform: () => true, getPlatform: () => 'ios', isPluginAvailable: (n) => n === 'KnowFlowStore',
       nativePromise: (plugin, method, options) => fetch('/__native', { method: 'POST', body: JSON.stringify({ method, options }) }).then((r) => r.json()),
@@ -290,6 +317,21 @@ const tab = async (s, path) => { await s.page.click(`nav.kf-tabbar a[href="${pat
 const subject = async (s) => { await s.page.click(`[data-kf-home] a[href$="/knowledge/${s.w.kb}"]`); await s.page.waitForSelector('[data-kf-subject-settings]'); };
 const paywall = async (s) => { await s.page.click('[data-kf-home-pro-link]'); await s.page.waitForSelector('[data-kf-paywall="ready"]'); };
 const press = async (s, what, state) => { await s.page.click(`[data-kf-paywall-${what}]`); await s.page.waitForSelector(`[data-kf-paywall="${state}"]`); if (s.never) await watch(s); };
+/** The web: from the Free home, through the offer, to a completed payment (the button goes off). */
+const pay = async (s) => {
+  await open(s);
+  await s.page.click('[data-kf-home] a[href="/en/pricing"]');
+  await s.page.waitForURL(`${APP}/en/pricing`);
+  await s.page.waitForFunction(() => !!document.querySelector('header a[href="/en/dashboard"]'));
+  await s.page.click('button[data-kf-plan-button="pro"]');
+  await s.page.waitForFunction(() => !!document.querySelector('[data-kf-already-pro], button[data-kf-plan-button="pro"]:disabled') && !!localStorage.getItem('kf-paid'));
+};
+/** A Free student's five subjects, and the sixth, refused by the real check-limit route. */
+const fill = (s) => { s.w.knowledge_bases = Array.from({ length: 5 }, (_, i) => ({ ...s.w.knowledge_bases[0], id: i ? randomUUID() : s.w.kb, name: `Subject ${i}` })); };
+const sixth = async (s) => { await s.page.fill('#kf-new-subject-name', 'Physics'); await s.page.click('[data-kf-kb-action] button'); await s.page.waitForSelector('form .text-danger'); };
+const saysPro = (s) => s.page.waitForSelector('[data-kf-already-pro]');
+/** The header's Dashboard, then: was a way to buy Pro ever on a dashboard screen? */
+const dashboard = async (s) => { if (s.never) await watchWeb(s); await s.page.click('header a[href="/en/dashboard"]'); await s.page.waitForURL(APP + HOME); await s.page.waitForSelector('[data-kf-home]'); };
 const WAIT = MATRIX ? 4000 : 8000;
 async function drawn(s, fn, arg) {
   const from = Date.now();
@@ -309,6 +351,16 @@ const watch = (s) => s.page.evaluate(() => {
   const look = () => { if (document.querySelector('[data-kf-home-pro], [data-kf-iap="plan"]')) window.kfSeen.offers += 1; };
   new MutationObserver(look).observe(document.body, { childList: true, subtree: true });
 });
+/** On the web: a way to buy Pro, or the word "Free" (Settings' label, the home's pill). */
+const SELLS = '.kf-clay a[href$="/pricing"], [data-kf-plan-free], .kf-plan-pill';
+/** The same on the web, on the dashboard's own screens (/pricing itself sells Pro). */
+const watchWeb = (s) => s.page.evaluate((SELLS) => {
+  window.kfSeen = { offers: 0, where: [] };
+  const look = () => { if (location.pathname.includes('/dashboard') && document.querySelector(SELLS)) { window.kfSeen.offers += 1; if (!window.kfSeen.where.includes(location.pathname)) window.kfSeen.where.push(location.pathname); } };
+  new MutationObserver(look).observe(document.documentElement, { childList: true, subtree: true });
+}, SELLS);
+/** The web's home and layout agree that the student is Pro, and nothing sells it. */
+const webPro = (s) => drawn(s, () => !!document.querySelector('[data-kf-home]') && !document.querySelector('.kf-clay a[href$="/pricing"]') && [...document.querySelectorAll('aside span, aside div')].some((e) => e.textContent.trim() === 'PRO'));
 /** The layout's word (the sidebar's PRO badge is in the markup at every width). */
 const layoutPro = (s) => drawn(s, () => [...document.querySelectorAll('aside span, aside div')].some((e) => e.textContent.trim() === 'PRO'));
 /** The home of a student who has paid: the gold plan pill, and no Pro row. */
@@ -334,6 +386,29 @@ const SCENARIOS = {
   'unverified-front': ['a purchase the server could not verify, verified when the app comes back', async (s) => { s.w.verify = 'down'; await open(s); await paywall(s); await press(s, 'buy', 'verify-failed'); await tab(s, HOME); await sleep(800); s.w.verify = 'pro'; await front(s); return homePro(s); }],
   'delete': ['a subject is deleted: the home is without it', async (s) => { await open(s); await subject(s); await remove(s); await s.page.waitForURL(APP + HOME); return homeWithout(s); }],
   'cancel': ['a Paddle subscription is cancelled in Settings: the plan card says when it ends, not that it renews', async (s) => { await open(s, SETTINGS); await s.page.waitForSelector('[data-kf-plan-date="renews"]'); await s.page.click('[data-kf-cancel-card] button'); await s.page.locator('[data-kf-cancel-card] button').first().click(); return drawn(s, () => !!document.querySelector('[data-kf-plan-date="ends"]') && !document.querySelector('[data-kf-plan-date="renews"]') && document.querySelector('[data-kf-cancel-card]')?.getAttribute('data-kf-cancel-card') === 'scheduled'); }, { paddle: true }],
+  // THE WEB. `kf-paid` is this browser's note of a payment; the plan itself is only ever the server's answer.
+  'pay-home': ['a payment on the web, Dashboard at once, before the webhook: no offer, then Pro', async (s) => { await pay(s); await dashboard(s); return webPro(s); }, { web: true, webhook: 1500 }],
+  'pay-pro-home': ['a payment on the web, the page says Pro is active, Dashboard at once: Pro', async (s) => { await pay(s); await saysPro(s); await dashboard(s); return webPro(s); }, { web: true }],
+  'pay-limit': ['a payment on the web, then the subject limit while the webhook is late: refused, and Pro is not sold under it', async (s) => {
+    fill(s); await pay(s); await dashboard(s);
+    await s.page.click('[data-kf-home] a[href="/en/dashboard/knowledge/new"]');
+    await sixth(s);
+    return drawn(s, (SELLS) => !document.querySelector(SELLS), SELLS);
+  }, { web: true, webhook: null }],
+  // The same limit with no payment: the offer IS there, so the one above is not green because nothing is ever drawn.
+  'free-limit': ['a Free student on the web meets the subject limit: the offer is there', async (s) => {
+    fill(s); await open(s, '/en/dashboard/knowledge/new');
+    await sixth(s);
+    return drawn(s, () => !!document.querySelector('[data-kf-web-offer]') && !!document.querySelector('.kf-clay a[href="/en/pricing"]'));
+  }, { web: true }],
+  'pay-settings': ['a payment on the web, then Settings while the webhook is late: no plan for sale', async (s) => {
+    await pay(s); await dashboard(s);
+    await s.page.click(`aside a[href="${SETTINGS}"]`);
+    await s.page.waitForSelector('[data-kf-account-email]');
+    return drawn(s, (SELLS) => !document.querySelector(SELLS), SELLS);
+  }, { web: true, webhook: null }],
+  // Measured: Pro that began somewhere else (the App Store, another device) while this tab was open.
+  'elsewhere-home': ['Pro began elsewhere, /pricing says so, Dashboard at once: Pro', async (s) => { await open(s); s.w.paddle = true; await s.page.click('[data-kf-home] a[href="/en/pricing"]'); await saysPro(s); await s.page.waitForFunction(() => !!document.querySelector('header a[href="/en/dashboard"]')); await dashboard(s); return webPro(s); }, { web: true }],
   'zone': ['the first home, opened: the streak is counted once the zone is known', async (s) => { await open(s); return drawn(s, () => document.querySelector('[data-kf-streak]')?.getAttribute('data-kf-streak') === 'lit'); }, { noZone: true }],
   'zone-soft': ['the first home, reached inside the app: the same', async (s) => { await open(s, SETTINGS); await tab(s, HOME); return drawn(s, () => document.querySelector('[data-kf-streak]')?.getAttribute('data-kf-streak') === 'lit'); }, { noZone: true }],
   'rename-home': ['a subject is renamed, then Home: the new name', async (s) => { await open(s); await subject(s); await rename(s); await tab(s, HOME); return homeNames(s, 'Chemistry'); }],
@@ -404,6 +479,8 @@ else {
     ['buy-stay', '40 ms'], ['buy-home', '40 ms', true], ['buy-home', '400 ms', true], ['buy-home', 'pieces', true], ['buy-settings', '400 ms', true],
     ['buy-back', '400 ms'], ['buy-verifying', '400 ms'], ['restore-home', '400 ms', true], ['launch', '400 ms'],
     ['approved-front', '400 ms'], ['unverified-front', '40 ms'], ['delete', '400 ms'], ['delete', 'pieces'], ['cancel', '40 ms'], ['cancel', '400 ms'], ['cancel', 'pieces'],
+    ['pay-home', '40 ms', true], ['pay-home', '400 ms', true], ['pay-home', 'pieces', true], ['pay-pro-home', '40 ms', true], ['pay-pro-home', '400 ms', true], ['pay-pro-home', 'pieces', true],
+    ['pay-limit', '40 ms', true], ['pay-settings', '40 ms', true], ['free-limit', '40 ms'], ['elsewhere-home', '400 ms', true],
     ['zone', '400 ms'], ['zone-soft', '40 ms'], ['zone-soft', '400 ms'], ['rename-home', '400 ms'],
   ].filter(([k]) => keys.includes(k));
   const done = await pool(PROOF.map(([key, shape, never]) => () => once(key, shape, never)), 4);

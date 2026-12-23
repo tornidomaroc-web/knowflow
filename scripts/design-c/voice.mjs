@@ -138,7 +138,7 @@ export function voiceMock(job, r) {
   return true;
 }
 
-/** Through the real controls. Main has no microphone: nothing to press there. */
+/** Through the real controls, on both sides: main has the microphone since #340, and check 22 compares the two. */
 export async function voiceAct(tab, job, side) {
   const v = job.s.voice;
   if (!v.mic) {
@@ -146,7 +146,6 @@ export async function voiceAct(tab, job, side) {
     await new Promise((r) => setTimeout(r, 400));
     return { act: `voice-${v.view}` };
   }
-  if (side === 'before') return { act: `voice-${v.view}`, before: 'no microphone on main' };
   const T = TAKES[job.locale];
   await tab.evaluate((t) => { window.__kfVoice.final = t; }, T.final);
   await tab.waitForSelector('[data-kf-voice="mic"][data-kf-voice-state="idle"]', { timeout: 10000 });
@@ -162,7 +161,18 @@ export async function voiceAct(tab, job, side) {
     await tab.evaluate((p) => window.__kfVoice.emit('partial', { text: p }), T.partial);
     await tab.waitForSelector('[data-kf-voice-partial]', { timeout: 10000 });
   }
-  if (v.view === 'recording') return { act: 'voice-recording' };
+  if (v.view === 'recording') {
+    // The seconds are a clock: held at one value on both sides, or check 22 would compare two moments. (An observer, since the clock goes on ticking.)
+    await tab.evaluate(() => {
+      const el = document.querySelector('[data-kf-voice-seconds]');
+      if (!el) return;
+      const was = el.textContent.replace(/[0-9]+(?=[^0-9]*$)/, (n) => '3'.padStart(n.length, '0'));
+      const hold = () => { if (el.textContent !== was) el.textContent = was; };
+      hold();
+      new MutationObserver(hold).observe(el, { childList: true, characterData: true, subtree: true });
+    });
+    return { act: 'voice-recording' };
+  }
   if (v.view === 'limit') {
     await tab.evaluate((t) => window.__kfVoice.emit('end', { text: t, reason: 'limit' }), T.final);
     await tab.waitForSelector('[data-kf-voice-message="limit"]', { timeout: 10000 });

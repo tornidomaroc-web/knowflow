@@ -50,7 +50,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { A360 } from './android360.mjs';
 
-export const PRICING_KINDS = ['name-wrap', 'row-dropped', 'button-lifted', 'figure-wrong', 'phrase-split', 'particle-end', 'error-phrase-split', 'error-below'];
+export const PRICING_KINDS = ['name-wrap', 'row-dropped', 'button-lifted', 'figure-wrong', 'phrase-split', 'particle-end', 'error-phrase-split', 'error-below', 'pro-offered-again'];
 
 /** The figures the code grants, read from the files that enforce them. */
 export function pricingData(root) {
@@ -71,11 +71,14 @@ export function pricingData(root) {
   for (const tier of ['free', 'pro']) for (const [k, v] of Object.entries(figures[tier])) if (!Number.isInteger(v)) throw new Error(`check 40: ${tier}.${k} not read`);
   // The approved checkout sentence, read from the dictionaries (one line each, a plain string literal).
   const misconfigured = {};
+  const active = {};
   for (const loc of ['en', 'ar']) {
     const src = readFileSync(join(root, `src/lib/i18n/locales/${loc}.ts`), 'utf8');
     const m = /checkout:\s*\{[\s\S]*?misconfigured:\s*"([^"]+)"/.exec(src);
     if (!m) throw new Error(`check 40: no pricing.checkout.misconfigured in ${loc}.ts`);
     misconfigured[loc] = m[1];
+    active[loc] = /\biap:\s*\{[\s\S]*?\n\s*active:\s*["']([^"']+)["']/.exec(src)?.[1];
+    if (!active[loc]) throw new Error(`check 40: no dashboard.iap.active in ${loc}.ts`);
   }
   // The phrases the note keeps on one line, read from the source the page calls.
   const keep = readFileSync(join(root, 'src/lib/keep-together.ts'), 'utf8');
@@ -88,7 +91,7 @@ export function pricingData(root) {
   if (!Number.isInteger(shortLetters) || shortLetters < 1) throw new Error('check 40: no SHORT_WORD_LETTERS in src/lib/keep-together.ts');
   const noEnd = [...(/PRICING_NO_LINE_END = \[([^\]]*)\]/.exec(keep)?.[1] || '').matchAll(/'([^']+)'/g)].map((x) => x[1]);
   if (!noEnd.length) throw new Error('check 40: no PRICING_NO_LINE_END list in src/lib/keep-together.ts');
-  return { figures, misconfigured, phrases, shortLetters, noEnd, rows: ['subjects', 'materials', 'questions', 'uploads', 'summaries', 'quizzes'] };
+  return { figures, misconfigured, active, phrases, shortLetters, noEnd, rows: ['subjects', 'materials', 'questions', 'uploads', 'summaries', 'quizzes'] };
 }
 
 export function pricingScreens(add, { APP, SAFARI, DESK, DESKTOP }) {
@@ -100,6 +103,11 @@ export function pricingScreens(add, { APP, SAFARI, DESK, DESKTOP }) {
   web('pricing-error', 'preview/pricing', err, { pricing: { error: 'checkout_misconfigured' } });
   web('pricing-error-360', 'preview/pricing', err, { view: A360, pricing: { error: 'checkout_misconfigured' } });
   add('pricing-error-desk', 'preview/pricing', err, DESK, { view: DESKTOP, targets: false, pricing: { error: 'checkout_misconfigured' }, same: false });
+  // The web limit offer: an account that is already Pro reads one line in the button's place (light only).
+  const pro = { pricing: { error: null, pro: true }, only: (_l, theme) => theme === 'light' };
+  web('pricing-pro', 'preview/pricing', { checkout: 'pro' }, pro);
+  web('pricing-pro-360', 'preview/pricing', { checkout: 'pro' }, { ...pro, view: A360 });
+  add('pricing-pro-desk', 'preview/pricing', { checkout: 'pro' }, DESK, { ...pro, view: DESKTOP, targets: false, same: false });
   // The app's request: redirected to the dashboard, then to sign-in. No check 40 (no pricing page is drawn).
   add('pricing-app', 'pricing', {}, APP, { lands: 'login', same: false, pricingApp: true });
 }
@@ -113,7 +121,7 @@ export function pricingBlock(job, r) {
 }
 
 export function pricingExpect(job, data) {
-  return { error: job.s.pricing.error, figures: data.figures, rows: data.rows, phrases: data.phrases, shortLetters: data.shortLetters, noEnd: data.noEnd, misconfigured: data.misconfigured[job.locale] };
+  return { error: job.s.pricing.error, pro: job.s.pricing.pro ? data.active[job.locale] : null, figures: data.figures, rows: data.rows, phrases: data.phrases, shortLetters: data.shortLetters, noEnd: data.noEnd, misconfigured: data.misconfigured[job.locale] };
 }
 
 /** CHECK 40, in the page. Self-contained (passed to evaluate as source). */
@@ -261,6 +269,9 @@ export function pricingCheck(expect) {
   }
   const err = document.querySelector('[data-kf-checkout-error]');
   const pro = document.querySelector('[data-kf-plan-button="pro"]');
+  // An account that is already Pro: the approved line, no button to press; everyone else: the button, and no line.
+  const line = document.querySelector('[data-kf-already-pro]');
+  if (expect.pro ? !line || line !== pro || line.textContent.trim() !== expect.pro || document.querySelector('button[data-kf-plan-button="pro"]') : line || !pro || pro.tagName !== 'BUTTON') f.push(`check 40: the Pro card's foot is ${pro ? `<${pro.tagName.toLowerCase()}> "${pro.textContent.trim()}"` : 'empty'}, want ${expect.pro ? `the line "${expect.pro}" and no button` : 'the button'}`);
   if (expect.error === null) {
     if (err) f.push('check 40: a checkout error on the idle page');
   } else {
@@ -298,6 +309,18 @@ export function pricingPlant(expect) {
   const free = document.querySelector('[data-kf-plan="free"]');
   const pro = document.querySelector('[data-kf-plan="pro"]');
   if (!free || !pro) return rows;
+  if (expect.pro) {
+    // The button put back in the line's place: what an account that is already Pro must not be shown.
+    const line = pro.querySelector('[data-kf-already-pro]');
+    if (line) {
+      const b = document.createElement('button');
+      b.setAttribute('data-kf-plan-button', 'pro');
+      b.className = line.className;
+      b.textContent = 'Buy';
+      line.replaceWith(b);
+      try { rows.push({ kind: 'pro-offered-again', caught: flagged("the Pro card's foot is") }); } finally { b.replaceWith(line); }
+    }
+  }
   {
     const name = free.querySelector('[data-kf-plan-name]');
     const was = name.textContent;

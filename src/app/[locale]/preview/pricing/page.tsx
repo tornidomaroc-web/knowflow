@@ -10,7 +10,8 @@ import { PricingView } from '@/components/plans/PricingView'
  * checkout API's answer would draw it. No request is made: nothing here
  * calls Supabase, the checkout API or Paddle's API.
  *
- * `?checkout=misconfigured|unavailable|failed` picks the code; the reference
+ * `?checkout=misconfigured|unavailable|failed` picks the code, and `pro` draws
+ * the card of an account that is already Pro; the reference
  * is a fixed literal shaped like the API's (`KF-` and eight hex digits).
  * Without `?checkout=` it is the idle page. Gated off production like every
  * other preview route (`VERCEL_ENV`).
@@ -28,6 +29,7 @@ const CODES: Record<string, string> = {
   misconfigured: 'checkout_misconfigured',
   unavailable: 'checkout_unavailable',
   failed: 'checkout_failed',
+  pro: 'already_pro',
 }
 
 export default async function PricingPreview({

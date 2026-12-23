@@ -103,6 +103,7 @@ export function PricingView({
                 misconfigured: p.checkout.misconfigured,
                 failed: p.checkout.failed,
                 reference: p.checkout.reference,
+                active: iap.active,
               }}
             />
           )}

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, use } from 'react';
+import { useState, use, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
@@ -14,6 +14,7 @@ import { AuthField, PasswordField } from '@/components/auth/AuthField';
 import { useTranslation, Locale } from '@/lib/i18n';
 import { keepDotWithBefore } from '@/lib/separator';
 import { authErrorMessage } from '@/lib/auth/auth-error';
+import { nextPath, readNext, withNext, type NextKey } from '@/lib/auth/next-path';
 
 export default function SignupPage({ params }: { params: Promise<{ locale: Locale }> }) {
   const { locale } = use(params);
@@ -36,6 +37,14 @@ export default function SignupPage({ params }: { params: Promise<{ locale: Local
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  // Where signing up returns when it was asked for from /pricing: a key of a
+  // closed list, read after mount so the page stays prerendered
+  // (src/lib/auth/next-path.ts).
+  const [next, setNext] = useState<NextKey | null>(null);
+  const home = `/${locale}${nextPath(next)}`;
+  useEffect(() => {
+    setNext(readNext(new URLSearchParams(window.location.search).get('next'), platform));
+  }, [platform]);
 
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -65,7 +74,9 @@ export default function SignupPage({ params }: { params: Promise<{ locale: Local
         // #132: the language this page was opened in travels with the account,
         // so the confirmation link opens in it on a device that has never seen
         // this site. Read back by the callback (`landingLocale`).
-        data: { full_name: fullName, locale },
+        // `next` travels the same way, and only when there is one: the mail's
+        // link is built from the Site URL, so nothing on our side can add to it.
+        data: { full_name: fullName, locale, ...(next ? { next } : {}) },
         // Send the mail link back to our own callback instead of letting it
         // default to the bare Site URL, which is where it used to drop people:
         // on the marketing page, still signed out, left to find Sign In alone.
@@ -105,7 +116,7 @@ export default function SignupPage({ params }: { params: Promise<{ locale: Local
       }
     }
 
-    router.push(`/${locale}/dashboard`);
+    router.push(home);
   };
 
   return (
@@ -168,8 +179,8 @@ export default function SignupPage({ params }: { params: Promise<{ locale: Local
               in the app only. An Apple account arrives confirmed (no mail
               step) with a session, so it goes straight to the dashboard; the
               name Apple gives on the first sign-in is saved by the bridge. */}
-          {apple && <AppleButton bridge={apple} label={t.auth.appleSignup} errorLabel={t.auth.appleUnfinished} locale={locale} onSignedIn={() => router.push(`/${locale}/dashboard`)} />}
-          <GoogleButton label={t.auth.googleSignup} errorLabel={t.auth.googleFailed} />
+          {apple && <AppleButton bridge={apple} label={t.auth.appleSignup} errorLabel={t.auth.appleUnfinished} locale={locale} onSignedIn={() => router.push(home)} />}
+          <GoogleButton label={t.auth.googleSignup} errorLabel={t.auth.googleFailed} next={next} />
         </div>
 
         {providerShown && (
@@ -228,7 +239,7 @@ export default function SignupPage({ params }: { params: Promise<{ locale: Local
         </div>
 
         <div className="flex flex-col items-center text-center">
-          <Link href={`/${locale}/login`} className="inline-flex min-h-[2.75rem] items-center text-[0.9375rem] font-semibold text-foreground transition-colors hover:text-accent">
+          <Link href={withNext(`/${locale}/login`, next)} className="inline-flex min-h-[2.75rem] items-center text-[0.9375rem] font-semibold text-foreground transition-colors hover:text-accent">
             {t.auth.hasAccount}
           </Link>
             {/* #105: moved here from under the password fields, unreworded, as ruled. It is a note for a returning student, beside the sign-in line. It is still shown to everyone, so it still reveals nothing about any address. */}
