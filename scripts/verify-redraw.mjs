@@ -188,7 +188,7 @@ function native(w, { method, options }) {
 const hold = (w) => { const tx = { jws: 'stub.jws.stub', transactionId: '1' }; w.held = [tx]; return tx; };
 
 /** Run in the app's process before anything else: a request to Paddle comes to this server instead. */
-const PADDLE_HERE = `const real = globalThis.fetch; globalThis.fetch = (u, o) => { const s = String(u?.url ?? u); return /^https:\/\/[^/]*paddle\.com\//.test(s) ? real(s.replace(/^https:\/\/[^/]*/, '${APP}/__paddle'), { method: o?.method }) : real(u, o); };`;
+const PADDLE_HERE = `const real = globalThis.fetch; globalThis.fetch = (u, o) => { const s = String(u?.url ?? u); return s.startsWith('https://') && new URL(s).hostname.endsWith('paddle.com') ? real('${APP}/__paddle' + new URL(s).pathname, { method: o?.method }) : real(u, o); };`;
 
 const server = createServer(async (req, res) => {
   const json = (status, body, headers = {}) => { res.writeHead(status, { 'content-type': 'application/json', ...headers }); res.end(req.method === 'HEAD' ? undefined : JSON.stringify(body)); };
@@ -210,7 +210,7 @@ const server = createServer(async (req, res) => {
     if (sub && req.method === 'GET') {
       const p = worlds.get(sub[1]);
       if (!p) return json(404, { error: { code: 'not_found' } });
-      return json(200, { data: { id: `sub_${p.id}`, status: 'active', items: [], next_billed_at: p.cancelled ? null : p.paddleEnd, scheduled_change: p.cancelled ? { action: 'cancel', effective_at: p.paddleEnd, resume_at: null } : null }, meta: { request_id: 'stub' } });
+      return json(200, { data: { id: `sub_${p.id}`, status: 'active', items: [], billing_cycle: { interval: 'month', frequency: 1 }, next_billed_at: p.cancelled ? null : p.paddleEnd, scheduled_change: p.cancelled ? { action: 'cancel', effective_at: p.paddleEnd, resume_at: null } : null }, meta: { request_id: 'stub' } });
     }
     if (url.pathname.startsWith('/__paddle')) { strays.push(`Paddle ${req.method} ${url.pathname}`); return json(500, {}); }
     const w = worldOfCookie(req.headers.cookie);

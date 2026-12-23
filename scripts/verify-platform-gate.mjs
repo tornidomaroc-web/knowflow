@@ -207,7 +207,7 @@ for (const locale of ['en', 'ar']) {
   }));
   const web = render('web'), native = render('native');
   check(web.includes(`href="/${locale}/pricing"`), `Settings ${locale} on the web lost Upgrade`);
-  check(!UPGRADE_WORDS.test(native.replace(/freePlanDesc|proPlanDesc/g, '')) || !native.includes('Upgrade to Pro'), `Settings ${locale} in the app still offers Upgrade`);
+  check(UPGRADE_WORDS.test(web) && !UPGRADE_WORDS.test(native), `Settings ${locale} in the app still offers Upgrade`);
   onlyRemoves(`Settings ${locale}`, web, native, { mustKeep: [`/${locale}/privacy`, `/${locale}/terms`] });
 }
 
