@@ -1,8 +1,8 @@
 # Arabic copy, public pages v8: the new home page (landing PR 1)
 
-**APPROVED by the owner 2026-12-23** (09:58, "yes", on the rows of the landing study's copy table), with two Arabic changes named the same minute and applied here: the plans headline takes the definite article before the Pro word, and the second sentence of the wrong-answer line is the owner's own (sent as code points; its English is "KnowFlow brings this question back tomorrow."). The lesson terms for cytoplasm and mitochondria stay as proposed. 58 new keys under `landing2.*`; the Arabic was copied by script, none was typed.
+**APPROVED by the owner 2026-12-23** (09:58, "yes", on the rows of the landing study's copy table), with two Arabic changes named the same minute and applied here: the plans headline takes the definite article before the Pro word, and the second sentence of the wrong-answer line is the owner's own (sent as code points; its English is "KnowFlow brings this question back tomorrow."). The lesson terms for cytoplasm and mitochondria stay as proposed. 60 new keys under `landing2.*`, the last two approved later the same day (next paragraph); the Arabic was copied by script, none was typed.
 
-NOT HERE: `landing2.demo.summaryText` and `landing2.demo.atpRespiration`. The owner took the disputed ATP figure off the page, so these two demo lines were rewritten; they are drafts, in `docs/copy-drafts/landing_v2.md`.
+**APPROVED by the owner 2026-12-23** (11:44, "approved"), exactly as drafted: `landing2.demo.summaryText` and `landing2.demo.atpRespiration`. The owner took the disputed ATP figure off the page, so these two demo lines were rewritten without it (`docs/copy-drafts/landing_v2.md` keeps what was proposed). The same decision keeps the wrong-answer line of the quiz as it is.
 
 Where it shows: `tryknowflow.com/ar` and `/en`, on the web only (the middleware sends the app's request to the dashboard). Everything else on the page is an approved string that already had a key: `hero.cta1`, `appPage.button`, `dashboard.upload.camera.*` (the drawn camera screen), `pricing.*` and `dashboard.iap.row*` (the plans). `hero.title` is unchanged: it is also the headline of `/app` and the site's default title.
 
@@ -18,6 +18,7 @@ English (`src/lib/i18n/locales/en.ts`):
 - `landing2.demo.lesson`: Cellular respiration and fermentation
 - `landing2.demo.file`: Cellular respiration.pdf
 - `landing2.demo.summary`: Summary
+- `landing2.demo.summaryText`: Respiration yields far more energy.
 - `landing2.demo.quiz`: Quiz
 - `landing2.demo.quizQuestion`: How many ATP does fermentation yield?
 - `landing2.demo.quizAnswer`: Two
@@ -32,6 +33,7 @@ English (`src/lib/i18n/locales/en.ts`):
 - `landing2.demo.glucoseRespiration`: Complete
 - `landing2.demo.glucoseFermentation`: Partial
 - `landing2.demo.atp`: ATP per glucose
+- `landing2.demo.atpRespiration`: Far more
 - `landing2.demo.atpFermentation`: 2
 - `landing2.demo.askQuestion`: Where does the Krebs cycle happen?
 - `landing2.demo.askAnswer`: In the matrix of the mitochondria. Pyruvate is broken down completely, and carbon dioxide is released.
@@ -79,6 +81,7 @@ English (`src/lib/i18n/locales/en.ts`):
 | `landing2.demo.lesson` | التنفس الخلوي والتخمر | (new key) |
 | `landing2.demo.file` | التنفس الخلوي والتخمر.pdf | (new key) |
 | `landing2.demo.summary` | ملخص | (new key) |
+| `landing2.demo.summaryText` | التنفس يعطي طاقة أكثر بكثير. | (new key) |
 | `landing2.demo.quiz` | اختبار | (new key) |
 | `landing2.demo.quizQuestion` | كم جزيئة ATP يعطي التخمر؟ | (new key) |
 | `landing2.demo.quizAnswer` | جزيئتان | (new key) |
@@ -93,6 +96,7 @@ English (`src/lib/i18n/locales/en.ts`):
 | `landing2.demo.glucoseRespiration` | كلي | (new key) |
 | `landing2.demo.glucoseFermentation` | جزئي | (new key) |
 | `landing2.demo.atp` | حصيلة ATP | (new key) |
+| `landing2.demo.atpRespiration` | أكبر بكثير | (new key) |
 | `landing2.demo.atpFermentation` | 2 | (new key) |
 | `landing2.demo.askQuestion` | أين تحدث دورة كريبس؟ | (new key) |
 | `landing2.demo.askAnswer` | تحدث داخل الميتوكوندريا. يتفكك فيها حمض البيروفيك كليًا، فيتحرر ثنائي أكسيد الكربون. | (new key) |

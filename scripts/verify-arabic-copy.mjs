@@ -66,9 +66,9 @@
  *     owner 2026-12-20 in app v22; 581 after camera first added
  *     dashboard.upload.camera.subjectName, wired as a draft and approved by
  *     the owner 2026-12-22 in app v23; 641 after the new home page (landing
- *     PR 1) added the sixty of landing2: 58 approved by the owner 2026-12-23
- *     in public v8, landing2.demo.summaryText and atpRespiration drafts in
- *     docs/copy-drafts/landing_v2.md).
+ *     PR 1) added the sixty of landing2, all approved by the owner 2026-12-23
+ *     in public v8: 58 with the page's table, then landing2.demo.summaryText
+ *     and atpRespiration, drafted without the disputed ATP figure).
  *  7. RETIRED KEYS. A key the app no longer has is listed in RETIRED with the
  *     ruling that removed it. Its rows stay in the batch files, which are the
  *     owner's approved record and are never edited; they are read and checked
