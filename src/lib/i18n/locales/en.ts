@@ -623,7 +623,10 @@ export const en = {
       upgrade: "Upgrade to Pro",
       activeSubscription: "Active subscription",
       privacyPolicy: "Privacy Policy",
-      cancels: "Cancels on",
+      cancels: "Ends on",
+      // The account page (2026-12-23): APPROVED, docs/copy/ARABIC_STRINGS_app_v24.md.
+      now: "Now",
+      twoSubscriptions: "You have two Pro subscriptions. You only need one.",
       cancelSubscription: {
         heading: "Subscription",
         description: "Stop your subscription from renewing.",

@@ -130,7 +130,8 @@ export function skelPlant(route) {
   region.prepend(word);
   const withWord = window.skelRead(route);
   word.remove();
-  const first = region.querySelector('.kf-card, .kf-ask, .kf-streak');
+  // The first one drawn: Settings' plan place is in the markup of every shell and drawn only where the offer is.
+  const first = [...region.querySelectorAll('.kf-card, .kf-ask, .kf-streak')].find((c) => c.getBoundingClientRect().height > 0);
   const before = first.getBoundingClientRect().top;
   first.style.translate = '0 40px';
   const moved = Math.round(first.getBoundingClientRect().top - before);

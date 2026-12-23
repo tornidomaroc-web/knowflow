@@ -223,6 +223,8 @@ export interface EntitlementSources {
   paddle: boolean;
   apple: boolean;
   appleBilling: boolean;
+  /** The end of the Paddle period that grants Pro; null without one. Never Apple's (src/lib/plans/account-plan.ts). */
+  paddleEndsAt: string | null;
 }
 
 const APPLE_MAY_BILL: ReadonlySet<string> = new Set(['active', 'grace_period', 'billing_retry']);
@@ -232,10 +234,12 @@ export function sourcesFromRows(
   paddleRows: EntitlementRow[] | null,
   appleRows: AppleEntitlementRow[] | null
 ): EntitlementSources {
+  const paddle = entitlementFromRows(paddleRows);
   return {
-    paddle: entitlementFromRows(paddleRows).tier === 'pro',
+    paddle: paddle.tier === 'pro',
     apple: entitlementFromRows(appleRowsAsEntitlementRows(appleRows)).tier === 'pro',
     appleBilling: (appleRows ?? []).some((row) => APPLE_MAY_BILL.has(row?.status ?? '')),
+    paddleEndsAt: paddle.expiresAt,
   };
 }
 

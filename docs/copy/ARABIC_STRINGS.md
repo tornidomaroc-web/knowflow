@@ -1,7 +1,7 @@
 # Every Arabic UI string, by screen
 
 Generated 2026-12-23 by `scripts/export-arabic-strings.mjs` from
-`src/lib/i18n/locales/ar.ts` and `en.ts`. **641 Arabic strings.**
+`src/lib/i18n/locales/ar.ts` and `en.ts`. **643 Arabic strings.**
 
 How to use it: rewrite the Arabic column in a friendly voice for young
 students; keep every `{placeholder}` exactly as it is (it is filled by the
@@ -602,11 +602,13 @@ file is not read by the app.
 | `dashboard.settings.plan` | الباقة | Plan |
 | `dashboard.settings.free` | مجاني | Free |
 | `dashboard.settings.pro` | احترافي | Pro |
-| `dashboard.settings.renews` | تتجدد في | Renews |
+| `dashboard.settings.renews` | يتجدد في | Renews |
 | `dashboard.settings.upgrade` | انتقل إلى الاحترافي | Upgrade to Pro |
 | `dashboard.settings.activeSubscription` | اشتراك نشط | Active subscription |
 | `dashboard.settings.privacyPolicy` | سياسة الخصوصية | Privacy Policy |
-| `dashboard.settings.cancels` | ينتهي في | Cancels on |
+| `dashboard.settings.cancels` | ينتهي في | Ends on |
+| `dashboard.settings.now` | الآن | Now |
+| `dashboard.settings.twoSubscriptions` | لديك اشتراكان في الاحترافي، ويكفيك واحد منهما. | You have two Pro subscriptions. You only need one. |
 | `dashboard.settings.cancelSubscription.heading` | الاشتراك | Subscription |
 | `dashboard.settings.cancelSubscription.description` | أوقف التجديد التلقائي لاشتراكك. | Stop your subscription from renewing. |
 | `dashboard.settings.cancelSubscription.keepsAccess` | تحتفظ بالباقة الاحترافية حتى | You keep Pro until |

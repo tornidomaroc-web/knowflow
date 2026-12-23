@@ -2,9 +2,8 @@
 
 import { useEffect } from 'react';
 import Link from 'next/link';
-import { Card, buttonVariants } from '@/components/ui';
+import { buttonVariants } from '@/components/ui';
 import { LatinText } from '@/components/ui/LatinText';
-import { ClaySectionTitle } from '@/components/clay/ClaySectionTitle';
 import { ClayStar } from '@/components/clay/ClayIcons';
 import { cn } from '@/lib/utils';
 import { resolveLocale, useTranslation } from '@/lib/i18n';
@@ -88,27 +87,6 @@ export function ProOfferButton({ className, from }: { className?: string; from: 
         <span><LatinText text={label} /></span>
       </Link>
     </span>
-  );
-}
-
-/** Settings, shell 2, a free account: the plan card's place, one card, one button. */
-export function ProOfferCard({ title, body, button }: { title: string; body: string; button: string }) {
-  const { visible, locale, web } = useOfferVisible();
-  if (!visible) return null;
-  // The web's Settings has its own plan card with its own Upgrade.
-  if (web) return null;
-  return (
-    <Card data-kf-iap="plan" className="p-5">
-      <ClaySectionTitle icon={<ClayStar />}>
-        <LatinText text={title} />
-      </ClaySectionTitle>
-      <p className="mt-3 text-sm text-muted-foreground">
-        <LatinText text={body} />
-      </p>
-      <Link href={paywallHref(locale)} onClick={() => noteIapSource('settings')} className={cn(buttonVariants({ variant: 'primary' }), 'mt-4 w-full sm:w-auto')}>
-        <span><LatinText text={button} /></span>
-      </Link>
-    </Card>
   );
 }
 

@@ -8,7 +8,7 @@
  *   (`jsx: react-jsx`), which is the one dependency `--experimental-strip-types`
  *   lacks: it strips types but does not understand JSX.
  * - `next/link` is a plain `<a>`; `next/navigation` gives `usePathname` a
- *   fixed path. A proof that needs another stub passes it in `stubs`.
+ *   fixed path; `next/headers` loads and throws when called. A proof that needs another stub passes it in `stubs`.
  *
  * Usage:
  *   import { installTsxHooks } from './lib/tsx-hooks.mjs';
@@ -35,6 +35,11 @@ export function useParams() { return globalThis.__tsxHooksParams ?? {}; }
 export function notFound() { throw new Error('notFound'); }
 export function redirect() { throw new Error('redirect'); }`;
 
+// The plan's figures sit beside the server's reads (src/lib/rate-limit.ts): loading them needs no request, asking one would be a mistake.
+const NEXT_HEADERS = `
+export function cookies() { throw new Error('next/headers: no request in a proof'); }
+export function headers() { throw new Error('next/headers: no request in a proof'); }`;
+
 export function installTsxHooks(ROOT, stubs = {}) {
   const require = createRequire(pathToFileURL(resolvePath(ROOT, 'package.json')).href);
   const ts = require('typescript');
@@ -45,7 +50,7 @@ export function installTsxHooks(ROOT, stubs = {}) {
     for (const idx of ['index.ts', 'index.tsx']) if (existsSync(resolvePath(base, idx))) return resolvePath(base, idx);
     return resolvePath(base, 'index.ts');
   };
-  const all = { 'next/link': NEXT_LINK, 'next/navigation': NEXT_NAVIGATION, ...stubs };
+  const all = { 'next/link': NEXT_LINK, 'next/navigation': NEXT_NAVIGATION, 'next/headers': NEXT_HEADERS, ...stubs };
 
   registerHooks({
     resolve(spec, ctx, next) {

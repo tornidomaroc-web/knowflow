@@ -5,7 +5,7 @@ import { Button, Card } from '@/components/ui';
 import { LatinText } from '@/components/ui/LatinText';
 import { keepTogether } from '@/lib/keep-together';
 import { ClaySectionTitle } from '@/components/clay/ClaySectionTitle';
-import { ClayStar } from '@/components/clay/ClayIcons';
+import { ClayClock } from '@/components/clay/ClayIcons';
 import { useIap, useStore } from './IapProvider';
 
 export interface AppStoreManageLabels {
@@ -72,7 +72,7 @@ export function AppStoreManageCard({ labels }: { labels: AppStoreManageLabels })
   const marked = useIap() ? { 'data-kf-iap': 'manage' } : {};
   return (
     <Card data-kf-apple-manage="" {...marked} className="p-5">
-      <ClaySectionTitle icon={<ClayStar />}>
+      <ClaySectionTitle icon={<ClayClock width={36} height={36} />}>
         <LatinText text={labels.manageHeading} />
       </ClaySectionTitle>
       <p className="mt-3 text-sm text-foreground">
