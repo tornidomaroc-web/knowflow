@@ -257,10 +257,11 @@ for (const [file, src] of files) {
     check(ok && ok(line), `${file}: a /pricing reference without the platform gate on its line: ${line.trim().slice(0, 100)}`);
   }
 }
-// (b) Every upgrade href handed to a screen comes from the gate.
+// (b) Every upgrade href handed to a screen comes from the gate. SettingsPanel hands its own prop on to PlanCard, as it is.
+const HANDED_ON = (file, line) => file === 'src/components/dashboard/SettingsPanel.tsx' && line.trim() === 'upgradeHref={upgradeHref}';
 for (const [file, src] of files) {
   for (const line of strip(src).split('\n')) {
-    if (!/upgradeHref[=:]/.test(line) || /upgradeHref: string|upgradeHref,$|upgradeHref\?/.test(line.trim())) continue;
+    if (!/upgradeHref[=:]/.test(line) || /upgradeHref: string|upgradeHref,$|upgradeHref\?/.test(line.trim()) || HANDED_ON(file, line)) continue;
     const gated = /purchaseLinksAllowed\(/.test(line) || /native \? null/.test(line);
     check(gated, `${file}: upgradeHref set without purchaseLinksAllowed(...): ${line.trim().slice(0, 100)}`);
   }

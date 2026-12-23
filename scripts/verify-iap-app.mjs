@@ -77,7 +77,7 @@ if (platform) {
   const layout = read('src/app/[locale]/dashboard/layout.tsx');
   check(/iapAllowed\(shell\) \? \(\s*<IapProvider/.test(layout) && /\) : \(\s*children\s*\)\}/.test(layout), 'the dashboard mounts IapProvider only when iapAllowed(shell); otherwise the children alone, the tree as before');
   const settings = read('src/app/[locale]/dashboard/settings/page.tsx');
-  check(/proOfferCard=\{iap && !isPro \?/.test(settings) && /const iap = iapAllowed\(await currentShellVersion\(\)\)/.test(settings), 'Settings hands in the offer card only for shell 2 and a free account');
+  check(/iapMarked=\{iap\}/.test(settings) && /const iap = iapAllowed\(await currentShellVersion\(\)\)/.test(settings), 'Settings draws the App Store offer only for shell 2 (verify-account-page.mjs: and only for a free account)');
   const bridge = read('src/lib/iap/bridge.ts');
   check(/isPluginAvailable\?\.\(IAP_PLUGIN\)/.test(bridge) && /getPlatform\(\) !== 'ios'/.test(bridge), 'every purchase control also needs the KnowFlowStore plugin on iOS (the Android shell sends KnowFlowApp/2 too)');
 }
@@ -360,7 +360,7 @@ if (PT && DCI && PW && i18n) {
 }
 
 // ---- 6. Settings ------------------------------------------------------------------------
-section('6. Settings: web and build 8 unchanged; shell 2 offer; R1 and R2');
+section('6. Settings: web and build 8 unmarked; shell 2 offer; R1 and R2');
 const SP = await load('src/components/dashboard/SettingsPanel.tsx');
 const DC = await load('src/components/dashboard/DeleteAccountCard.tsx');
 const CC = await load('src/components/dashboard/CancelSubscriptionCard.tsx');
@@ -372,45 +372,43 @@ if (SP && DC && CC && PO && AM && i18n && site) {
     const t = i18n.useTranslation(locale);
     const s = t.dashboard.settings;
     const iapL = t.dashboard.iap;
-    const labels = Object.fromEntries(['title', 'subtitle', 'account', 'email', 'plan', 'free', 'pro', 'freePlanDesc', 'proPlanDesc', 'renews', 'cancels', 'upgrade', 'activeSubscription', 'preferences', 'language', 'helpLegal', 'privacyPolicy', 'terms', 'support', 'supportDesc'].map((k) => [k, s[k]]));
+    const labels = Object.fromEntries(['title', 'free', 'preferences', 'language', 'helpLegal', 'privacyPolicy', 'terms', 'support', 'supportDesc'].map((k) => [k, s[k]]));
     Object.assign(labels, { appearance: t.nav.appearance, themeDark: t.nav.themeDark, themeLight: t.nav.themeLight });
-    const offer = h(PO.ProOfferCard, { title: iapL.title, body: iapL.offerBody, button: iapL.offerButton });
-    const panel = ({ isPro = false, upgradeHref = null, sub = null, appleNote, proOfferCard, native = true, billing = false } = {}) =>
+    const panel = ({ isPro = false, upgradeHref = null, sub = null, appleNote, iapMarked = false, billing = false } = {}) =>
       h(SP.SettingsPanel, {
         email: 'student@example.com', isPro, renewsOn: isPro ? '25 Oct' : null, cancelsOn: null, upgradeHref, locale, pathname: `/${locale}/dashboard/settings`,
-        privacyHref: `/${locale}/privacy`, termsHref: `/${locale}/terms`, supportEmail: site.SUPPORT_EMAIL, labels: { ...labels, subtitle: native ? s.subtitleApp : s.subtitle },
-        subscriptionCard: sub, proOfferCard,
+        privacyHref: `/${locale}/privacy`, termsHref: `/${locale}/terms`, supportEmail: site.SUPPORT_EMAIL, labels,
+        subscriptionCard: sub, iapMarked,
         deleteCard: h(DC.DeleteAccountCard, { homeHref: `/${locale}`, labels: site.withSupportEmail(s.deleteAccount), showBillingNote: billing, appleNote }),
       });
-    const web = renderToStaticMarkup(h(PP.PlatformProvider, { platform: 'web' }, panel({ upgradeHref: `/${locale}/pricing`, native: false })));
+    const web = renderToStaticMarkup(h(PP.PlatformProvider, { platform: 'web' }, panel({ upgradeHref: `/${locale}/pricing` })));
     const app1 = renderToStaticMarkup(h(PP.PlatformProvider, { platform: 'native', shell: 1 }, panel({})));
-    // The page hands no offer card to shell 1 or the web (proOfferCard undefined); the panel ignores one anyway when a plan card shows.
-    const webGiven = renderToStaticMarkup(h(PP.PlatformProvider, { platform: 'web' }, panel({ upgradeHref: `/${locale}/pricing`, native: false, proOfferCard: offer })));
     check(!/data-kf-iap/.test(web) && !/data-kf-iap/.test(app1), `${locale}: the web and build 8 Settings carry no data-kf-iap element`);
-    check(web === webGiven, `${locale}: on the web the plan card wins: even a stray offer card changes nothing`);
     check(!purchaseViolation(kfPurchaseHtml(app1, 1)), `${locale}: build 8 Settings is clean under the strict rule: ${JSON.stringify(kfPurchaseHtml(app1, 1).words)}`);
     // Shell 2 with the plugin (preview: as if it answered).
-    let app2 = renderToStaticMarkup(shell2(panel({ proOfferCard: offer }), { locale }));
+    let app2 = renderToStaticMarkup(shell2(panel({ iapMarked: true }), { locale }));
     if (PLANT) app2 = app2.replace('</header>', `<p>${locale === 'ar' ? 'اشترك في الباقة الاحترافية' : 'Upgrade to the Pro plan'}</p></header>`);
     const r2 = kfPurchaseHtml(app2, 2);
-    check(/data-kf-iap="plan"/.test(app2) && app2.includes(`href="/${locale}/dashboard/pro"`), `${locale}: shell 2, a free account: the offer card, marked, linking to the in-app paywall`);
+    check(/data-kf-iap="plan"/.test(app2) && app2.includes(`href="/${locale}/dashboard/pro"`), `${locale}: shell 2, a free account: the plan offer, marked, linking to the in-app paywall`);
     check(!purchaseViolation(r2), `${locale}: shell 2 Settings is clean outside data-kf-iap: ${JSON.stringify({ words: r2.words, hrefs: r2.hrefs })}`);
     check(!/\/pricing|checkout|paddle/i.test(app2), `${locale}: shell 2 Settings links to no pricing, checkout or Paddle page`);
-    // Shell 2 WITHOUT the plugin (the Android shell, or iOS before the plugin answers): nothing on the server.
-    const noPlugin = renderToStaticMarkup(shell2(panel({ proOfferCard: offer }), { locale, preview: false }));
-    check(!/data-kf-iap/.test(noPlugin), `${locale}: shell 2 without the plugin renders no purchase surface on the server (Android, or before the plugin answers)`);
+    check(!/\$\s?\d|\d\s?\$/.test(text(app2)), `${locale}: shell 2 Settings shows no price (the paywall reads it from the App Store)`);
+    // Shell 2 WITHOUT the plugin (the Android shell) or before it answers: the server's markup holds the offer under
+    // the attribute globals.css hides until html[data-kf-store] is set, and never as a preview (which the CSS shows).
+    const noPlugin = renderToStaticMarkup(shell2(panel({ iapMarked: true }), { locale, preview: false }));
+    check((noPlugin.match(/data-kf-iap/g) || []).length === 1 && /data-kf-iap="plan" data-kf-plan-offer=""/.test(noPlugin) && !noPlugin.includes('data-kf-plan-offer-preview'), `${locale}: shell 2, the server render: one purchase surface, under the gate that only the store plugin opens`);
     // R1.
     const cancel = h(CC.CancelSubscriptionCard, { labels: site.withSupportEmail(s.cancelSubscription), accessUntil: '25 Oct', alreadyScheduled: false });
-    const appleWeb = renderToStaticMarkup(h(PP.PlatformProvider, { platform: 'web' }, panel({ isPro: true, upgradeHref: `/${locale}/pricing`, native: false, sub: h(AM.AppStoreManageCard, { labels: iapL }) })));
+    const appleWeb = renderToStaticMarkup(h(PP.PlatformProvider, { platform: 'web' }, panel({ isPro: true, upgradeHref: `/${locale}/pricing`, sub: h(AM.AppStoreManageCard, { labels: iapL }) })));
     check(appleWeb.includes('data-kf-apple-manage') && squash(text(appleWeb)).includes(squash(text(iapL.manageWeb)).slice(0, 30)) && !appleWeb.includes('data-kf-iap-manage') && !appleWeb.includes(text(s.cancelSubscription.openButton)), `${locale}: R1 on the web, Apple-only Pro: the App Store line as plain text, no button, no Paddle cancel card`);
-    const appleApp2 = renderToStaticMarkup(shell2(panel({ isPro: true, sub: h(AM.AppStoreManageCard, { labels: iapL }) }), { locale }));
+    const appleApp2 = renderToStaticMarkup(shell2(panel({ isPro: true, iapMarked: true, sub: h(AM.AppStoreManageCard, { labels: iapL }) }), { locale }));
     check(/data-kf-iap="manage"/.test(appleApp2) && appleApp2.includes('data-kf-iap-manage') && squash(text(appleApp2)).includes(squash(text(iapL.manageApp)).slice(0, 30)), `${locale}: R1 in shell 2: the card is marked and carries Manage in the App Store`);
     // Shell 2, a Pro account (Apple, or Paddle with its cancel card and billing line): the plan card's
     // status and the subscription cards are purchase management, marked, so the page is clean.
     for (const [who, sub] of [['Apple', h(AM.AppStoreManageCard, { labels: iapL })], ['Paddle', cancel]]) {
       const pro2 = renderToStaticMarkup(shell2(h(SP.SettingsPanel, {
         email: 'student@example.com', isPro: true, renewsOn: null, cancelsOn: null, upgradeHref: null, locale, pathname: `/${locale}/dashboard/settings`,
-        privacyHref: `/${locale}/privacy`, termsHref: `/${locale}/terms`, supportEmail: site.SUPPORT_EMAIL, labels: { ...labels, subtitle: s.subtitleApp },
+        privacyHref: `/${locale}/privacy`, termsHref: `/${locale}/terms`, supportEmail: site.SUPPORT_EMAIL, labels,
         subscriptionCard: sub, iapMarked: true,
         deleteCard: h(DC.DeleteAccountCard, { homeHref: `/${locale}`, labels: site.withSupportEmail(s.deleteAccount), showBillingNote: who === 'Paddle', appleNote: who === 'Apple' ? h(AM.AppStoreDeleteNote, { labels: iapL }) : undefined }),
       }), { locale }));
@@ -419,7 +417,7 @@ if (SP && DC && CC && PO && AM && i18n && site) {
     }
     const unmarked1 = renderToStaticMarkup(h(PP.PlatformProvider, { platform: 'native', shell: 1 }, panel({ isPro: true, sub: cancel, billing: true })));
     check(!/data-kf-iap/.test(unmarked1), `${locale}: build 8 Pro Settings carries no marker (iapMarked is shell 2 only)`);
-    const paddleWeb = renderToStaticMarkup(h(PP.PlatformProvider, { platform: 'web' }, panel({ isPro: true, upgradeHref: `/${locale}/pricing`, native: false, sub: cancel })));
+    const paddleWeb = renderToStaticMarkup(h(PP.PlatformProvider, { platform: 'web' }, panel({ isPro: true, upgradeHref: `/${locale}/pricing`, sub: cancel })));
     check(paddleWeb.includes(text(s.cancelSubscription.openButton)) && !paddleWeb.includes('data-kf-apple-manage'), `${locale}: Paddle Pro keeps the Paddle cancel card, and no App Store card`);
     // R2.
     const del = (appleNote) => renderToStaticMarkup(h(PP.PlatformProvider, { platform: 'web' }, h(DC.DeleteAccountCard, { homeHref: `/${locale}`, labels: site.withSupportEmail(s.deleteAccount), showBillingNote: false, ...(appleNote === 'omit' ? {} : { appleNote }) })));
@@ -437,8 +435,8 @@ if (SP && DC && CC && PO && AM && i18n && site) {
 }
 {
   const page = read('src/app/[locale]/dashboard/settings/page.tsx');
-  check(/const appleOnly = isPro && sources\.apple && !sources\.paddle/.test(page) && /appleOnly \? \(\s*<AppStoreManageCard/.test(page), 'R1 on the live page: an Apple-only Pro gets the App Store card instead of the Paddle cancel card');
-  check(/isPro && !appleOnly \? await readScheduledCancellation/.test(page), 'R1: no Paddle round trip for an Apple-only Pro (Paddle behaviour unchanged for every Paddle row)');
+  check(/const \{ isPro, appleOnly \} = plan/.test(page) && /appleOnly \? \(\s*<AppStoreManageCard/.test(page), 'R1 on the live page: an Apple-only Pro gets the App Store card instead of the Paddle cancel card');
+  check(/const askPaddle = tier === 'pro' && !\(sources\.apple && !sources\.paddle\)/.test(page) && /askPaddle \? await readScheduledCancellation/.test(page), 'R1: no Paddle round trip for an Apple-only Pro (Paddle behaviour unchanged for every Paddle row)');
   check(/appleNote=\{sources\.appleBilling \? <AppStoreDeleteNote/.test(page), 'R2 on the live page: the delete card\'s App Store line exactly while Apple may bill');
 }
 
@@ -474,12 +472,12 @@ if (typeof ent?.sourcesFromRows === 'function' && typeof ent?.readEntitlementDet
   const future = new Date(Date.now() + 9 * 864e5).toISOString();
   const past = new Date(Date.now() - 9 * 864e5).toISOString();
   const S = (p, a) => JSON.stringify(ent.sourcesFromRows(p, a));
-  check(S([], [{ status: 'active', expires_at: future }]) === '{"paddle":false,"apple":true,"appleBilling":true}', 'Apple active: apple, Apple may bill');
-  check(S([{ status: 'active', current_period_end: future }], []) === '{"paddle":true,"apple":false,"appleBilling":false}', 'Paddle active: paddle only');
-  check(S([], [{ status: 'billing_retry', expires_at: past }]) === '{"paddle":false,"apple":false,"appleBilling":true}', 'Apple billing_retry after its date: not Pro, but Apple may still bill (R2 shows)');
-  check(S([], [{ status: 'grace_period', expires_at: future }]) === '{"paddle":false,"apple":true,"appleBilling":true}', 'Apple grace period: Pro, may bill');
-  for (const st of ['expired', 'revoked', 'refunded']) check(S([], [{ status: st, expires_at: future }]) === '{"paddle":false,"apple":false,"appleBilling":false}', `Apple ${st}: neither Pro nor billable`);
-  check(S(null, null) === '{"paddle":false,"apple":false,"appleBilling":false}', 'two failed reads: no source');
+  check(S([], [{ status: 'active', expires_at: future }]) === '{"paddle":false,"apple":true,"appleBilling":true,"paddleEndsAt":null}', 'Apple active: apple, Apple may bill');
+  check(S([{ status: 'active', current_period_end: future }], []) === `{"paddle":true,"apple":false,"appleBilling":false,"paddleEndsAt":"${future}"}`, 'Paddle active: paddle only, with its own end');
+  check(S([], [{ status: 'billing_retry', expires_at: past }]) === '{"paddle":false,"apple":false,"appleBilling":true,"paddleEndsAt":null}', 'Apple billing_retry after its date: not Pro, but Apple may still bill (R2 shows)');
+  check(S([], [{ status: 'grace_period', expires_at: future }]) === '{"paddle":false,"apple":true,"appleBilling":true,"paddleEndsAt":null}', 'Apple grace period: Pro, may bill');
+  for (const st of ['expired', 'revoked', 'refunded']) check(S([], [{ status: st, expires_at: future }]) === '{"paddle":false,"apple":false,"appleBilling":false,"paddleEndsAt":null}', `Apple ${st}: neither Pro nor billable`);
+  check(S(null, null) === '{"paddle":false,"apple":false,"appleBilling":false,"paddleEndsAt":null}', 'two failed reads: no source');
   const client = (paddle, apple) => ({ from: (t) => ({ select: () => ({ eq: async () => (t === 'subscriptions' ? paddle : apple) }) }) });
   const orig = console.error; console.error = () => {};
   try {

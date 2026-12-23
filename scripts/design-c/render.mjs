@@ -359,6 +359,11 @@
  * device, Apple's badge and link, the plans' figures, the phone's bar, no
  * disputed figure, line ends, the file chips and the live question.
  *
+ * THE ACCOUNT PAGE (accountpage.mjs, CHECKS 62 AND 63, a pass): Settings in
+ * every plan state, on the web, in shell 2, in build 8 and in the Android
+ * shell: the plan first under the email, its figures, dates and words, no text
+ * cut; and the iPhone's plan card there from the first frame.
+ *
  * Usage: node scripts/design-c/render.mjs --out DIR
  * Env: BEFORE (default http://127.0.0.1:3001), AFTER (default
  *      http://127.0.0.1:3000), CHROME, PUPPETEER_DIR, FONT_DIR (the
@@ -371,7 +376,7 @@
  * SHARDS (scripts/design-c/shards.mjs; design-c.yml runs nine at once):
  *      KF_DESIGN_C_SHARD=render-<i>-of-8 renders one slice of the jobs (the
  *      whole list is built first, then sliced), KF_DESIGN_C_SHARD=passes runs
- *      checks 38, 39, 48, 52, 53 and 54 to 61 and no job; either writes <out>/shards/<spec>.json and
+ *      checks 38, 39, 48, 52, 53, 54 to 61, 62 and 63 and no job; either writes <out>/shards/<spec>.json and
  *      judges no run-wide check. `--merge DIR` (the gate) renders nothing: it
  *      refuses a missing, extra or foreign shard state in DIR, proves the
  *      slices are the job list, adds the counters up and runs the run-wide
@@ -397,6 +402,7 @@ import { subjectDeleteRun, SD_KINDS, SD_WITNESSES, keepSubjectDeleteList } from 
 import { consentScreens, consentStrings, consentScrimRun, CS_KINDS } from './consentscrim.mjs';
 import { authInsetRun, AI_KINDS } from './authinset.mjs';
 import { cameraFirstRun, CF_KINDS } from './camerafirst.mjs';
+import { accountPageRun, AP_KINDS } from './accountpage.mjs';
 import { landingTwoRun, landingData, L2_KINDS } from './landing2.mjs';
 import { android360Screens, statRowCheck, statRowPlant, signupNoteCheck, signupNotePlant, signupTermPlant, chipCutPlant } from './android360.mjs';
 import { cameraScreens, cameraCheck, cameraPlant, sameCheck, STRAY, NO_STRAY } from './camera.mjs';
@@ -639,6 +645,24 @@ askCitedScreens(add, { APP });
 // shows, so they stay held to main's picture; check 48 drives the scrim on them after the screens.
 const CONSENT48_RELEASED = consentScreens(add, { APP, SAFARI }, SCREENS);
 console.log(`check 22, released on purpose (the consent PR, new screens): ${CONSENT48_RELEASED.length} screen(s): ${CONSENT48_RELEASED.join(', ') || 'none'}`);
+// The account page (accountpage.mjs, checks 62 and 63): every Settings screen leaves check 22 on purpose, both locales
+// (named in the log): main draws the old page there. Once this is on main, main's own picture is the new page and the
+// first line goes. Then the states no screen drew before, for every generic check (contrast, 44 pt targets, line ends).
+const ACCOUNT_RELEASED = SCREENS.filter((s) => s.path === 'preview/settings');
+for (const s of ACCOUNT_RELEASED) s.same = false;
+console.log(`check 22, released on purpose (the account page): ${ACCOUNT_RELEASED.length} screen(s): ${ACCOUNT_RELEASED.map((s) => s.key).join(', ')}`);
+{
+  const APP2 = `${SAFARI} KnowFlowApp/2`;
+  const S = 'preview/settings';
+  add('settings-web-360', S, { platform: 'web' }, SAFARI, { view: A360_VIEW, same: false });
+  add('settings-web-desk', S, { platform: 'web' }, DESK, { view: DESKTOP, targets: false, same: false });
+  add('settings-pro-web', S, { platform: 'web', plan: 'pro' }, SAFARI, { same: false });
+  add('settings-pro-desk', S, { platform: 'web', plan: 'pro' }, DESK, { view: DESKTOP, targets: false, same: false });
+  add('settings-cancelling-web-360', S, { platform: 'web', plan: 'cancelling' }, SAFARI, { view: A360_VIEW, same: false });
+  add('settings-both-web', S, { platform: 'web', plan: 'both' }, SAFARI, { same: false });
+  add('settings-pro-app2', S, { platform: 'native', plan: 'pro' }, APP2, { native: true, same: false, iap: { shell: 2 } });
+  add('settings-both-app2-360', S, { platform: 'native', plan: 'both' }, APP2, { native: true, view: A360_VIEW, same: false, iap: { shell: 2, manage: true, deleteNote: true } });
+}
 // Check 45's refusal line, both locales, read from the dictionaries (askcited.mjs).
 const REFUSED45 = refusalLines(resolve('.'), readFileSync, join);
 // Check 45 (askcited.mjs): per fixture, the BEFORE renders it ran on and those where main failed it (it must, every one).
@@ -738,7 +762,7 @@ if (args.includes('--list')) {
 if (SHARD) {
   const keep = SHARD.kind === 'render' ? new Set(sliceNames(ALL_NAMES, SHARD.i, SHARD.n)) : new Set();
   JOBS.splice(0, JOBS.length, ...JOBS.filter((j) => keep.has(j.name)));
-  console.log(`shard ${SHARD.spec}: ${JOBS.length} of ${ALL_NAMES.length} job(s)${SHARD.kind === 'passes' ? ', and the passes of checks 38, 39, 48, 52, 53 and 54 to 61' : ''}; the run-wide checks are judged by the gate (--merge)`);
+  console.log(`shard ${SHARD.spec}: ${JOBS.length} of ${ALL_NAMES.length} job(s)${SHARD.kind === 'passes' ? ', and the passes of checks 38, 39, 48, 52, 53, 54 to 61, 62 and 63' : ''}; the run-wide checks are judged by the gate (--merge)`);
 }
 // The six browser passes (shards.mjs PASS_NAMES) run unsharded, or on the passes shard; never on a render shard or in the gate.
 const RUN_PASSES = !MERGE_DIR && (!SHARD || SHARD.kind === 'passes');
@@ -1913,7 +1937,7 @@ if (MERGE_DIR) {
     for (const f of st.fontSets) fontSets.add(f);
     results.push(...st.results);
     if (st.passes) MERGED_PASSES = st.passes;
-    console.log(`merge: shard ${st.shard}: ${st.done.length} job(s), ${st.scalars.failures} failure(s)${st.passes ? ', checks 38, 39, 48, 52, 53 and 54 to 61' : ''}`);
+    console.log(`merge: shard ${st.shard}: ${st.done.length} job(s), ${st.scalars.failures} failure(s)${st.passes ? ', checks 38, 39, 48, 52, 53, 54 to 61, 62 and 63' : ''}`);
   }
   results.sort((a, b) => JOB_INDEX.get(a.name) - JOB_INDEX.get(b.name));
   console.log(`merge: ${states.length} shard(s); the slices are the job list exactly: ${results.length} of ${ALL_NAMES.length} jobs, each once (sha256 of the names ${namesDigest(ALL_NAMES)}); every shard built BEFORE ${states[0].commits.before} and AFTER ${states[0].commits.after}`);
@@ -2198,7 +2222,7 @@ for (const job of MERGE_DIR ? [] : JOBS) {
   results.push(row);
 }
 // Check 38 (sheetportal.mjs): the subject settings sheet opened from the page, motion on. AFTER judged, BEFORE the witness.
-// In the gate the six passes (checks 38, 39, 48, 52, 53 and 54 to 61) come from the passes shard, whose failures its state already counts.
+// In the gate the seven passes (checks 38, 39, 48, 52, 53, 54 to 61, 62 and 63) come from the passes shard, whose failures its state already counts.
 const sheetPortal = MERGE_DIR ? MERGED_PASSES.sheetPortal : RUN_PASSES && (!ONLY || ONLY.test('sheet-portal'))
   ? await sheetPortalRun({ browser, sides: SIDES, out, font: { PIN, FONT_HOST, fontFiles, FAMILY, WEIGHTS }, ua: { APP, SAFARI, ANDROID: ANDROID_UA }, views: { PHONE, A360: A360_VIEW } })
   : null;
@@ -2238,6 +2262,11 @@ const landingTwo = MERGE_DIR ? MERGED_PASSES.landingTwo : RUN_PASSES && (!ONLY |
   ? await landingTwoRun({ browser, sides: SIDES, out, font: { PIN, FONT_HOST, fontFiles, FAMILY, WEIGHTS }, ua: { SAFARI, DESK }, figures: PRICING40.figures, text: landingData(resolve('.')) })
   : null;
 if (landingTwo && !MERGE_DIR) failures += landingTwo.failures;
+// Checks 62 and 63 (accountpage.mjs): the account page in every plan state, and the iPhone's plan card moving nothing. AFTER only.
+const accountPage = MERGE_DIR ? MERGED_PASSES.accountPage : RUN_PASSES && (!ONLY || ONLY.test('account-page'))
+  ? await accountPageRun({ browser, sides: SIDES, out, font: { PIN, FONT_HOST, fontFiles, FAMILY, WEIGHTS }, ua: { APP, SAFARI, DESK, APP2: `${SAFARI} KnowFlowApp/2` }, figures: PRICING40.figures })
+  : null;
+if (accountPage && !MERGE_DIR) failures += accountPage.failures;
 if (browser) await browser.close();
 // A SHARD stops here: its counters go to the gate, which judges the tail below over every shard's sum.
 if (SHARD) {
@@ -2250,10 +2279,10 @@ if (SHARD) {
     scalars: { failures, dottedForced, authForced, askwForced, cameraForced, iapForced, priceForced, splitForced, adjacentForced },
     counters: { sampleForced, wholeForced, a360Forced, asksForced, shift22Seen, askpForced, pill22Seen, same22Forced, keepForced, sameSeen, voiceForced, stackForced, phraseForced, appleForced, rateForced, termsForced, shiftForced, offerForced, legalForced, pricingForced, mistakesForced, ssForced, skelForced, tapSeen, askcMain },
     fontSets: [...fontSets], results,
-    passes: SHARD.kind === 'passes' ? { sheetPortal, subjectDelete, consentScrim, authInset, cameraFirst, landingTwo } : null,
+    passes: SHARD.kind === 'passes' ? { sheetPortal, subjectDelete, consentScrim, authInset, cameraFirst, landingTwo, accountPage } : null,
   };
   writeFileSync(join(out, 'shards', `${SHARD.spec}.json`), JSON.stringify(state) + '\n');
-  console.log(`\nshard ${SHARD.spec}: ${failures} failure(s) on AFTER across ${JOBS.length} screen(s)${state.passes ? ' and checks 38, 39, 48, 52, 53 and 54 to 61' : ''}; the run-wide checks are judged by the gate`);
+  console.log(`\nshard ${SHARD.spec}: ${failures} failure(s) on AFTER across ${JOBS.length} screen(s)${state.passes ? ' and checks 38, 39, 48, 52, 53, 54 to 61, 62 and 63' : ''}; the run-wide checks are judged by the gate`);
   process.exit(failures ? 1 : 0);
 }
 if (fontSets.size !== 1) { console.log(`FAIL the pages loaded different static font sets: ${[...fontSets].join(' | ')}`); failures++; }
@@ -2453,6 +2482,14 @@ for (const k of L2_KINDS) {
   else console.log(`checks 54 to 61 (the home page), forced case "${k}": caught on ${c.caught} of ${c.ran} AFTER case(s)`);
 }
 if (landingTwo) console.log(`checks 54 to 61: AFTER ${landingTwo.rows.filter((r) => !r.findings.length).length} of ${landingTwo.rows.length} case(s) without a finding`);
+// Checks 62 and 63 (accountpage.mjs): every forced kind ran and was caught on every AFTER case it ran on.
+for (const k of AP_KINDS) {
+  const c = accountPage ? accountPage.forced[k] : null;
+  if (!c || !c.ran) never(`checks 62 and 63 were never forced for "${k}": no AFTER account page ran it`);
+  else if (c.caught !== c.ran) never(`checks 62 and 63 are blind for "${k}": caught on ${c.caught} of ${c.ran} AFTER case(s)`);
+  else console.log(`checks 62 and 63 (the account page), forced case "${k}": caught on ${c.caught} of ${c.ran} AFTER case(s)`);
+}
+if (accountPage) console.log(`checks 62 and 63: AFTER ${accountPage.rows.filter((r) => !r.findings.length).length} of ${accountPage.rows.length} case(s) without a finding`);
 // Check 49 (homeshift.mjs): the forced 103 px push ran and was caught on every AFTER render of the shift screens.
 if (!shiftForced.ran) never('check 49 was never forced: no AFTER home render planted a push into the allowance card');
 else if (shiftForced.caught !== shiftForced.ran) never(`check 49 is blind: the planted ${SHIFT49_PX} px push was flagged on ${shiftForced.caught} of ${shiftForced.ran} AFTER render(s)`);
@@ -2468,7 +2505,7 @@ for (const k of OFFER50_KINDS) {
 }
 if (!sameSeen.compared) never('check 22 compared no screen');
 else console.log(`check 22 (shell 1, the web, and shell 2 without the plugin unchanged): ${sameSeen.same} of ${sameSeen.compared} screen(s) the same picture before and after; ${sameSeen.stray.length} of them by the stray bound (at most ${STRAY.max} pixel(s) over 3/255, none over ${STRAY.worst}/255): ${sameSeen.stray.join(', ') || 'none'}`);
-writeFileSync(join(out, 'report.json'), JSON.stringify({ fonts: { family: FAMILY, package: '@fontsource/rubik@5.2.5', weights: WEIGHTS, files: fontHashes }, results, sheetPortal: sheetPortal ? sheetPortal.rows : null, subjectDelete: subjectDelete ? subjectDelete.rows : null, consentScrim: consentScrim ? consentScrim.rows : null, authInset: authInset ? authInset.rows : null, cameraFirst: cameraFirst ? cameraFirst.rows : null, landingTwo: landingTwo ? landingTwo.rows : null }, null, 2) + '\n');
+writeFileSync(join(out, 'report.json'), JSON.stringify({ fonts: { family: FAMILY, package: '@fontsource/rubik@5.2.5', weights: WEIGHTS, files: fontHashes }, results, sheetPortal: sheetPortal ? sheetPortal.rows : null, subjectDelete: subjectDelete ? subjectDelete.rows : null, consentScrim: consentScrim ? consentScrim.rows : null, authInset: authInset ? authInset.rows : null, cameraFirst: cameraFirst ? cameraFirst.rows : null, landingTwo: landingTwo ? landingTwo.rows : null, accountPage: accountPage ? accountPage.rows : null }, null, 2) + '\n');
 console.log(`\nfonts: one static set on every page (${[...fontSets][0]}), ${Object.keys(fontHashes).length} files hashed`);
 console.log(`${failures} failure(s) on AFTER across ${JOBS.length} screens (${JOBS.length * 2} renders)`);
 process.exit(failures ? 1 : 0);

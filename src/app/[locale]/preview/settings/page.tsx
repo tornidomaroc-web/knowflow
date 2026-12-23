@@ -1,5 +1,4 @@
 import type { Metadata } from 'next'
-import type React from 'react'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { SettingsPanel } from '@/components/dashboard/SettingsPanel'
@@ -15,8 +14,11 @@ import { SUPPORT_EMAIL, withSupportEmail } from '@/lib/site'
 import { formatDate } from '@/lib/format-date'
 import { iapAllowed } from '@/lib/platform'
 import { currentShellVersion } from '@/lib/platform-server'
-import { IapProvider } from '@/components/iap/IapProvider'
-import { ProOfferCard } from '@/components/iap/ProOffer'
+import { PreviewIap } from '@/components/iap/PreviewIap'
+import { AiConsentProvider } from '@/components/ai-consent/AiConsentProvider'
+import { AiConsentCard } from '@/components/ai-consent/AiConsentCard'
+import { consentSignIn } from '@/lib/consent-events'
+import { accountPlan } from '@/lib/plans/account-plan'
 import { AppStoreDeleteNote, AppStoreManageCard } from '@/components/iap/AppStoreManage'
 
 /**
@@ -34,8 +36,13 @@ import { AppStoreDeleteNote, AppStoreManageCard } from '@/components/iap/AppStor
  * (`KnowFlowApp/2`) the page draws what shell 2 draws, as if the StoreKit
  * plugin answered: a free account gets the Pro offer card. `?plan=apple` is a
  * Pro bought in the app (R1: the App Store manage card instead of the Paddle
- * cancel card; R2: the delete card's App Store line), on every shell. Every
- * URL that existed before draws exactly what it drew.
+ * cancel card; R2: the delete card's App Store line), on every shell.
+ *
+ * The account page (2026-12-23): `?plan=cancelling` is Paddle Pro set to end,
+ * `?plan=both` Pro from Paddle and the App Store at once; the plan goes through
+ * the page's own accountPlan(). The AI permission card is drawn as given.
+ * `?iap=live` mounts shell 2's provider as the dashboard layout does, so the
+ * offer follows the real plugin (design-c check 63).
  *
  * Sign in with Apple (item 4f): `?account=apple` is an account with an Apple
  * identity whose server holds the Apple key. With `&delete=open` the delete
@@ -58,7 +65,7 @@ export default async function SettingsPreview({
   searchParams,
 }: {
   params: Promise<{ locale: string }>
-  searchParams: Promise<{ plan?: string; platform?: string; theme?: string; reminder?: string; account?: string; delete?: string }>
+  searchParams: Promise<{ plan?: string; platform?: string; theme?: string; reminder?: string; account?: string; delete?: string; iap?: string }>
 }) {
   if (process.env.VERCEL_ENV === 'production') notFound()
 
@@ -68,11 +75,19 @@ export default async function SettingsPreview({
   const t = useTranslation(safeLocale)
   const s = t.dashboard.settings
 
-  const { plan, platform, theme, reminder, account, delete: deleteView } = await searchParams
+  const { plan, platform, theme, reminder, account, delete: deleteView, iap: rawIap } = await searchParams
   const appleAccount = account === 'apple'
   const deleteState = deleteView === 'open' ? 'open' : deleteView === 'fallback' ? 'apple-fallback' : deleteView === 'done' ? 'apple-done' : undefined
-  const apple = plan === 'apple'
-  const isPro = plan === 'pro' || apple
+  const paddle = plan === 'pro' || plan === 'cancelling' || plan === 'both'
+  const apple = plan === 'apple' || plan === 'both'
+  const paddleEndsAt = '2026-10-25T00:00:00Z'
+  const view = accountPlan({
+    tier: paddle || apple ? 'pro' : 'free',
+    sources: { paddle, apple, paddleEndsAt: paddle ? paddleEndsAt : null },
+    cancelsAt: plan === 'cancelling' ? paddleEndsAt : null,
+  })
+  const { isPro } = view
+  const written = (iso: string | null) => (iso ? formatDate(iso, safeLocale) : null)
   const native = platform === 'native'
   // Shell 2 only, from the request's own user agent (the dashboard's reading).
   const iap = native && iapAllowed(await currentShellVersion())
@@ -90,8 +105,6 @@ export default async function SettingsPreview({
     themeLight: t.nav.themeLight,
     signOut: t.dashboard.nav.signOut,
   }
-
-  const renewsOn = formatDate('2026-10-25T00:00:00Z', safeLocale)
 
   return (
     <div className="min-h-screen">
@@ -112,13 +125,15 @@ export default async function SettingsPreview({
       </div>
 
       <PlatformProvider platform={native ? 'native' : 'web'}>
-      <MaybeIap on={iap} locale={safeLocale} offerLabel={t.dashboard.iap.offerButton}>
+      <AiConsentProvider initialConsented preview labels={t.dashboard.aiConsent} privacyHref={`/${safeLocale}/privacy`} signIn={consentSignIn(safeLocale, t.nav.signIn)}>
+      <PreviewIap on={iap} offer={!isPro} live={rawIap === 'live'} locale={safeLocale} offerLabel={t.dashboard.iap.offerButton}>
       <DashboardShell locale={safeLocale} email="student@example.com" isPro={isPro} labels={labels} activeNav="settings" platform={native ? 'native' : 'web'}>
         <SettingsPanel
           email="student@example.com"
           isPro={isPro}
-          renewsOn={isPro && !apple ? renewsOn : null}
-          cancelsOn={null}
+          renewsOn={written(view.renewsAt)}
+          cancelsOn={written(view.endsAt)}
+          twoSubscriptions={view.twoSubscriptions}
           upgradeHref={native ? null : `/${safeLocale}/pricing`}
           locale={safeLocale}
           pathname={`/${safeLocale}/preview/settings?${qs({})}`}
@@ -127,18 +142,7 @@ export default async function SettingsPreview({
           supportEmail={SUPPORT_EMAIL}
           labels={{
             title: s.title,
-            subtitle: native ? s.subtitleApp : s.subtitle,
-            account: s.account,
-            email: s.email,
-            plan: s.plan,
             free: s.free,
-            pro: s.pro,
-            freePlanDesc: s.freePlanDesc,
-            proPlanDesc: s.proPlanDesc,
-            renews: s.renews,
-            cancels: s.cancels,
-            upgrade: s.upgrade,
-            activeSubscription: s.activeSubscription,
             preferences: s.preferences,
             language: s.language,
             appearance: t.nav.appearance,
@@ -155,32 +159,24 @@ export default async function SettingsPreview({
           // Step Redesign-3: `?reminder=on` shows it switched on, its time read
           // in the page's language ("7:00 م" / "7:00 pm") beside the picker.
           reminderCard={native ? <StudyReminderCard labels={t.dashboard.studyReminder} locale={safeLocale} preview={reminder === 'on' ? 'on' : 'off'} /> : null}
+          consentCard={<AiConsentCard />}
           subscriptionCard={
-            apple ? (
-              <AppStoreManageCard labels={t.dashboard.iap} />
-            ) : isPro ? (
-              <CancelSubscriptionCard labels={withSupportEmail(s.cancelSubscription)} accessUntil={renewsOn} alreadyScheduled={false} />
+            isPro ? (
+              <>
+                {paddle ? <CancelSubscriptionCard labels={withSupportEmail(s.cancelSubscription)} accessUntil={written(view.paddleUntil)} alreadyScheduled={plan === 'cancelling'} /> : null}
+                {apple ? <AppStoreManageCard labels={t.dashboard.iap} /> : null}
+              </>
             ) : null
           }
           iapMarked={iap}
-          proOfferCard={iap && !isPro ? <ProOfferCard title={t.dashboard.iap.title} body={t.dashboard.iap.offerBody} button={t.dashboard.iap.offerButton} /> : undefined}
           signOutRow={<SignOutButton locale={safeLocale} label={t.dashboard.nav.signOut} variant="row" />}
           rateRow={<RateRow label={s.rate} description={s.rateDesc} />}
-          deleteCard={<DeleteAccountCard homeHref={`/${safeLocale}`} showBillingNote={isPro && !apple} labels={withSupportEmail(s.deleteAccount)} appleNote={apple ? <AppStoreDeleteNote labels={t.dashboard.iap} /> : undefined} {...(appleAccount ? { appleAccount: true, appleConfirm: true } : {})} {...(deleteState ? { previewState: deleteState } : {})} />}
+          deleteCard={<DeleteAccountCard homeHref={`/${safeLocale}`} showBillingNote={paddle} labels={withSupportEmail(s.deleteAccount)} appleNote={apple ? <AppStoreDeleteNote labels={t.dashboard.iap} /> : undefined} {...(appleAccount ? { appleAccount: true, appleConfirm: true } : {})} {...(deleteState ? { previewState: deleteState } : {})} />}
         />
       </DashboardShell>
-      </MaybeIap>
+      </PreviewIap>
+      </AiConsentProvider>
       </PlatformProvider>
     </div>
-  )
-}
-
-/** Shell 2's provider, as the dashboard layout mounts it; a bare fragment otherwise. */
-function MaybeIap({ on, locale, offerLabel, children }: { on: boolean; locale: string; offerLabel: string; children: React.ReactNode }) {
-  if (!on) return <>{children}</>
-  return (
-    <IapProvider userId="00000000-0000-4000-8000-000000000000" offer locale={locale} offerLabel={offerLabel} preview>
-      {children}
-    </IapProvider>
   )
 }

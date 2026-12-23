@@ -266,6 +266,15 @@ jobs:
       - name: Verify the way to Pro, the two limit offers and the paywall's events (commercial gap 2)
         run: node --experimental-strip-types scripts/verify-pro-entry.mjs
 
+      # The account page (2026-12-23): the plan first under the email in every
+      # state, whose date it prints, no purchase word or price in the app, the
+      # approved strings. Twelve planted faults come first and each MUST be
+      # caught by the check it names.
+      - name: Verify the account page proof fails on each planted fault
+        run: KF_ACCOUNT_PAGE_PLANT=all node --experimental-strip-types scripts/verify-account-page.mjs
+      - name: Verify the account page in every plan state
+        run: node --experimental-strip-types scripts/verify-account-page.mjs
+
       # HANDOFF_059 D3 item 3, the pure half: the subject-limit migration's
       # status lists, limits and SQLSTATE equal the TypeScript's, its shape
       # (VOLATILE, definer, the passthrough before the transaction lock before
@@ -1406,9 +1415,9 @@ jobs:
             echo "KF_REDRAW_PLANT=faults PASSED: the proof is blind to it"; cat plant.log; exit 1
           fi
           # A crash is NOT a caught plant: the run must reach its summary, and
-          # each of the three faults must fail its own check.
+          # each of the four faults must fail its own check.
           grep -qE ' passed, [1-9][0-9]* failed' plant.log || { echo "the planted run did not reach its summary"; cat plant.log; exit 1; }
-          for want in '(buy-home, ' '(approved-front, ' '(zone-soft, '; do
+          for want in '(buy-home, ' '(approved-front, ' '(zone-soft, ' '(cancel, '; do
             grep -F 'FAIL' plant.log | grep -qF "$want" || { echo "planted, and not caught: $want"; cat plant.log; exit 1; }
           done
           grep -E 'FAIL|passed,' plant.log
