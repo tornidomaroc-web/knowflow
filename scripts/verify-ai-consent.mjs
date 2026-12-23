@@ -50,7 +50,7 @@ const state = {
   user: null,
   doc: null,
   cachedQuiz: false,
-  calls: { limit: 0, docCount: 0, convoCount: 0, storage: 0, insert: 0, rpc: 0, ingest: 0, embed: 0, model: 0, fetch: 0 },
+  calls: { limit: 0, docCount: 0, storage: 0, insert: 0, rpc: 0, ingest: 0, embed: 0, model: 0, fetch: 0 },
 };
 globalThis.__aiConsentStub = state;
 
@@ -112,8 +112,7 @@ export async function enforceUploadLimit() {
 
 const LIMITS_SERVER_STUB = `
 export async function checkDocumentLimit() { globalThis.__aiConsentStub.calls.docCount++; return { allowed: true, limit: 99, tier: 'free' }; }
-export async function checkConversationLimit() { globalThis.__aiConsentStub.calls.convoCount++; return { allowed: true, limit: 99, tier: 'free' }; }
-export function conversationMonthWindow() { return { nextStart: new Date() }; }`;
+`;
 
 const INGESTION_STUB = `
 export function getServiceUrl() { globalThis.__aiConsentStub.calls.ingest++; return 'http://ingestion.invalid'; }
@@ -147,6 +146,8 @@ const DOC_STORAGE_STUB = `export async function storeOwnDocumentFile({ session, 
 registerHooks({
   resolve(spec, ctx, next) {
     // The AI allowance is proved by scripts/verify-ai-allowance.mjs; here it always allows and records nothing.
+    // Giving a question back is proved by scripts/verify-question-count.mjs; here it does nothing.
+    if (spec === '@/lib/question-count-server') return { url: inline("export async function giveBackQuestion() { return true; } export function usageDay() { return 'day'; }"), shortCircuit: true };
     if (spec === '@/lib/ai-allowance-server') return { url: inline('export async function checkAiAllowance() { return { allowed: true }; } export async function recordAiSpend() {}'), shortCircuit: true };
     if (spec === 'next/server') return { url: inline(NEXT_SERVER), shortCircuit: true };
     if (spec === '@/lib/page-photo-sweep') return { url: inline('export async function sweepStalePagePhotos() { return { inspected: 0, batches: 0, removed: 0 }; }'), shortCircuit: true };

@@ -184,7 +184,6 @@ for (const locale of ['en', 'ar']) {
   const lines = [];
   for (const tier of ['free', 'pro']) {
     for (const kind of ['query', 'upload', 'summary', 'quiz']) lines.push(lm.dailyLimitMessage(locale, kind, 10, tier, reset, now, 'native'));
-    lines.push(lm.monthlyConversationMessage(locale, 100, tier, reset, now, 'native'));
     lines.push(lm.subjectMaterialsMessage(locale, 10, tier, 'native'));
   }
   scan(`server refusals ${locale}`, `<p>${lines.join(' ')}</p>`);

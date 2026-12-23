@@ -131,6 +131,8 @@ const withTs = (base) => (/\.[a-z]+$/i.test(base) ? base : existsSync(base + '.t
 
 registerHooks({
   resolve(spec, ctx, next) {
+    // Giving a question back is proved by scripts/verify-question-count.mjs; here it does nothing.
+    if (spec === '@/lib/question-count-server') return { url: inline("export async function giveBackQuestion() { return true; } export function usageDay() { return 'day'; }"), shortCircuit: true };
     if (spec === '@/lib/ai-allowance-server') return { url: inline('export async function checkAiAllowance() { return { allowed: true }; } export async function recordAiSpend() {}'), shortCircuit: true };
     if (spec === 'next/server') return { url: inline(NEXT_SERVER), shortCircuit: true };
     if (spec === '@anthropic-ai/sdk') return { url: inline(ANTHROPIC_STUB), shortCircuit: true };

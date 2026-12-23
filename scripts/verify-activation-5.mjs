@@ -3,7 +3,7 @@
  * and #7): three ways a new student's first tries were wasted.
  *
  *  #6  Asking in a subject with no file Ask can answer from used a daily
- *      question and a monthly conversation and called the model. Now the
+ *      question and opened a conversation and called the model. Now the
  *      REAL `/api/agent` handler answers 409 `no_material` first: the
  *      `increment_usage` RPC is never called, no conversation is inserted,
  *      no embedding, no model call. A control subject with a ready file
@@ -182,7 +182,7 @@ if (has('src/lib/ask-material.ts')) {
     realError(`  ${label}: HTTP ${r.status} refusal=${r.refusal} questions +${a.q - b.q} conversations +${a.convos - b.convos} embeds +${a.embeds - b.embeds} model +${a.model - b.model}`);
     check(r.status === 409 && r.refusal === 'no_material', `${label}: must answer 409 no_material, got HTTP ${r.status} ${r.refusal}`);
     check(a.q === b.q, `${label}: the daily question counter moved (+${a.q - b.q})`);
-    check(a.convos === b.convos, `${label}: a conversation was inserted (the monthly count moved)`);
+    check(a.convos === b.convos, `${label}: a conversation was inserted`);
     check(a.msgs === b.msgs, `${label}: a message was stored`);
     check(a.embeds === b.embeds && a.model === b.model, `${label}: the embedding or the model was called`);
   }
@@ -198,7 +198,7 @@ if (has('src/lib/ask-material.ts')) {
   const src = read('src/app/api/agent/route.ts');
   const at = (s) => src.indexOf(s);
   const guard = at('hasAnswerableMaterial(');
-  check(guard > 0 && guard < at("enforceLimit(user.id, 'query'") && guard < at('checkConversationLimit(user.id)') && guard < at('embedQuery(message'), 'agent route: the no-material guard must run before the question counter, the conversation count and the embedding');
+  check(guard > 0 && guard < at("enforceLimit(user.id, 'query'") && guard < at('embedQuery(message'), 'agent route: the no-material guard must run before the question counter and the embedding');
   check(/\.eq\('status', 'ready'\)/.test(src.slice(guard - 600, guard)), "agent route: the guard must read the subject's ready rows");
   const box = read('src/components/agent/ChatBox.tsx');
   check(/NO_MATERIAL_REFUSAL/.test(box) && /subjectUploadHref\(safeLocale, kbId\)/.test(box), 'ChatBox: the no-material reply must show the way to the subject\'s upload tile');

@@ -1,11 +1,11 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import Anthropic from '@anthropic-ai/sdk';
-import { checkConversationLimit, conversationMonthWindow } from '@/lib/limits-server';
 import { enforceLimit } from '@/lib/rate-limit';
+import { giveBackQuestion } from '@/lib/question-count-server';
 import { resolveLocale, useTranslation as dictionaryFor, type Locale } from '@/lib/i18n';
 import { NO_MATERIAL_REFUSAL, hasAnswerableMaterial } from '@/lib/ask-material';
-import { monthlyConversationMessage, questionTooLongMessage } from '@/lib/limit-messages';
+import { questionTooLongMessage } from '@/lib/limit-messages';
 import { MAX_QUESTION_CHARS, QUESTION_TOO_LONG, questionChars } from '@/lib/question-cap';
 import { platformFromRequest } from '@/lib/platform';
 import { AI_CONSENT_REFUSAL, aiConsentRefusalMessage, hasAiConsent } from '@/lib/ai-consent';
@@ -148,6 +148,9 @@ function failedLine(locale: Locale): string {
 }
 
 async function handlePOST(request: Request) {
+  // Set once the question is counted: gives its place back, at most once, when
+  // it ends with no answer for a reason of ours (question-count-server.ts).
+  let notAnswered = async () => {};
   try {
     const { message, kb_id, conversation_id, locale } = await request.json();
     // Whitelisted server-side, exactly as /api/summarize does (register #27):
@@ -190,7 +193,7 @@ async function handlePOST(request: Request) {
     }
 
     // Activation 5 (cause #6): a subject with no file Ask can answer from is
-    // refused HERE, before the daily question counter, the monthly
+    // refused HERE, before the daily question counter, the new
     // conversation, the embedding and the model (src/lib/ask-material.ts).
     // "Answerable" is #129's rule (`isAnswerable`). RLS scopes the read, so a
     // subject that is not the caller's reads as empty and is refused the same
@@ -231,16 +234,10 @@ async function handlePOST(request: Request) {
     // embed/retrieve/Claude work. Returned as text/plain (not JSON) so the
     // streaming client renders the message cleanly while the status is a real 429.
     //
-    // Perf: the monthly conversation count is a read that does not depend on
-    // the daily counter, so it starts together with it. It still starts only
-    // after the material and allowance verdicts above, and its verdict is
-    // still applied after the daily counter's, exactly as before (a question
-    // refused for the month has been counted for the day, as it always was).
-    const platform = platformFromRequest(request);
-    const [limit, convoLimit] = await Promise.all([
-      enforceLimit(user.id, 'query', safeLocale, platform),
-      checkConversationLimit(user.id),
-    ]);
+    // It is the only count on Ask: a conversation, new or old, costs nothing of
+    // its own. Counted BEFORE the answer, which is what holds the limit when
+    // questions are sent together; given back below if no answer comes.
+    const limit = await enforceLimit(user.id, 'query', safeLocale, platformFromRequest(request));
     if (!limit.allowed) {
       return new Response(limit.error, {
         status: limit.status,
@@ -248,26 +245,12 @@ async function handlePOST(request: Request) {
       });
     }
 
-    if (!convoLimit.allowed) {
-      // Tier-correct: real per-tier monthly limit; only free users get the
-      // upgrade prompt (a Pro user is already on the top tier).
-      const message = monthlyConversationMessage(
-        safeLocale,
-        convoLimit.limit,
-        convoLimit.tier,
-        conversationMonthWindow().nextStart,
-        new Date(),
-        platform
-      );
-      const encoder = new TextEncoder();
-      const readable = new ReadableStream({
-        start(controller) {
-          controller.enqueue(encoder.encode(message));
-          controller.close();
-        },
-      });
-      return new Response(readable, { headers: { 'Content-Type': 'text/plain' } });
-    }
+    let counted = true;
+    notAnswered = async () => {
+      if (!counted) return;
+      counted = false;
+      await giveBackQuestion(user.id, limit.day);
+    };
 
     // 1. Embed the query and retrieve relevant chunks (RLS still applies because
     //    the RPC is SECURITY INVOKER).
@@ -403,7 +386,10 @@ async function handlePOST(request: Request) {
       if (newConvo) convoId = newConvo.id;
     }
 
-    if (!convoId) return NextResponse.json({ error: 'Failed to create conversation' }, { status: 500 });
+    if (!convoId) {
+      await notAnswered();
+      return NextResponse.json({ error: 'Failed to create conversation' }, { status: 500 });
+    }
 
     await supabase.from('messages').insert({ conversation_id: convoId, role: 'user', content: message });
 
@@ -465,6 +451,8 @@ async function handlePOST(request: Request) {
         // The refusal's category, when the stream names one (the SDK in use
         // types neither the `refusal` stop reason nor `stop_details`).
         let refusalCategory: string | null = null;
+        // False when the student was told it failed, for a reason of ours.
+        let answered = true;
         try {
           for await (const chunk of stream) {
             if (chunk.type === 'message_start') {
@@ -487,12 +475,7 @@ async function handlePOST(request: Request) {
           // P5.2 study event. This route's success point is NOT the `return new
           // Response(...)` below it: that hands back a ReadableStream with a 200 the
           // instant the stream OPENS, before Claude has emitted a single token. An
-          // emit there would fire for a question that then died mid-stream — and,
-          // worse, the conversation-limit branch ALSO returns a 200 text stream
-          // (carrying only "You've reached your monthly limit"), so a status-based
-          // gate would credit a study event to a student who was refused an answer.
-          // That branch returns early and never reaches this closure, which is
-          // exactly why the emit belongs here.
+          // emit there would fire for a question that then died mid-stream.
           //
           // So the real success point is here: the for-await drained without
           // throwing, meaning the model produced a complete answer that the student
@@ -508,9 +491,10 @@ async function handlePOST(request: Request) {
           // or half assistant message for a reopened conversation to show, and
           // no study event. The student gets the failure line in the stream,
           // after whatever text already arrived (it cannot be taken back: the
-          // 200 and the text are sent). The question stays counted, exactly as
-          // after any failure past the daily counter; the spend is recorded in
-          // `finally` below for what Anthropic billed.
+          // 200 and the text are sent). The question stays counted: the model
+          // read it and declined it, which is no fault of ours, and a refusal
+          // can be asked for at will. The spend is recorded in `finally` below
+          // for what Anthropic billed.
           if (stopReason === 'refusal') {
             const line = refusalLine(safeLocale);
             send(assistantMessage ? `
@@ -528,6 +512,7 @@ ${line}` : line);
           } else if (!assistantMessage.trim()) {
             // No text at all: nothing to store (an empty message draws an
             // empty card and breaks the conversation's next question).
+            answered = false;
             send(failedLine(safeLocale));
           } else {
             await recordStudyEvent(supabase, 'question_asked');
@@ -586,6 +571,7 @@ ${line}` : line);
           );
         } catch (error) {
           console.error('Stream error:', error);
+          answered = false;
           // Said in the stream, after whatever text arrived: the 200 is sent.
           // Not stored, like a refusal; a reopened conversation says it again
           // (src/lib/ask-failure.ts).
@@ -608,6 +594,8 @@ ${line}` : line);
             cache_read_tokens: cacheReadTokens,
             cache_write_tokens: cacheWriteTokens,
           }) : 0);
+          // Before the close: after it the host may freeze the function.
+          if (!answered) await notAnswered();
           try { controller.close(); } catch { /* the reader is gone */ }
         }
       },
@@ -622,6 +610,7 @@ ${line}` : line);
     });
   } catch (error) {
     console.error('Agent API error:', error);
+    await notAnswered();
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
   }
 }

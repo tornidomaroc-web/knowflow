@@ -7,8 +7,7 @@
  * the request (so the model id is the one the route actually sent) and returns
  * a chosen reply with a fixed `usage`. What is stubbed, and why that is honest:
  * `next/server` (a response reads as data), the Supabase server client (every
- * insert and update is recorded, never written), `enforceLimit` and the
- * monthly conversation check (both allow, and count their calls), the query
+ * insert and update is recorded, never written), `enforceLimit` (allows, counts its calls), the query
  * embedding, the study events (recorded) and `recordAiSpend` (recorded: this
  * is the figure the ledger would get). The price (src/lib/ai-allowance.ts),
  * the refusal billing rule (src/lib/page-reader.ts) and the dictionaries are
@@ -160,9 +159,10 @@ const STUBS = {
   '@anthropic-ai/sdk': ANTHROPIC_STUB,
   '@/lib/supabase/server': SUPABASE_STUB,
   '@/lib/rate-limit': `export async function enforceLimit() { globalThis.__modelPriceStub.counter++; return { allowed: true, count: 1 }; }`,
-  '@/lib/limits-server': `export async function checkConversationLimit() { return { allowed: true, limit: 999, tier: 'free' }; } export function conversationMonthWindow() { return { start: new Date(0), nextStart: new Date(0) }; }`,
   '@/lib/ingestion': `export async function embedQuery(_m, onTokens) { if (onTokens) onTokens(3); return [0]; }`,
   '@/lib/study-events': `export async function recordStudyEvent(_s, kind) { globalThis.__modelPriceStub.events.push(kind); }`,
+  // Giving a question back is proved by scripts/verify-question-count.mjs; here it does nothing.
+  '@/lib/question-count-server': `export async function giveBackQuestion() { return true; } export function usageDay() { return 'day'; }`,
   '@/lib/ai-allowance-server': `export async function checkAiAllowance() { return { allowed: true }; } export async function recordAiSpend(_u, kind, usd) { globalThis.__modelPriceStub.spend.push({ kind, usd }); }`,
 };
 

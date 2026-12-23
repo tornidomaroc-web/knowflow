@@ -454,9 +454,26 @@ jobs:
       - name: Verify the functions run next to the database and measure their wait (item 4j)
         run: node --experimental-strip-types scripts/verify-server-timing.mjs && node --experimental-strip-types scripts/verify-server-timing.mjs --self-test
 
+      # What a question costs a student (2026-12-22), against the REAL
+      # /api/agent and enforceLimit over an in-memory database: no cap on
+      # conversations, a question that ended with no answer is given back, and
+      # questions fired together never pass the day's limit. Seconds, no browser.
+      - name: Verify what a question costs a student, and that parallel questions cannot pass the day's limit
+        run: node --experimental-strip-types scripts/verify-question-count.mjs
+      - name: The same proof must FAIL on each planted fault
+        run: |
+          for pair in 'cap=A free, 150' 'counted=B a stream that died' 'refused=C ...and no failure' 'late=C free: 40 questions at once' 'blind=C ...and no failure'; do
+            plant="${pair%%=*}"; want="${pair#*=}"
+            if KF_QUESTION_COUNT_PLANT="$plant" node --experimental-strip-types scripts/verify-question-count.mjs > plant.log 2>&1; then
+              echo "$plant PASSED: the proof is blind to it"; cat plant.log; exit 1
+            fi
+            grep -qE ' passed, [1-9][0-9]* failed' plant.log || { echo "$plant did not reach its summary"; cat plant.log; exit 1; }
+            grep -F 'FAIL' plant.log | grep -qF "$want" || { echo "$plant was not caught by: $want"; cat plant.log; exit 1; }
+          done
+
       # Item 10, speed: the home page's reads and the Ask send's independent
       # reads start together (stubbed clients, start/resolve timeline); the
-      # auth, consent, material, allowance and daily/monthly limit checks still
+      # auth, consent, material, allowance and daily limit checks still
       # run before the work they guard; layout + home share one getUser.
       - name: Verify parallel server reads on home and Ask send (item 10)
         run: node --experimental-strip-types scripts/verify-perf-home-ask.mjs
@@ -1438,7 +1455,7 @@ jobs:
           # fault must fail its own check, and none because it did not run.
           grep -qE ' passed, [1-9][0-9]* failed' plant.log || { echo "the planted run did not reach its summary"; cat plant.log; exit 1; }
           if grep -q 'DID NOT RUN' plant.log; then echo "a planted scenario broke instead of failing"; cat plant.log; exit 1; fi
-          for want in '(route-fault)' '(host-fault)' '(dies)' '(reopened)' '(after-empty)' '(left)' '(crash)' '(crash-out)' '(cam-day)' '(cam-files)' '(cam-subjects)'; do
+          for want in '(route-fault)' '(host-fault)' '(dies)' '(silent)' '(reopened)' '(after-empty)' '(left)' '(crash)' '(crash-out)' '(cam-day)' '(cam-files)' '(cam-subjects)'; do
             grep -F 'FAIL' plant.log | grep -qF "$want" || { echo "planted, and not caught: $want"; cat plant.log; exit 1; }
           done
           grep -E 'FAIL|passed,' plant.log
