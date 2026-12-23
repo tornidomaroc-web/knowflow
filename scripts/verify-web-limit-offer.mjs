@@ -39,7 +39,7 @@ const ROOT = resolvePath(dirname(fileURLToPath(import.meta.url)), '..');
 const PLANTS = {
   'offer-gone': { file: 'src/components/iap/WebOffer.tsx', from: 'return web && web.offer ? web : null;', to: 'return null;', want: 'the refusal button links to /en/pricing' },
   'offer-to-pro': { file: 'src/components/iap/WebOffer.tsx', from: 'return web && web.offer ? web : null;', to: 'return web;', want: 'a Pro student is shown no offer' },
-  'card-on-web': { file: 'src/components/iap/ProOffer.tsx', from: 'if (web) return null;', to: '', want: 'no Settings card' },
+  'card-lost': { file: 'src/components/dashboard/PlanCard.tsx', from: "const web = surface === 'web' && upgradeHref;", to: 'const web = false;', want: "Settings' plan card leads to" },
   'false-pro-line': { file: 'src/lib/limit-messages.ts', from: 'SAME_ON_BOTH_PLANS.includes(kind) ?', to: 'false ?', want: 'the summary refusal names no plan' },
   'open-redirect': { file: 'src/lib/auth/next-path.ts', from: "return value === 'pricing' && purchaseLinksAllowed(platform) ? value : null;", to: 'return (value || null) as NextKey | null;', want: 'is dropped' },
   'next-in-app': { file: 'src/lib/auth/next-path.ts', from: "value === 'pricing' && purchaseLinksAllowed(platform)", to: "value === 'pricing'", want: 'inside a shell there is no return target' },
@@ -51,6 +51,7 @@ const PLANTS = {
   'pro-pays-again': { file: 'src/components/plans/ProCheckout.tsx', from: "if (data.error === 'already_pro') {", to: "if (data.error === 'never') {", want: "the checkout's 409 draws the line" },
   'paid-reload': { file: 'src/components/plans/ProCheckout.tsx', from: "else if (paidLately(data.session.user.id)) setStatus('paid');", to: '', want: 'a reload after paying does not sell again' },
   'header-dead-end': { file: 'src/components/layout/SiteHeader.tsx', from: 'if (live) setSignedIn(!!data.session);', to: '', want: 'signed in on /pricing: the way to the dashboard' },
+  'pro-note-holds': { file: 'src/lib/paid-note.ts', from: "write(userId, 'pro')", to: "write(userId, 'paid')", want: 'that Pro has ended since' },
   'paid-twice': { file: 'src/components/plans/ProCheckout.tsx', from: "if (String(event.name) === 'checkout.completed') setStatus('paid');", to: '', want: 'after a completed payment the button is off' },
 };
 const SELF = fileURLToPath(import.meta.url);
@@ -60,6 +61,7 @@ installTsxHooks(ROOT, {
   'next/server': `export * from 'next/server.js';`,
   'next/navigation': `export function useRouter() { return { push(h) { globalThis.__kfW.pushed.push(h); }, refresh() { globalThis.__kfW.refreshed = true; }, replace() {} }; } export function usePathname() { return globalThis.__tsxHooksPathname ?? '/'; } export function useParams() { return { locale: 'en' }; } export function notFound() { throw new Error('notFound'); } export function redirect() { throw new Error('redirect'); }`,
   '@paddle/paddle-js': `export async function initializePaddle(o) { globalThis.__kfW.paddle = o; return globalThis.__kfW.noPaddle ? undefined : { Checkout: { open: (x) => globalThis.__kfW.opened.push(x) } }; }`,
+  '@/lib/use-redraw': `export function useRedraw() { return () => { globalThis.__kfW.redrawn = true; }; }`,
   '@/lib/supabase/client': `
 export function createClient() {
   const w = globalThis.__kfW;
@@ -125,6 +127,7 @@ const PP = await load('src/components/platform/PlatformProvider.tsx');
 console.log('\nA. A limit on the web leads to /pricing');
 const WO = await load('src/components/iap/WebOffer.tsx');
 const PO = await load('src/components/iap/ProOffer.tsx');
+const PC = await load('src/components/dashboard/PlanCard.tsx');
 const web = (el, { locale = 'en', offer = true } = {}) =>
   renderToStaticMarkup(h(PP.PlatformProvider, { platform: 'web' }, WO ? h(WO.WebOfferProvider, { web: { offer, locale, label: DICT[locale].dashboard.iap.offerButton } }, el) : el));
 for (const locale of ['en', 'ar']) {
@@ -138,13 +141,14 @@ for (const locale of ['en', 'ar']) {
   }
   const none = [h(PO.ProOfferButton, { from: 'refusal-ask' }), h(PO.ProLimitOffer, { kind: 'subjects' }), h(PO.ProLimitOffer, { kind: 'files' })].map((el) => web(el, { locale, offer: false })).join('');
   check(none === '', `${locale}: a Pro student is shown no offer (${none.length} chars)`);
-  const card = web(h(PO.ProOfferCard, { title: L.title, body: L.offerBody, button: L.offerButton }), { locale });
+  const card = web(h(PC.PlanCard, { locale, surface: 'web', isPro: false, renewsOn: null, cancelsOn: null, twoSubscriptions: false, upgradeHref: `/${locale}/pricing` }), { locale });
   const home = web(h(PO.HomeProOffer, { title: L.title, body: L.offerBody, button: L.offerButton }), { locale });
-  check(card === '' && home === '', `${locale}: no Settings card and no home row on the web (they have their own Upgrade)`);
+  check((card.match(/<a\b/g) || []).length === 1 && card.includes(`href="/${locale}/pricing"`) && !/data-kf-iap|data-kf-web-offer|dashboard\/pro/.test(card), `${locale}: Settings' plan card leads to /${locale}/pricing once, by its own Upgrade`);
+  check(home === '', `${locale}: no home row on the web (the home has its own Upgrade)`);
 }
 {
   const layout = read('src/app/[locale]/dashboard/layout.tsx');
-  check(/<WebOfferProvider web=\{purchaseLinksAllowed\(platform\) \? \{ offer: !isPro, locale: safeLocale, label: t\.dashboard\.iap\.offerButton \} : null\}>/.test(layout), 'the dashboard hands the offer to the web only, and to a student who is not Pro');
+  check(/<WebOfferProvider web=\{purchaseLinksAllowed\(platform\) \? \{ offer: !isPro, locale: safeLocale, label: t\.dashboard\.iap\.offerButton, userId: user\.id \} : null\}>/.test(layout), 'the dashboard hands the offer to the web only, and to a student who is not Pro');
 }
 
 // ── B. The day's summaries and quizzes ─────────────────────────────────────
@@ -409,6 +413,12 @@ console.log('\nG. The Pro button');
   again = await run({ keep: true, tier: 'pro' });
   check(again.drawn().pro, 'the note never hides that the account is Pro');
   store.clear();
+  // Pro found, not paid for: the note tells the dashboard, and never holds the button once that Pro has ended.
+  await run({ tier: 'pro' });
+  check(/^u \d+ pro$/.test(store.get('kf-paid') ?? ''), `an account found Pro leaves the dashboard its note (${store.get('kf-paid')})`);
+  again = await run({ keep: true });
+  check(again.drawn().words === 'BUY' && !again.drawn().el.props.disabled, `that Pro has ended since: the student can buy again (${again.drawn().words})`);
+  store.clear();
   r = paid;
   globalThis.fetch = async () => Response.json({ tier: r.world.tier });
   globalThis.setTimeout = (f) => { timers.push(f); return timers.length; };
@@ -420,7 +430,7 @@ console.log('\nG. The Pro button');
   for (let i = 0; i < 3 && timers.length; i++) { await timers.shift()(); await settle(); }
   globalThis.setTimeout = realTimeout;
   check(r.drawn().pro, 'and once the plan says Pro, the line is drawn');
-  check(globalThis.__kfW.refreshed === true, 'and the screens kept from before are drawn again, so no offer is left under a Pro limit');
+  check(globalThis.__kfW.redrawn === true && !globalThis.__kfW.refreshed, 'and the screens kept from before are drawn again, so no offer is left under a Pro limit');
   r = await run({ noPaddle: true });
   await r.press();
   check(r.drawn().words.startsWith('UNAVAILABLE') && !r.drawn().el.props.disabled, `Paddle's script did not load: the student is told, not left with a button that does nothing (${r.drawn().words})`);

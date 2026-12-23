@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { Sparkles } from 'lucide-react';
 import type { Locale } from '@/lib/i18n';
 import { Ring } from '@/components/ui/Ring';
+import { UntilPaid } from '@/components/iap/WebOffer';
 import {
   ClayArrow,
   ClayAnswer,
@@ -327,6 +328,7 @@ export function StudentHome({
                 exists only where it can be bought). On the web, and for a Pro
                 student anywhere, the pill stays. */}
             {(isPro || upgradeHref) && (
+              <UntilPaid>
               <span
                 {...(iapMarked && isPro ? { 'data-kf-iap': 'status' } : {})}
                 className={
@@ -338,6 +340,7 @@ export function StudentHome({
                 <Sparkles className="h-3.5 w-3.5" />
                 {labels.planName}
               </span>
+              </UntilPaid>
             )}
           </div>
           {/* The student's initial on a gold clay coin, not a hamburger: the
@@ -431,6 +434,7 @@ export function StudentHome({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-base font-extrabold text-foreground">{labels.planTitle}</h2>
             {!isPro && upgradeHref && (
+              <UntilPaid>
               <Link
                 href={upgradeHref}
                 className="kf-pill pressable inline-flex items-center gap-1.5 rounded-full px-3.5 text-xs font-bold text-accent"
@@ -438,6 +442,7 @@ export function StudentHome({
                 <Sparkles className="h-3.5 w-3.5" />
                 {labels.upgradeCta}
               </Link>
+              </UntilPaid>
             )}
           </div>
           {/* ONE row of three equal columns (the owner's review, 2026-11-04: two

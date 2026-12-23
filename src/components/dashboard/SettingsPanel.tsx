@@ -5,6 +5,7 @@ import { ClayFile, ClayHelp, ClayMail, ClayShield, ClaySliders } from '@/compone
 import { ClaySectionTitle } from '@/components/clay/ClaySectionTitle';
 import { LanguageSegment } from '@/components/dashboard/LanguageSegment';
 import { LinkRow } from '@/components/dashboard/LinkRow';
+import { UntilPaid } from '@/components/iap/WebOffer';
 import { PlanCard } from '@/components/dashboard/PlanCard';
 import type { Locale } from '@/lib/i18n';
 
@@ -116,7 +117,7 @@ export function SettingsPanel({
             </div>
             {/* The web only: "Free" names a tier, which the app may not (3.1.3(f)). */}
             {!isPro && upgradeHref && (
-              <span data-kf-plan-free="" className="kf-pill shrink-0 rounded-full px-3 py-1 text-xs font-bold text-muted-foreground">{labels.free}</span>
+              <UntilPaid><span data-kf-plan-free="" className="kf-pill shrink-0 rounded-full px-3 py-1 text-xs font-bold text-muted-foreground">{labels.free}</span></UntilPaid>
             )}
           </div>
         </header>

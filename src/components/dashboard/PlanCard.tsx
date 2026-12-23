@@ -3,6 +3,7 @@ import { LatinText } from '@/components/ui/LatinText';
 import { ClayStar } from '@/components/clay/ClayIcons';
 import { useTranslation, type Locale } from '@/lib/i18n';
 import { planFigures } from '@/lib/plans/plan-figures';
+import { UntilPaid } from '@/components/iap/WebOffer';
 import { cn } from '@/lib/utils';
 import { SeeProLink, StoreOffer } from './PlanCardStore';
 
@@ -142,5 +143,5 @@ export function PlanCard({ locale, surface, isPro, renewsOn, cancelsOn, twoSubsc
       </div>
     </section>
   );
-  return web ? offer : <StoreOffer>{offer}</StoreOffer>;
+  return web ? <UntilPaid>{offer}</UntilPaid> : <StoreOffer>{offer}</StoreOffer>;
 }

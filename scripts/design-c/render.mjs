@@ -647,7 +647,7 @@ const CONSENT48_RELEASED = consentScreens(add, { APP, SAFARI }, SCREENS);
 console.log(`check 22, released on purpose (the consent PR, new screens): ${CONSENT48_RELEASED.length} screen(s): ${CONSENT48_RELEASED.join(', ') || 'none'}`);
 // The account page (accountpage.mjs, checks 62 and 63): the states no screen drew before, for every generic check
 // (contrast, 44 pt targets, line ends). Its release of the Settings screens from check 22 is gone: main draws the new
-// page now, so main's own picture is the one to hold them to, these states included.
+// page now. These states are held to main's picture, and so is every app-shell Settings screen (below).
 {
   const APP2 = `${SAFARI} KnowFlowApp/2`;
   const S = 'preview/settings';

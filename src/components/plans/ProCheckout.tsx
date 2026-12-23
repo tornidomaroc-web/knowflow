@@ -2,10 +2,11 @@
 import { useState, useEffect, useRef } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { initializePaddle, Paddle, Environments } from '@paddle/paddle-js';
-import { useRouter } from 'next/navigation';
 import type { Locale } from '@/lib/i18n';
 import { withNext } from '@/lib/auth/next-path';
 import { keepTogetherPricing } from '@/lib/keep-together';
+import { notePaid, notePro, paidLately, readsPro, untilPro } from '@/lib/paid-note';
+import { useRedraw } from '@/lib/use-redraw';
 
 export type ProCheckoutLabels = {
   button: string;
@@ -17,42 +18,6 @@ export type ProCheckoutLabels = {
   /** Read in the button's place by an account that is already Pro. */
   active: string;
 };
-
-/** Whether the signed-in account is Pro. Any failure is "no": the button stays, and the checkout API asks again. */
-async function readsPro(): Promise<boolean> {
-  try {
-    const res = await fetch('/api/entitlement', { cache: 'no-store' });
-    return res.ok && (await res.json())?.tier === 'pro';
-  } catch {
-    return false;
-  }
-}
-
-/** After a payment the plan is asked for every 3 s for a minute (the webhook usually takes seconds), then every 15 s. */
-const PAID_POLL_MS = 3000;
-const PAID_POLLS = 20;
-const PAID_SLOW_MS = 15000;
-
-/**
- * This browser's note that THIS account has just paid, so a reload or a second
- * tab does not sell again while Paddle's webhook is on its way. It only ever
- * keeps the button off, for ten minutes at most; it never says anyone is Pro.
- * Storage can be refused (a private window): the note is then simply absent.
- */
-const PAID_NOTE = 'kf-paid';
-const PAID_NOTE_MS = 10 * 60 * 1000;
-function notePaid(userId: string) {
-  try { localStorage.setItem(PAID_NOTE, `${userId} ${Date.now()}`); } catch { /* see above */ }
-}
-function paidLately(userId: string): boolean {
-  try {
-    const [who, at] = (localStorage.getItem(PAID_NOTE) ?? '').split(' ');
-    const age = Date.now() - Number(at);
-    return who === userId && age >= 0 && age < PAID_NOTE_MS;
-  } catch {
-    return false;
-  }
-}
 
 /**
  * The Pro card's button on /pricing: Paddle's overlay checkout. The page is a
@@ -101,7 +66,7 @@ export function ProCheckout({
   const paddle = useRef<Paddle | undefined>(undefined);
   const payer = useRef<string | null>(null);
   const preview = initial !== undefined;
-  const router = useRouter();
+  const redraw = useRedraw();
 
   useEffect(() => {
     if (preview) return;
@@ -112,7 +77,11 @@ export function ProCheckout({
       if (!data.session) return;
       const pro = await readsPro();
       if (!live) return;
-      if (pro) setStatus('pro');
+      if (pro) {
+        setStatus('pro');
+        // Pro from the App Store or another device: the dashboard this tab drew earlier may still say Free.
+        notePro(data.session.user.id);
+      }
       else if (paidLately(data.session.user.id)) setStatus('paid');
     })().catch(() => {});
     return () => { live = false; };
@@ -120,20 +89,13 @@ export function ProCheckout({
 
   useEffect(() => {
     if (status !== 'paid') return;
-    let live = true;
-    let timer: ReturnType<typeof setTimeout>;
-    const ask = async (left: number) => {
-      const pro = await readsPro();
-      if (!live) return;
-      if (pro) {
-        setStatus('pro');
-        // The dashboard the student came from is kept by the router as it was drawn for a Free student.
-        router.refresh();
-      } else timer = setTimeout(() => ask(left - 1), left > 1 ? PAID_POLL_MS : PAID_SLOW_MS);
-    };
-    timer = setTimeout(() => ask(PAID_POLLS), PAID_POLL_MS);
-    return () => { live = false; clearTimeout(timer); };
-  }, [status, router]);
+    return untilPro(() => {
+      setStatus('pro');
+      // The dashboard the student came from is kept by the router as it was drawn for a Free student. This lasts while
+      // they stay here; for one who leaves first, the dashboard asks for itself (WebOffer.tsx, PaidSync).
+      redraw();
+    });
+  }, [status, redraw]);
 
   /**
    * The BROWSER half of the Paddle environment. `src/lib/paddle.ts` made the
@@ -247,6 +209,7 @@ export function ProCheckout({
 
             if (data.error === 'already_pro') {
               setStatus('pro');
+              notePro(user.id);
               return;
             }
 

@@ -94,7 +94,7 @@ export default async function DashboardLayout({
       )}
       {/* The web's way to Pro under a limit Pro raises: the web only. A shell
           is handed null, so neither the address nor the words are sent to it. */}
-      <WebOfferProvider web={purchaseLinksAllowed(platform) ? { offer: !isPro, locale: safeLocale, label: t.dashboard.iap.offerButton } : null}>
+      <WebOfferProvider web={purchaseLinksAllowed(platform) ? { offer: !isPro, locale: safeLocale, label: t.dashboard.iap.offerButton, userId: user.id } : null}>
       {/* In-app Pro (iOS 1.1, item 4d): shell 2 on only. The web and build 8
           render the tree they rendered before, with no provider at all. */}
       {iapAllowed(shell) ? (

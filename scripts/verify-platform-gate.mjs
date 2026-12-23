@@ -250,12 +250,12 @@ for (const locale of ['en', 'ar']) {
 // ── 4. The web's offer at a limit never reaches a shell ────────────────────────
 {
   const { WebOfferProvider } = await load('src/components/iap/WebOffer.tsx');
-  const { ProOfferButton, ProLimitOffer, ProOfferCard } = await load('src/components/iap/ProOffer.tsx');
+  const { ProOfferButton, ProLimitOffer } = await load('src/components/iap/ProOffer.tsx');
   const { IapProvider } = await load('src/components/iap/IapProvider.tsx');
   const h = React.createElement;
   for (const [locale, dict] of [['en', en], ['ar', ar]]) {
     const L = dict.dashboard.iap;
-    const surfaces = [h(ProOfferButton, { key: 1, from: 'refusal-ask' }), h(ProLimitOffer, { key: 2, kind: 'subjects' }), h(ProLimitOffer, { key: 3, kind: 'files' }), h(ProOfferCard, { key: 4, title: L.title, body: L.offerBody, button: L.offerButton })];
+    const surfaces = [h(ProOfferButton, { key: 1, from: 'refusal-ask' }), h(ProLimitOffer, { key: 2, kind: 'subjects' }), h(ProLimitOffer, { key: 3, kind: 'files' })];
     const draw = (p, shell, inner) => renderToStaticMarkup(h(PlatformProvider, { platform: p, shell }, h(WebOfferProvider, { web: { offer: true, locale, label: L.offerButton } }, inner)));
     const iap = (preview) => h(IapProvider, { userId: 'u', offer: true, locale, offerLabel: L.offerButton, preview, sync: false }, ...surfaces);
     const web = draw('web', 0, surfaces);
