@@ -986,3 +986,9 @@ body:has(> [data-kf-apple-done-page]) > :not([data-kf-apple-done-page]) { displa
 html:not([data-kf-store]) [data-kf-home-pro]:not([data-kf-home-pro-preview]) {
   display: none;
 }
+/* The same rule for Settings' plan offer (PlanCardStore.tsx StoreOffer) and
+   for its place in the loading screen: there from the first frame on the iOS
+   app, and nothing at all where the plugin does not answer. */
+html:not([data-kf-store]) [data-kf-plan-offer]:not([data-kf-plan-offer-preview]) {
+  display: none;
+}

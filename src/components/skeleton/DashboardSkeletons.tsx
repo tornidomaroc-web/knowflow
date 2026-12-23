@@ -315,42 +315,38 @@ export function AskSkeleton() {
   );
 }
 
-/** Settings (SettingsPanel): title, account, preferences, then the app's reminder or the web's plan. */
+/**
+ * Settings (SettingsPanel): title and email, the plan (PlanCard), preferences,
+ * then the app's reminder. The plan's place is drawn where a card will come:
+ * on the web, and in the iOS app under the offer's own rule (globals.css,
+ * [data-kf-plan-offer]), so the Android shell and build 8 show none.
+ */
 export function SettingsSkeleton() {
   const web = usePlatform() === 'web';
   return (
     <Region route="settings" className="max-w-3xl space-y-6">
       <header>
         <Title bone="h-8 w-40" />
-        <Line box="mt-1 h-5" bone="h-3 w-56 max-w-full" />
+        <div className="mt-3 flex items-center gap-3">
+          <Bone className="h-11 w-11 shrink-0" />
+          <Line box="h-5 min-w-0 flex-1" bone="h-3.5 w-48 max-w-full" />
+        </div>
       </header>
-      <div className="kf-card p-5">
-        <SectionTitle bone="h-4 w-24" />
-        <div className="mt-4 flex items-center gap-4">
-          <Bone className="h-12 w-12 shrink-0" />
-          <span aria-hidden="true" className="min-w-0 flex-1">
-            <Line box="h-4" bone="h-2.5 w-12" />
-            <Line box="h-5" bone="h-3.5 w-48 max-w-full" />
-          </span>
+      <div className="kf-ask rounded-[1.5rem] p-5 md:grid md:grid-cols-2 md:gap-x-8 md:p-7" data-kf-plan-offer={web ? undefined : ''}>
+        <div className="md:self-center">
+          <Line ask box="h-7" bone="h-4 w-40" />
+          <Line ask box="mt-2 h-5" bone="h-3 w-52 max-w-full" />
         </div>
-        <div className="mt-3 flex min-h-[3.5rem] items-center gap-3 py-2">
-          <Bone className="h-9 w-9 shrink-0 !rounded-lg" />
-          <Line box="h-5 flex-1" bone="h-3.5 w-24" />
+        <div className="mt-4 space-y-3 md:mt-0">
+          {[0, 1, 2, 3, 4].map((i) => (
+            <Line key={i} ask box="h-8" bone={i ? 'h-3.5 w-full' : 'h-3 w-2/5 ms-auto'} />
+          ))}
         </div>
+        <Bone ask className={cn('mt-4 h-12 w-full md:col-start-1 md:w-44', web && 'mt-[3.75rem] md:mt-4')} />
       </div>
-      {web ? (
-        <div className="kf-card p-5">
-          <SectionTitle bone="h-4 w-16" />
-          <div className="kf-tile mt-4 rounded-xl p-4">
-            <Line box="h-6" bone="h-4 w-16" />
-            <Line box="mt-1 h-5" bone="h-3 w-4/5" />
-          </div>
-          <Bone className="mt-4 h-11 w-full !rounded-xl sm:w-40" />
-        </div>
-      ) : null}
       <div className="kf-card p-5">
         <SectionTitle bone="h-4 w-28" />
-        <div className="mt-4 space-y-4">
+        <div className="mt-4 grid gap-4 md:grid-cols-2">
           {[0, 1].map((i) => (
             <div key={i} className="flex flex-col gap-2">
               <Line box="h-5" bone="h-3.5 w-24" />

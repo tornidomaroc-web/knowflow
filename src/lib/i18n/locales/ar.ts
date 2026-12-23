@@ -592,11 +592,14 @@ export const ar: Translation = {
       plan: "الباقة",
       free: "مجاني",
       pro: "احترافي",
-      renews: "تتجدد في",
+      renews: "يتجدد في",
       upgrade: "انتقل إلى الاحترافي",
       activeSubscription: "اشتراك نشط",
       privacyPolicy: "سياسة الخصوصية",
       cancels: "ينتهي في",
+      // The account page (2026-12-23): APPROVED, docs/copy/ARABIC_STRINGS_app_v24.md.
+      now: "الآن",
+      twoSubscriptions: "لديك اشتراكان في الاحترافي، ويكفيك واحد منهما.",
       cancelSubscription: {
         heading: "الاشتراك",
         description: "أوقف التجديد التلقائي لاشتراكك.",

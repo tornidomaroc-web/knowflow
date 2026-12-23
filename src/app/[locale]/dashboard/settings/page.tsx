@@ -16,9 +16,9 @@ import { Locale, useTranslation, resolveLocale } from '@/lib/i18n'
 import { SUPPORT_EMAIL, withSupportEmail } from '@/lib/site'
 import { iapAllowed, purchaseLinksAllowed } from '@/lib/platform'
 import { currentPlatform, currentShellVersion } from '@/lib/platform-server'
-import { ProOfferCard } from '@/components/iap/ProOffer'
 import { AppStoreDeleteNote, AppStoreManageCard } from '@/components/iap/AppStoreManage'
 import { formatDate } from '@/lib/format-date'
+import { accountPlan } from '@/lib/plans/account-plan'
 import { appleConfirmConfigured } from '@/lib/auth/apple-revoke'
 import { logPageTiming, startPageTiming } from '@/lib/server-timing'
 
@@ -40,20 +40,14 @@ export default async function SettingsPage({
 
   // Derive entitlement via getEntitlement (single source of truth), not a raw
   // subscription.status === 'pro' check: the webhook now writes faithful Paddle
-  // statuses, so === 'pro' would show paying users as free. expiresAt is the
-  // current_period_end when pro, else null. maybeSingle inside getEntitlement
-  // also avoids the throw for users with no subscription row.
+  // statuses, so === 'pro' would show paying users as free.
   //
   // In-app Pro (#337, R1): the same read also says WHERE Pro comes from. A Pro
   // that is Apple's alone is managed in the App Store, so it gets no Paddle
   // cancel card, no Paddle round trip, and no "Renews" date (the App Store
   // owns the renewal; this table does not know whether auto-renew is on).
-  const { entitlement: { tier, expiresAt }, sources } = await getEntitlementDetail(user.id)
-  const isPro = tier === 'pro'
-  const appleOnly = isPro && sources.apple && !sources.paddle
-  const renewsOn = expiresAt && !appleOnly
-    ? formatDate(expiresAt, safeLocale)
-    : null
+  const { entitlement: { tier }, sources } = await getEntitlementDetail(user.id)
+  const askPaddle = tier === 'pro' && !(sources.apple && !sources.paddle)
 
   // Asked of PADDLE, not of our table, because our table has no column for it
   // and adding one was refused: Paddle already knows, and a second copy is a
@@ -66,10 +60,11 @@ export default async function SettingsPage({
   // their email address is worth more than one that fails closed on a billing
   // read. Only asked when the user is actually Pro; a free user has nothing
   // scheduled and should not cost a Paddle round trip on every render.
-  const cancelsAt = isPro && !appleOnly ? await readScheduledCancellation(supabase, paddleClient, user.id) : null
-  const cancelsOn = cancelsAt
-    ? formatDate(cancelsAt, safeLocale)
-    : null
+  const cancelsAt = askPaddle ? await readScheduledCancellation(supabase, paddleClient, user.id) : null
+  // Which date each line prints, and whose it is (src/lib/plans/account-plan.ts).
+  const plan = accountPlan({ tier, sources, cancelsAt })
+  const { isPro, appleOnly } = plan
+  const written = (iso: string | null) => (iso ? formatDate(iso, safeLocale) : null)
 
   const s = t.dashboard.settings
   // The study reminder is the app's alone (src/lib/study-reminder.ts); the
@@ -90,8 +85,9 @@ export default async function SettingsPage({
     <SettingsPanel
       email={user.email || ''}
       isPro={isPro}
-      renewsOn={renewsOn}
-      cancelsOn={cancelsOn}
+      renewsOn={written(plan.renewsAt)}
+      cancelsOn={written(plan.endsAt)}
+      twoSubscriptions={plan.twoSubscriptions}
       // Apple 3.1.1(a): inside the app the plan card is status only. The
       // platform is read from this request (src/lib/platform.ts), which also
       // keeps this page rendered per request rather than cached.
@@ -105,19 +101,7 @@ export default async function SettingsPage({
       supportEmail={SUPPORT_EMAIL}
       labels={{
         title: s.title,
-        // Step Wording-1: inside the app no plan is shown, so none is named.
-        subtitle: purchaseLinksAllowed(platform) ? s.subtitle : s.subtitleApp,
-        account: s.account,
-        email: s.email,
-        plan: s.plan,
         free: s.free,
-        pro: s.pro,
-        freePlanDesc: s.freePlanDesc,
-        proPlanDesc: s.proPlanDesc,
-        renews: s.renews,
-        cancels: s.cancels,
-        upgrade: s.upgrade,
-        activeSubscription: s.activeSubscription,
         preferences: s.preferences,
         language: s.language,
         appearance: t.nav.appearance,
@@ -129,9 +113,6 @@ export default async function SettingsPage({
         support: s.support,
         supportDesc: s.supportDesc,
       }}
-      // ABOVE the delete card, deliberately. Register #70 is that the only way
-      // to stop being billed was to destroy the account; a customer looking for
-      // the gentler exit must meet it before the destructive one, not after.
       // STORE_PATH.md S3(a): the daily reminder lives on the phone, so the web
       // never renders it; the card also hides itself in an app build without
       // the plugin.
@@ -141,6 +122,9 @@ export default async function SettingsPage({
         ) : null
       }
       consentCard={<AiConsentCard />}
+      // Under the plan, far ABOVE the delete card, deliberately. Register #70 is
+      // that the only way to stop being billed was to destroy the account; a
+      // customer looking for the gentler exit must meet it first.
       subscriptionCard={
         appleOnly ? (
           <AppStoreManageCard labels={t.dashboard.iap} />
@@ -148,7 +132,7 @@ export default async function SettingsPage({
           <>
             <CancelSubscriptionCard
               labels={withSupportEmail(s.cancelSubscription)}
-              accessUntil={cancelsOn ?? renewsOn}
+              accessUntil={written(plan.paddleUntil)}
               alreadyScheduled={Boolean(cancelsAt)}
             />
             {/* Pro from both sources: the Paddle card for Paddle's part, the
@@ -157,13 +141,10 @@ export default async function SettingsPage({
           </>
         ) : null
       }
-      // Shell 2, a free account: the offer card in the plan card's place. It
-      // shows only once the StoreKit plugin answers (the Android shell also
+      // Shell 2: a free account gets the App Store offer in the plan's place,
+      // drawn only where the StoreKit plugin answers (the Android shell also
       // says KnowFlowApp/2 and has none).
       iapMarked={iap}
-      proOfferCard={iap && !isPro ? (
-        <ProOfferCard title={t.dashboard.iap.title} body={t.dashboard.iap.offerBody} button={t.dashboard.iap.offerButton} />
-      ) : undefined}
       signOutRow={<SignOutButton locale={safeLocale} label={t.dashboard.nav.signOut} variant="row" />}
       // In-app rating (item 4h): Apple's write-review link, drawn only once the
       // KnowFlowReview plugin answers (src/components/review/RateRow.tsx).

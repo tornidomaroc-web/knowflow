@@ -108,7 +108,7 @@ if (i18n && PP && IP && PO) {
     return po.slice(at, next < 0 ? po.length : next);
   };
   const asksRule = /const \{ visible[^}]*\} = useOfferVisible\(\);\n(?:  const t = [^\n]*\n)?  if \(!visible\) return null;/;
-  check((po.match(new RegExp(asksRule.source, 'g')) || []).length === 3 && ['ProOfferButton', 'ProOfferCard', 'ProLimitOffer'].every((n) => asksRule.test(body(n))), 'the three other entries (refusal button, Settings card, limit) still ask the one rule, useOfferVisible, first (unchanged)');
+  check((po.match(new RegExp(asksRule.source, 'g')) || []).length === 2 && ['ProOfferButton', 'ProLimitOffer'].every((n) => asksRule.test(body(n))), 'the two refusal entries (the button and the limit) still ask the one rule, useOfferVisible, first (unchanged)');
   check(/if \(!iap \|\| !iap\.offer\) return \{ visible: false/.test(po) && /visible: !!call \|\| !!iap\.preview/.test(po), 'the rule: the provider exists (shell 2), the account is not Pro, the store plugin answers');
   const hp = body('HomeProOffer');
   check(hp !== '' && !hp.includes('useOfferVisible') && /const iap = useIap\(\);\n  const \{ call, ready \} = useStore\(\);\n[\s\S]*?\n  if \(!iap \|\| !iap\.offer\) return null;\n  if \(ready && !call && !iap\.preview\) return null;/.test(hp), 'HomeProOffer does not wait for the plugin: it renders on iap.offer (server markup included) and goes only after mount, when the plugin did not answer, outside a preview');
@@ -166,7 +166,7 @@ section('A2. The home\'s Pro row is decided before first paint: the head script 
   const storeAt = head.indexOf('<script dangerouslySetInnerHTML={{ __html: STORE_BOOT_SCRIPT }} />');
   check(/^import \{ STORE_BOOT_SCRIPT \} from '@\/lib\/iap\/bridge';$/m.test(layout) && themeAt >= 0 && storeAt > themeAt && (layout.match(/STORE_BOOT_SCRIPT/g) || []).length === 2, "[locale]/layout.tsx inlines STORE_BOOT_SCRIPT in <head>, once, after THEME_BOOT_SCRIPT (before any markup paints)");
   const css = read('src/app/globals.css').replace(/\/\*[\s\S]*?\*\//g, '');
-  check(/(^|\n)html:not\(\[data-kf-store\]\) \[data-kf-home-pro\]:not\(\[data-kf-home-pro-preview\]\) \{\n  display: none;\n\}/.test(css) && (css.match(/data-kf-store/g) || []).length === 2 && (css.match(/(^|\n)html\[data-kf-store\]:not\(\[data-kf-keyboard="fields"\]\) \.kf-site\[data-kf-kb-page\] > form \{/g) || []).length === 1 && (css.match(/data-kf-home-pro-preview/g) || []).length === 1, 'globals.css carries exactly the gate: html:not([data-kf-store]) [data-kf-home-pro]:not([data-kf-home-pro-preview]) { display: none; }, and the only other rule naming the attribute is the sign-in pages\' top inset (verify-safe-areas.mjs holds it)');
+  check(/(^|\n)html:not\(\[data-kf-store\]\) \[data-kf-home-pro\]:not\(\[data-kf-home-pro-preview\]\) \{\n  display: none;\n\}/.test(css) && /(^|\n)html:not\(\[data-kf-store\]\) \[data-kf-plan-offer\]:not\(\[data-kf-plan-offer-preview\]\) \{\n  display: none;\n\}/.test(css) && (css.match(/data-kf-store/g) || []).length === 3 && (css.match(/(^|\n)html\[data-kf-store\]:not\(\[data-kf-keyboard="fields"\]\) \.kf-site\[data-kf-kb-page\] > form \{/g) || []).length === 1 && (css.match(/data-kf-home-pro-preview/g) || []).length === 1, 'globals.css carries exactly the gate: html:not([data-kf-store]) [data-kf-home-pro]:not([data-kf-home-pro-preview]) { display: none; }, the same for Settings\' plan offer (verify-account-page.mjs), and the only other rule naming the attribute is the sign-in pages\' top inset (verify-safe-areas.mjs holds it)');
   {
     // React never RENDERS data-kf-store (the boot script owns it, as data-theme); HomeProOffer may only set it as a
     // floor, once, after mount, when the plugin answered and the attribute is missing (the boot script missed it).
@@ -395,7 +395,7 @@ if (RP && EV) {
   check(/if \(preview\) return;\n[\s\S]*?const report: IapReport \| undefined = pro \? undefined :/.test(pw), 'the preview paywall and an account that is already Pro report nothing');
   check(/report\?\.\('products_unavailable', 'no-plugin'\)/.test(pw) && /if \(report && !opened\.current\) \{\n\s*opened\.current = true;\n\s*report\('paywall_opened'\);/.test(pw), 'paywall_opened is sent once a visit; a paywall with no store plugin says so');
   const po = read('src/components/iap/ProOffer.tsx');
-  for (const from of ['settings', 'home']) check(po.includes(`onClick={() => noteIapSource('${from}')}`), `the ${from} link notes its place`);
+  for (const [from, src] of [['settings', read('src/components/dashboard/PlanCardStore.tsx')], ['home', po]]) check(src.includes(`onClick={() => noteIapSource('${from}')}`), `the ${from} link notes its place`);
   check(po.includes('onClick={() => noteIapSource(from)}') && po.includes("noteIapSource(kind === 'subjects' ? 'limit-subjects' : 'limit-files')"), 'the refusal button and the limit offer note theirs');
   check(!/dashboard\/pro\?/.test(po) && /return `\/\$\{locale\}\/dashboard\/pro`;/.test(po), "the paywall's address is unchanged and carries nothing");
 }

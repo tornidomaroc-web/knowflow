@@ -1,29 +1,16 @@
-import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { Sparkles } from 'lucide-react';
-import { Badge, Card, buttonVariants } from '@/components/ui';
+import { Card } from '@/components/ui';
 import { ThemeToggle } from '@/components/layout/ThemeToggle';
-import { ClayAccount, ClayFile, ClayHelp, ClayMail, ClayShield, ClaySliders, ClayStar } from '@/components/clay/ClayIcons';
+import { ClayFile, ClayHelp, ClayMail, ClayShield, ClaySliders } from '@/components/clay/ClayIcons';
 import { ClaySectionTitle } from '@/components/clay/ClaySectionTitle';
 import { LanguageSegment } from '@/components/dashboard/LanguageSegment';
 import { LinkRow } from '@/components/dashboard/LinkRow';
+import { PlanCard } from '@/components/dashboard/PlanCard';
 import type { Locale } from '@/lib/i18n';
-import { cn } from '@/lib/utils';
 
 export interface SettingsPanelLabels {
   title: string;
-  subtitle: string;
-  account: string;
-  email: string;
-  plan: string;
   free: string;
-  pro: string;
-  freePlanDesc: string;
-  proPlanDesc: string;
-  renews: string;
-  cancels: string;
-  upgrade: string;
-  activeSubscription: string;
   preferences: string;
   language: string;
   appearance: string;
@@ -41,6 +28,9 @@ export interface SettingsPanelProps {
   isPro: boolean;
   renewsOn: string | null;
   cancelsOn: string | null;
+  /** Pro from Paddle and from the App Store at once, neither set to end (src/lib/plans/account-plan.ts). */
+  twoSubscriptions?: boolean;
+  /** /pricing on the web; null inside the app. */
   upgradeHref: string | null;
   locale: Locale;
   pathname: string;
@@ -52,22 +42,16 @@ export interface SettingsPanelProps {
   consentCard?: ReactNode;
   subscriptionCard?: ReactNode;
   /**
-   * In-app Pro (iOS 1.1, item 4d): the app's offer card, shell 2 and a free
-   * account only (the page decides), in the plan card's place. It renders
-   * nothing until the StoreKit plugin answers (src/components/iap/ProOffer.tsx).
-   */
-  proOfferCard?: ReactNode;
-  /**
-   * Shell 2 (iapAllowed): the plan card's Pro status and the subscription
-   * card are purchase management, so they sit inside elements marked
-   * data-kf-iap, the only place the shell-2 wording rule lets those words
-   * stand (scripts/lib/app-wording.mjs, KF_PURCHASE_SRC). Build 8 and the web
-   * render exactly as before.
+   * Shell 2 (iapAllowed). The plan card and the subscription cards are then
+   * inside elements marked data-kf-iap, the only place the shell-2 wording
+   * rule lets their words stand (scripts/lib/app-wording.mjs,
+   * KF_PURCHASE_SRC), and a free account gets the App Store offer. Build 8
+   * and the web carry no marker.
    */
   iapMarked?: boolean;
   deleteCard: ReactNode;
   /**
-   * Step Redesign-2: the sign-out row in the Account card. The app has no top
+   * Step Redesign-2: the sign-out row, in a card of its own above the delete card. The app has no top
    * bar any more, so this is where it signs out; the web shows it too (its
    * sidebar and top bar keep theirs). A client component, handed in by the
    * page as the delete card is, so this panel stays renderable on the server.
@@ -84,16 +68,18 @@ export interface SettingsPanelProps {
 }
 
 /**
- * The Settings screen (register #46). Every section is a card with an icon
- * tile; Step Redesign-2 gives it the large title, the clay cards and the
- * Account card's sign-out row, and keeps the plan card for the web and for a
- * Pro student only (Apple 3.1.3(f)).
+ * The Settings screen (register #46), in the owner's order of 2026-12-23: who
+ * the student is, THE PLAN (PlanCard), how a subscription is managed, then the
+ * choices, the permission, help, and the two ways out last. Inside the app a
+ * free student sees a plan only where the App Store can sell it (Apple
+ * 3.1.3(f)); a Pro student sees the status everywhere.
  */
 export function SettingsPanel({
   email,
   isPro,
   renewsOn,
   cancelsOn,
+  twoSubscriptions = false,
   upgradeHref,
   locale,
   pathname,
@@ -104,7 +90,6 @@ export function SettingsPanel({
   reminderCard,
   consentCard,
   subscriptionCard,
-  proOfferCard,
   iapMarked = false,
   deleteCard,
   signOutRow,
@@ -120,74 +105,33 @@ export function SettingsPanel({
       <div className="max-w-3xl space-y-6 [text-wrap:balance]">
         <header>
           <h1 className="kf-title text-2xl font-bold text-foreground md:text-3xl">{labels.title}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">{labels.subtitle}</p>
-        </header>
-
-        {/* ── Account ── */}
-        <Card className="rise p-5">
-          <ClaySectionTitle icon={<ClayAccount />}>{labels.account}</ClaySectionTitle>
-          <div className="mt-4 flex items-center gap-4">
-            <span
-              aria-hidden="true"
-              className="kf-chip inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-primary-subtle text-lg font-bold text-primary"
-            >
+          <div className="mt-3 flex items-center gap-3">
+            <span aria-hidden="true" className="kf-avatar inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-lg font-bold">
               {initial}
             </span>
-            <div className="min-w-0">
-              <p className="text-xs text-muted-foreground">{labels.email}</p>
-              <p className="truncate text-sm font-medium text-foreground" dir="ltr">
+            <div className="min-w-0 flex-1">
+              <p data-kf-account-email="" dir="ltr" className="w-fit max-w-full truncate text-sm font-medium text-foreground">
                 {email}
               </p>
             </div>
-          </div>
-          {/* Design "C", PR 3: no hairline between the address and the sign-out
-              row; the space and the row's own pill separate them. */}
-          {signOutRow && <div className="mt-3">{signOutRow}</div>}
-        </Card>
-
-        {/* ── Plan ── Apple 3.1.3(f), measured in the simulator 2026-10-08: inside
-            the app a free student gets no plan card (its "Free" names a tier
-            that exists only where it can be bought). A Pro student keeps it
-            everywhere: the renewal and cancellation status is management, not
-            a call to action. */}
-        {(isPro || upgradeHref) && (
-        <Card className="p-5" {...(iapMarked ? { 'data-kf-iap': 'status' } : {})}>
-          <div className="flex items-center justify-between gap-3">
-            <ClaySectionTitle icon={<ClayStar />}>{labels.plan}</ClaySectionTitle>
-            <Badge variant={isPro ? 'primary' : 'neutral'}>{isPro ? labels.pro : labels.free}</Badge>
-          </div>
-          <div className="kf-tile mt-4 rounded-xl bg-raised p-4">
-            <p className="text-base font-semibold text-foreground">{isPro ? labels.pro : labels.free}</p>
-            <p className="mt-1 text-sm text-muted-foreground">{isPro ? labels.proPlanDesc : labels.freePlanDesc}</p>
-            {isPro && cancelsOn && (
-              <p className="mt-3 text-xs text-muted-foreground">
-                {labels.cancels} {cancelsOn}
-              </p>
-            )}
-            {isPro && !cancelsOn && (
-              <p className="mt-3 text-xs text-muted-foreground">
-                {/* Suppressed once a cancellation is scheduled: "Active subscription"
-                    beside "Cancels on" reads as a contradiction. */}
-                <span className="font-medium text-success">{labels.activeSubscription}</span>
-                {renewsOn && (
-                  <>
-                    {' · '}
-                    {labels.renews} {renewsOn}
-                  </>
-                )}
-              </p>
+            {/* The web only: "Free" names a tier, which the app may not (3.1.3(f)). */}
+            {!isPro && upgradeHref && (
+              <span data-kf-plan-free="" className="kf-pill shrink-0 rounded-full px-3 py-1 text-xs font-bold text-muted-foreground">{labels.free}</span>
             )}
           </div>
-          {!isPro && upgradeHref && (
-            <Link href={upgradeHref} className={cn(buttonVariants({ variant: 'primary' }), 'mt-4 w-full sm:w-auto')}>
-              <Sparkles className="h-4 w-4" />
-              {labels.upgrade}
-            </Link>
-          )}
-        </Card>
-        )}
+        </header>
 
-        {!isPro && !upgradeHref && proOfferCard}
+        <PlanCard
+          locale={locale}
+          surface={upgradeHref ? 'web' : iapMarked ? 'store' : 'plain'}
+          isPro={isPro}
+          renewsOn={renewsOn}
+          cancelsOn={cancelsOn}
+          twoSubscriptions={twoSubscriptions}
+          upgradeHref={upgradeHref}
+        />
+
+        {iapMarked && subscriptionCard ? <div data-kf-iap="subscription" className="space-y-6">{subscriptionCard}</div> : subscriptionCard}
 
         {/* ── Preferences (design "C", PR 2, Prefs.dc.html): the clay sliders and
             the section's name, then each choice as two equal options in a
@@ -196,7 +140,7 @@ export function SettingsPanel({
             kf-theme cookie (ThemeToggle). ── */}
         <Card className="p-5">
           <ClaySectionTitle icon={<ClaySliders />}>{labels.preferences}</ClaySectionTitle>
-          <div className="mt-4 space-y-4">
+          <div className="mt-4 grid gap-4 md:grid-cols-2">
             <PreferenceRow label={labels.language}>
               <LanguageSegment locale={locale} pathname={pathname} label={labels.language} />
             </PreferenceRow>
@@ -209,8 +153,6 @@ export function SettingsPanel({
         {reminderCard}
 
         {consentCard}
-
-        {iapMarked && subscriptionCard ? <div data-kf-iap="subscription" className="space-y-6">{subscriptionCard}</div> : subscriptionCard}
 
         {/* ── Help and legal. Apple 5.1.1(i): the privacy policy must be reachable
             inside the app; the terms and a support address belong beside it. ── */}
@@ -227,6 +169,8 @@ export function SettingsPanel({
             {rateRow}
           </ul>
         </Card>
+
+        {signOutRow && <Card className="px-5 py-2">{signOutRow}</Card>}
 
         {deleteCard}
       </div>

@@ -2,6 +2,9 @@
 
 import { useState } from 'react';
 import { Button, Card } from '@/components/ui';
+import { ClaySectionTitle } from '@/components/clay/ClaySectionTitle';
+import { ClayClock } from '@/components/clay/ClayIcons';
+import { useRedraw } from '@/lib/use-redraw';
 import { useSingleFlight } from '@/lib/use-single-flight';
 import { usePlatform } from '@/components/platform/PlatformProvider';
 
@@ -76,6 +79,7 @@ export function CancelSubscriptionCard({
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [reference, setReference] = useState<string | null>(null);
+  const redraw = useRedraw();
 
   // Item 4j: one press, one request (src/lib/single-flight.ts); `busy` is
   // React state and cannot stop a second press that lands before it commits.
@@ -98,12 +102,15 @@ export function CancelSubscriptionCard({
 
     if (response.ok) {
       // No navigation and no reload: unlike deletion, the session is still
-      // valid and the page is still theirs. The card simply states what now
-      // happens, and the next natural page load picks up the scheduled state
-      // from Paddle.
+      // valid and the page is still theirs. The card states what now happens
+      // at once, and the page is asked for again so that the plan card above
+      // it stops saying "Renews". Only here: after a PARTIAL cancellation the
+      // page would read "scheduled" from Paddle and take away this card's
+      // error and its way to try the rest again.
       setDone(true);
       setOpen(false);
       setBusy(false);
+      redraw();
       return;
     }
 
@@ -141,10 +148,8 @@ export function CancelSubscriptionCard({
   const scheduled = alreadyScheduled || done;
 
   return (
-    <Card className="p-6">
-      <h2 className="mb-4 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-        {labels.heading}
-      </h2>
+    <Card data-kf-cancel-card={scheduled ? 'scheduled' : 'open'} className="p-5">
+      <ClaySectionTitle icon={<ClayClock width={36} height={36} />} className="mb-3">{labels.heading}</ClaySectionTitle>
 
       {scheduled ? (
         <p className="text-sm text-foreground">

@@ -27,7 +27,7 @@ name: design-c
 # minutes measured), and builds the WHOLE screen list exactly as one machine
 # did. Eight then render one slice each (a round-robin over the job names in
 # code-point order, about 205 screens), and the ninth runs the six passes
-# that are not screens (checks 38, 39, 48, 52, 53 and 54 to 61). Every screen's before and after stay on
+# that are not screens (checks 38, 39, 48, 52, 53, 54 to 61, 62 and 63). Every screen's before and after stay on
 # one machine, in one Chrome, in today's order, so each per-screen check,
 # check 22's pixel compare and its bound included, is exactly today's. Each
 # shard composes its own side-by-sides and uploads its renders and its

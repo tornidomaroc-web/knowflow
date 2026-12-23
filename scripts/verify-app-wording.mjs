@@ -120,7 +120,8 @@ for (const locale of ['en', 'ar']) {
 
   // Settings, in full, as src/app/[locale]/dashboard/settings/page.tsx builds it
   // for the reviewer inside the app: not Pro, no upgrade link, no cancellable
-  // subscription, so no plan card, no cancel card and no billing line.
+  // subscription, so no plan card, no cancel card and no billing line (build 8;
+  // shell 2's marked offer is verify-iap-app.mjs's and verify-account-page.mjs's).
   globalThis.__tsxHooksPathname = `/${locale}/dashboard/settings`;
   const s = t.dashboard.settings;
   const { SettingsPanel } = await load('src/components/dashboard/SettingsPanel.tsx');
@@ -129,15 +130,12 @@ for (const locale of ['en', 'ar']) {
   const { AiConsentCard } = await load('src/components/ai-consent/AiConsentCard.tsx');
   const { AiConsentProvider } = await load('src/components/ai-consent/AiConsentProvider.tsx');
   const settingsSrc = readFileSync(resolvePath(ROOT, 'src/app/[locale]/dashboard/settings/page.tsx'), 'utf8');
-  check(/subtitle: purchaseLinksAllowed\(platform\) \? s\.subtitle : s\.subtitleApp/.test(settingsSrc), 'the Settings page no longer gives the app subtitleApp');
   // Item 4j (region): the read may sit just above the JSX so the page's timing line counts it.
   check(/showBillingNote=\{await deletionWouldCancelBilling\(supabase, user\.id\)\}/.test(settingsSrc) ||
     (/const showBillingNote = await deletionWouldCancelBilling\(supabase, user\.id\)/.test(settingsSrc) && /showBillingNote=\{showBillingNote\}/.test(settingsSrc)),
     'the Settings page no longer gates the billing line on a cancellable subscription');
   const labels = {
-    title: s.title, subtitle: s.subtitleApp, account: s.account, email: s.email, plan: s.plan, free: s.free, pro: s.pro,
-    freePlanDesc: s.freePlanDesc, proPlanDesc: s.proPlanDesc, renews: s.renews, cancels: s.cancels, upgrade: s.upgrade,
-    activeSubscription: s.activeSubscription, preferences: s.preferences, language: s.language, appearance: t.nav.appearance,
+    title: s.title, free: s.free, preferences: s.preferences, language: s.language, appearance: t.nav.appearance,
     themeDark: t.nav.themeDark, themeLight: t.nav.themeLight, helpLegal: s.helpLegal, privacyPolicy: s.privacyPolicy,
     terms: s.terms, support: s.support, supportDesc: s.supportDesc,
   };
@@ -233,13 +231,14 @@ const GATED = {
   'dashboard.newKb.errorLimitFree': 'web only: the app shows errorLimitApp',
   'dashboard.newKb.errorLimitUpgrade': 'web only: appended where purchaseLinksAllowed',
   'dashboard.newKb.errorLimitPro': 'web only since Step Wording-1: the app shows errorLimitApp',
-  'dashboard.settings.subtitle': 'web only: the app shows subtitleApp',
-  'dashboard.settings.freePlanDesc': 'web only: the plan card needs isPro or an upgrade link',
-  'dashboard.settings.plan': 'web, or Pro: the plan card',
-  'dashboard.settings.free': 'web only: the plan card for a free student',
-  'dashboard.settings.pro': 'Pro only, or the web',
+  'dashboard.settings.subtitle': 'not drawn since the account page of 2026-12-23',
+  'dashboard.settings.freePlanDesc': 'not drawn since the account page of 2026-12-23',
+  'dashboard.settings.plan': 'not drawn since the account page of 2026-12-23',
+  'dashboard.settings.free': 'web only: the label beside the email needs the upgrade link (SettingsPanel)',
+  'dashboard.settings.pro': 'not drawn since the account page of 2026-12-23',
   'dashboard.settings.upgrade': 'web only: the plan card button',
-  'dashboard.settings.activeSubscription': 'Pro only: the plan card status line',
+  'dashboard.settings.activeSubscription': 'not drawn since the account page of 2026-12-23',
+  'dashboard.settings.twoSubscriptions': 'Pro only: the plan card, on the web or inside data-kf-iap in shell 2; never in build 8 (PlanCard)',
   'dashboard.settings.cancelSubscription.': 'Pro only: the cancel card renders under isPro',
   'dashboard.settings.deleteAccount.billingNote': 'only with a cancellable subscription row (deletionWouldCancelBilling)',
   'dashboard.settings.deleteAccount.errorBillingCanceled': 'only after a deletion that cancelled a subscription (api/account, stage orphaned)',

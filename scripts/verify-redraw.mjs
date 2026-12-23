@@ -2,7 +2,8 @@
  * Executable proof that a screen the student has just changed IS DRAWN AGAIN,
  * on the production build, without a reload: Pro after a purchase, a restore
  * or a launch sync; the home after a subject is deleted, renamed or its files
- * change; the streak once the time zone is known.
+ * change; the streak once the time zone is known; Settings after the student
+ * cancels a Paddle subscription.
  *
  * WHY. On Next 15.5 the answer to a bare router.refresh() can arrive in full
  * and never be drawn (src/lib/use-redraw.ts, PR #404), and a refresh still on
@@ -19,6 +20,9 @@
  *     puts the apple_subscriptions row the real route writes. The route itself
  *     is held by verify-apple-iap's own proof.
  *   - Supabase: the few reads these screens make, from memory (no container).
+ *   - POST /api/account/subscription/cancel: the subscription is set to end.
+ *     PADDLE ITSELF: the app's own read of it (readScheduledCancellation, the
+ *     real SDK) is sent to this file; a request to Paddle never leaves.
  *   - DELETE /api/subjects/[id] and /api/documents/[id]: the rows go away.
  * NOT REACHED: StoreKit, Apple, the Capacitor shell, a phone, Paddle, any AI.
  *
@@ -27,7 +31,7 @@
  * hands the answer over in another shape, and with it the fault does not show.
  *
  * PLANT (KF_REDRAW_PLANT=faults): the source is changed for the build and put
- * back; three faults at once, each of which must fail the check it names.
+ * back; four faults at once, each of which must fail the check it names.
  *
  * SAFETY: refuses to run where an .env file could give the server a real key,
  * and drops every such variable from the server's environment.
@@ -65,6 +69,8 @@ const PLANTS = {
     // itself: whether that is drawn is a matter of chance (2 of 7 lost on a
     // quiet machine, 22 of 24 on a busy one), so the browser cannot be asked
     // to catch it every time. BARE, below, refuses it in the source instead.
+    // A cancelled subscription goes on saying "Renews" above the card that says it is cancelled.
+    ['src/components/dashboard/CancelSubscriptionCard.tsx', '      setBusy(false);\n      redraw();\n', '      setBusy(false);\n'],
     ['src/components/dashboard/TimeZoneSync.tsx', '    redraw();\n  }, [redraw]);', '  }, [redraw]);'],
   ],
 };
@@ -143,6 +149,7 @@ const worldOfCookie = (h) => worlds.get(/kf_proof=([0-9a-f-]{36})/.exec(h ?? '')
 
 function rows(w, table) {
   if (table === 'apple_subscriptions') return w.pro ? [{ user_id: w.id, status: 'active', expires_at: new Date(Date.now() + 864e5 * 30).toISOString() }] : [];
+  if (table === 'subscriptions') return w.paddle ? [{ user_id: w.id, paddle_subscription_id: `sub_${w.id}`, status: 'active', current_period_end: w.paddleEnd }] : [];
   return w[table] ?? [];
 }
 /** The PostgREST these screens use: eq, in, lt, lte, order, limit, count, one object, PATCH. */
@@ -180,6 +187,9 @@ function native(w, { method, options }) {
 }
 const hold = (w) => { const tx = { jws: 'stub.jws.stub', transactionId: '1' }; w.held = [tx]; return tx; };
 
+/** Run in the app's process before anything else: a request to Paddle comes to this server instead. */
+const PADDLE_HERE = `const real = globalThis.fetch; globalThis.fetch = (u, o) => { const s = String(u?.url ?? u); return s.startsWith('https://') && new URL(s).hostname.endsWith('paddle.com') ? real('${APP}/__paddle' + new URL(s).pathname, { method: o?.method }) : real(u, o); };`;
+
 const server = createServer(async (req, res) => {
   const json = (status, body, headers = {}) => { res.writeHead(status, { 'content-type': 'application/json', ...headers }); res.end(req.method === 'HEAD' ? undefined : JSON.stringify(body)); };
   try {
@@ -195,8 +205,17 @@ const server = createServer(async (req, res) => {
       const w = worldOfToken(req.headers.authorization ?? '');
       return w ? json(...rest(w, req, url, body)) : json(200, []);
     }
+    // What the app's own Paddle client reads (PADDLE_HERE sends it to this server).
+    const sub = /^\/__paddle\/subscriptions\/sub_([0-9a-f-]{36})$/.exec(url.pathname);
+    if (sub && req.method === 'GET') {
+      const p = worlds.get(sub[1]);
+      if (!p) return json(404, { error: { code: 'not_found' } });
+      return json(200, { data: { id: `sub_${p.id}`, status: 'active', items: [], billing_cycle: { interval: 'month', frequency: 1 }, next_billed_at: p.cancelled ? null : p.paddleEnd, scheduled_change: p.cancelled ? { action: 'cancel', effective_at: p.paddleEnd, resume_at: null } : null }, meta: { request_id: 'stub' } });
+    }
+    if (url.pathname.startsWith('/__paddle')) { strays.push(`Paddle ${req.method} ${url.pathname}`); return json(500, {}); }
     const w = worldOfCookie(req.headers.cookie);
     if (w && req.method !== 'GET') {
+      if (url.pathname === '/api/account/subscription/cancel' && req.method === 'POST') { w.cancelled = true; return json(200, { success: true }); }
       if (url.pathname === '/__native') return json(200, native(w, JSON.parse(body)));
       if (url.pathname === '/api/apple/iap/verify') {
         w.verified += 1;
@@ -242,7 +261,7 @@ async function student(shape) {
   const now = new Date().toISOString();
   const doc = (n) => ({ id: randomUUID(), kb_id: kb, filename: `File ${n}.pdf`, file_type: 'pdf', status: 'ready', embedding_status: 'ready', chunk_count: 3, summary: null, summary_generated_at: null, pages_total: null, pages_no_text: null, is_sample: false, created_at: now });
   const w = {
-    id, kb, pro: false, held: [], calls: [], asked: [], verified: 0, purchase: 'purchased', verify: 'pro', delay: 0, pieces: false, ...shape,
+    id, kb, pro: false, paddle: false, cancelled: false, paddleEnd: new Date(Date.now() + 864e5 * 20).toISOString(), held: [], calls: [], asked: [], verified: 0, purchase: 'purchased', verify: 'pro', delay: 0, pieces: false, ...shape,
     knowledge_bases: [{ id: kb, user_id: id, name: 'Biology', description: '', language: 'both', icon: null, created_at: now }],
     documents: [doc(1), doc(2)],
     study_events: [{ user_id: id, occurred_at: now }],
@@ -314,6 +333,7 @@ const SCENARIOS = {
   'approved-front': ['a pending purchase is approved while the app is in the background: Pro when it comes back', async (s) => { s.w.purchase = 'pending'; await open(s); await paywall(s); await press(s, 'buy', 'pending'); await tab(s, HOME); await sleep(800); hold(s.w); await front(s); return homePro(s); }],
   'unverified-front': ['a purchase the server could not verify, verified when the app comes back', async (s) => { s.w.verify = 'down'; await open(s); await paywall(s); await press(s, 'buy', 'verify-failed'); await tab(s, HOME); await sleep(800); s.w.verify = 'pro'; await front(s); return homePro(s); }],
   'delete': ['a subject is deleted: the home is without it', async (s) => { await open(s); await subject(s); await remove(s); await s.page.waitForURL(APP + HOME); return homeWithout(s); }],
+  'cancel': ['a Paddle subscription is cancelled in Settings: the plan card says when it ends, not that it renews', async (s) => { await open(s, SETTINGS); await s.page.waitForSelector('[data-kf-plan-date="renews"]'); await s.page.click('[data-kf-cancel-card] button'); await s.page.locator('[data-kf-cancel-card] button').first().click(); return drawn(s, () => !!document.querySelector('[data-kf-plan-date="ends"]') && !document.querySelector('[data-kf-plan-date="renews"]') && document.querySelector('[data-kf-cancel-card]')?.getAttribute('data-kf-cancel-card') === 'scheduled'); }, { paddle: true }],
   'zone': ['the first home, opened: the streak is counted once the zone is known', async (s) => { await open(s); return drawn(s, () => document.querySelector('[data-kf-streak]')?.getAttribute('data-kf-streak') === 'lit'); }, { noZone: true }],
   'zone-soft': ['the first home, reached inside the app: the same', async (s) => { await open(s, SETTINGS); await tab(s, HOME); return drawn(s, () => document.querySelector('[data-kf-streak]')?.getAttribute('data-kf-streak') === 'lit'); }, { noZone: true }],
   'rename-home': ['a subject is renamed, then Home: the new name', async (s) => { await open(s); await subject(s); await rename(s); await tab(s, HOME); return homeNames(s, 'Chemistry'); }],
@@ -354,7 +374,7 @@ async function pool(jobs, width) {
 await build();
 await new Promise((ok) => server.listen(PORT, '127.0.0.1', ok));
 let appLog = '';
-app = spawn(process.execPath, [NEXT, 'start', '-p', String(NEXT_PORT), '-H', '127.0.0.1'], { cwd: ROOT, env: PUBLIC, stdio: ['ignore', 'pipe', 'pipe'] });
+app = spawn(process.execPath, [NEXT, 'start', '-p', String(NEXT_PORT), '-H', '127.0.0.1'], { cwd: ROOT, env: { ...PUBLIC, NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(PADDLE_HERE)}` }, stdio: ['ignore', 'pipe', 'pipe'] });
 for (const s of [app.stdout, app.stderr]) s.on('data', (d) => { appLog += d; });
 for (let i = 0; ; i += 1) {
   if (await fetch(`${APP}/en/login`, { signal: AbortSignal.timeout(3000) }).then((r) => r.status === 200, () => false)) break;
@@ -383,7 +403,7 @@ else {
   const PROOF = [
     ['buy-stay', '40 ms'], ['buy-home', '40 ms', true], ['buy-home', '400 ms', true], ['buy-home', 'pieces', true], ['buy-settings', '400 ms', true],
     ['buy-back', '400 ms'], ['buy-verifying', '400 ms'], ['restore-home', '400 ms', true], ['launch', '400 ms'],
-    ['approved-front', '400 ms'], ['unverified-front', '40 ms'], ['delete', '400 ms'], ['delete', 'pieces'],
+    ['approved-front', '400 ms'], ['unverified-front', '40 ms'], ['delete', '400 ms'], ['delete', 'pieces'], ['cancel', '40 ms'], ['cancel', '400 ms'], ['cancel', 'pieces'],
     ['zone', '400 ms'], ['zone-soft', '40 ms'], ['zone-soft', '400 ms'], ['rename-home', '400 ms'],
   ].filter(([k]) => keys.includes(k));
   const done = await pool(PROOF.map(([key, shape, never]) => () => once(key, shape, never)), 4);
