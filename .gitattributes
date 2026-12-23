@@ -10,3 +10,7 @@
 # Deliberately scoped to the generated file only: a repo-wide `* text=auto`
 # would renormalise unrelated files and is not this change's business.
 supabase/database.types.ts text eol=lf
+
+# Apple's App Store badge, byte for byte as Apple serves it. verify-landing.mjs
+# pins its sha256, so a CRLF checkout on Windows would read as an altered badge.
+src/components/landing2/app-store-badge.svg text eol=lf

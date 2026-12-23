@@ -222,6 +222,7 @@ const GATED = {
   'nav.pricing': 'web only: SiteHeader shows Pricing under showPricing; the app chrome has showPricing={false}',
   'nav.getStarted': 'web only: the app chrome uses nav.createAccount (SiteChrome.tsx)',
   'landing.': 'web only: the marketing root sends the app to the dashboard (middleware.ts)',
+  'landing2.': 'web only: the new home page, the same root (middleware.ts)',
   'hero.': 'web only: the marketing root, as above',
   'cta.': 'web only: the landing, and signup shows cta.note only where purchaseLinksAllowed',
   'pricing.': 'web only: /pricing sends the app to the dashboard (middleware.ts)',

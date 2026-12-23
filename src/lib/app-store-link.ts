@@ -10,3 +10,12 @@
  */
 export const APP_STORE_CAMPAIGN_URL =
   'https://apps.apple.com/app/apple-store/id6820418649?pt=129370782&ct=meta-reel7-ksa&mt=8';
+
+/**
+ * THE SAME LINK FOR THE HOME PAGE (`/ar`, `/en`; landing PR 1, 2026-12-23): its
+ * own campaign, `web-landing`, so App Store Connect counts the home page's
+ * installs apart from the ad's. One literal, held byte for byte by
+ * scripts/verify-landing.mjs and by design-c check 55.
+ */
+export const APP_STORE_LANDING_URL =
+  'https://apps.apple.com/app/apple-store/id6820418649?pt=129370782&ct=web-landing&mt=8';

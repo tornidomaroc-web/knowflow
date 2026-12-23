@@ -19,6 +19,7 @@ on:
       - 'src/lib/i18n/**'
       - 'src/components/layout/Site*.tsx'
       - 'src/components/landing/HeroDemo.tsx'
+      - 'src/components/landing2/**'
       - 'tailwind.config.ts'
       - 'scripts/app-page/**'
       - '.github/workflows/app-page.yml'

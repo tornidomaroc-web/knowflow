@@ -244,6 +244,9 @@ const PRICING_OK = {
   'src/app/[locale]/dashboard/settings/page.tsx': (line) => /purchaseLinksAllowed\(await currentPlatform\(\)\)/.test(line),
   'src/app/[locale]/preview/settings/page.tsx': (line) => /native \? null :/.test(line),
   'src/components/layout/SiteHeader.tsx': (line) => /showPricing \?/.test(line),
+  // The home page: the app is never served it (section 1 drives the middleware: an app request for /<locale> is a 307
+  // to the dashboard), and a prerendered page may not read the request ((e) below). Its one link, and no other.
+  'src/app/[locale]/(site)/page.tsx': (line) => (line.match(/\/pricing/g) || []).length === 1 && /<Link href=\{`\/\$\{locale\}\/pricing`\} className="l2-quiet">/.test(line),
   'src/lib/home-props.ts': (line) => /purchaseLinksAllowed\(platform\)/.test(line),
   'src/middleware.ts': (line) => /rest === '\/pricing'/.test(line),
 };
@@ -274,12 +277,21 @@ for (const [file, src] of files) {
   check(/usePlatform\(\)/.test(gb), 'GoogleButton no longer reads the platform from context');
 }
 // (d) The predicates are never fed a literal, and the build-time flag is gone.
+// The home page picks which DOOR a browser's visitor sees first (iPhone, Android, computer) from the browser itself: it
+// is one static page. That is not the platform (app or web), which still comes from the request. Allowed in these two
+// files only, which may not know the app's marker, and which only the home page may import.
+const DEVICE_READS = ['src/components/landing2/device.ts', 'src/components/landing2/DeviceMark.tsx'];
+for (const [file, src] of files) {
+  const s = strip(src);
+  if (DEVICE_READS.includes(file)) check(!/KnowFlowApp|platform|PlatformProvider/i.test(s), `${file}: the home page's device reading touches the app's platform`);
+  else if (/landing2\//.test(s)) check(file === 'src/app/[locale]/(site)/page.tsx' && !/landingDevice/.test(s), `${file}: uses the home page's device reading outside the home page`);
+}
 for (const [file, src] of files) {
   const s = strip(src);
   if (/(purchaseLinksAllowed|googleSignInAllowed)\(\s*'(web|native)'\s*\)/.test(s)) check(false, `${file}: a predicate called with a literal platform`);
   if (/(purchaseLinksAllowed|googleSignInAllowed)\(\s*\)/.test(s)) check(false, `${file}: a predicate called with no platform`);
   if (/NEXT_PUBLIC_KF_PLATFORM/.test(s)) check(false, `${file}: the build-time flag is back`);
-  if (/navigator\.userAgent/.test(s)) check(false, `${file}: client code sniffs the user agent; the platform comes from the request through PlatformProvider`);
+  if (/navigator\.userAgent/.test(s) && !DEVICE_READS.includes(file)) check(false, `${file}: client code sniffs the user agent; the platform comes from the request through PlatformProvider`);
 }
 // (e) The signed-in pages, rendered per request already, read the marker
 // themselves; the prerendered pages must NOT (a request read would turn them

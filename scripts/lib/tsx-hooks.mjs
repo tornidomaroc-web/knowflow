@@ -74,6 +74,15 @@ export function installTsxHooks(ROOT, stubs = {}) {
         const value = { src, width: b.readUInt32BE(16), height: b.readUInt32BE(20) };
         return { format: 'module', source: `export default ${JSON.stringify(value)};`, shortCircuit: true };
       }
+      // An SVG import is the same shape in Next, sized from the file's own root.
+      if (url.startsWith('file:') && url.endsWith('.svg')) {
+        const root = readFileSync(fileURLToPath(url), 'utf8').match(/<svg[^>]*>/)[0];
+        const size = (k) => Number(root.match(new RegExp(` ${k}="([\\d.]+)`))?.[1]);
+        const value = { src: '/_next/static/media/' + fileURLToPath(url).split(/[\\/]/).pop(), width: size('width'), height: size('height') };
+        return { format: 'module', source: `export default ${JSON.stringify(value)};`, shortCircuit: true };
+      }
+      // A stylesheet a page imports for itself: nothing to run.
+      if (url.startsWith('file:') && url.endsWith('.css')) return { format: 'module', source: 'export default {};', shortCircuit: true };
       if (url.startsWith('file:') && url.endsWith('.tsx')) {
         const source = readFileSync(fileURLToPath(url), 'utf8');
         const { outputText } = ts.transpileModule(source, {

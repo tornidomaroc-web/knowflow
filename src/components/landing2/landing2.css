@@ -1,0 +1,261 @@
+/* ═════════════════════════════════════════════════════════════════════════════
+   THE HOME PAGE'S OWN STYLES (landing PR 1). Imported by the landing's page
+   alone, and every rule starts at .l2 (the page's root) or at <html>'s device
+   mark followed by an .l2- class, so no other page can change with it. The
+   clay surfaces (.kf-card, .kf-gold, .kf-ask, .kf-well) and every colour come
+   from globals.css, light and dark; the only colours written here are the
+   white paper with its grey lines (paper in both themes), the citation mark on
+   the cream answer (cream in both themes) and the Free bars' taupe.
+
+   NO MOTION HERE: no animation, no transition. That is the next pull request.
+   iOS 15: no :has, no nesting, no individual transforms, no color-mix.
+   ═════════════════════════════════════════════════════════════════════════════ */
+
+/* ── Which door (device.ts). No mark: both doors, one badge. ─────────────── */
+html:not([data-kf-device="iphone"]) .l2-only-iphone,
+html:not([data-kf-device="other"]) .l2-only-other,
+html[data-kf-device="iphone"] .l2-not-iphone,
+html[data-kf-device="iphone"] .l2-for-web,
+html[data-kf-device="android"] .l2-for-iphone,
+html[data-kf-device="other"] .l2-for-iphone,
+html[data-kf-device="android"] .l2-store-plain,
+html[data-kf-device="other"] .l2-store-plain { display: none; }
+
+/* ── The page ────────────────────────────────────────────────────────────── */
+.l2 { --x: 1; font-size: 1.0625rem; line-height: 1.6; color: var(--foreground); overflow: hidden; }
+[dir="rtl"] .l2 { --x: -1; }
+/* The site header's own column (max-w-7xl), so the page's edges are the header's. */
+.l2-wrap { max-width: 80rem; margin-inline: auto; padding-inline: 1.125rem; }
+.l2-h1 { font-size: 2.75rem; line-height: 1.14; font-weight: 800; }
+.l2-h2 { font-size: 1.875rem; line-height: 1.25; font-weight: 800; text-wrap: balance; }
+.l2-h3 { font-size: 1.1875rem; line-height: 1.4; font-weight: 700; text-wrap: balance; }
+.l2 p { text-wrap: pretty; }
+.l2-lead { margin-top: 0.875rem; max-width: 32em; font-size: 1.125rem; color: var(--muted-foreground); }
+
+.l2-button {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 3.5rem; padding-inline: 2rem; border-radius: 1.25rem;
+  font-size: 1.125rem; font-weight: 700; text-align: center;
+}
+.l2-wide { display: flex; width: 100%; padding-inline: 0.75rem; }
+.l2-quiet {
+  display: inline-flex; align-items: center; min-height: 2.75rem;
+  font-weight: 600; color: var(--accent-text); text-decoration: underline; text-underline-offset: 5px;
+}
+/* Apple's badge: at least 40 px tall, a quarter of its height clear on every side. */
+.l2-badge { display: inline-block; padding-block: 0.375rem; }
+.l2-badge img { display: block; max-width: none; }
+.l2-note { font-size: 0.9375rem; color: var(--muted-foreground); }
+.l2 a:focus-visible, .l2 button:focus-visible { outline: 3px solid var(--ring); outline-offset: 3px; border-radius: 0.75rem; }
+/* A control reached by keyboard never stops under the phone's bar or the header. */
+.l2 a, .l2 button { scroll-margin-block: 6rem 7rem; }
+
+.l2 .kf-card.l2-card { border-radius: 1.75rem; padding: 1.25rem; }
+.l2-label { display: flex; align-items: center; gap: 0.5rem; font-size: 0.9375rem; font-weight: 700; }
+.l2-label svg { flex: none; }
+.l2-label-big { font-size: 1.1875rem; line-height: 1.35; }
+
+/* Paper: white in both themes, its writing dark in both. */
+.l2-paper { background: #fff; color: #1a1611; box-shadow: 0 16px 28px rgba(110, 80, 35, 0.2), 0 2px 4px rgba(110, 80, 35, 0.14); }
+.l2-paper i { display: block; height: 6px; margin-top: 9px; border-radius: 3px; background: #ddd3c3; }
+
+.l2-chip {
+  display: inline-flex; align-items: center; gap: 7px; max-width: 100%;
+  padding: 6px 12px; border-radius: 999px; font-size: 0.8125rem; line-height: 1.4; font-weight: 500;
+}
+.l2-chip svg { flex: none; }
+/* The citation mark on the cream answer: the dark gold in both themes, as in the app. */
+.l2-mark { font-weight: 700; color: #7a580e; }
+
+/* ── 1. Hero ─────────────────────────────────────────────────────────────── */
+.l2-hero { padding-top: 1.25rem; padding-bottom: 3.5rem; }
+.l2-cta { margin-top: 1.375rem; display: flex; flex-direction: column; align-items: flex-start; gap: 0.5rem; }
+.l2-way { display: flex; flex-direction: column; align-items: flex-start; gap: 0.5rem; }
+.l2-stage { position: relative; height: 24.5rem; margin-top: 1.5rem; }
+.l2-sheet {
+  position: absolute; top: 10px; inset-inline-start: 17%; width: 66%; height: 16.375rem; overflow: hidden;
+  padding: 18px 16px; border-radius: 10px; transform: rotate(calc(var(--x) * -3deg));
+}
+.l2-sheet b { display: block; margin-bottom: 12px; font-size: 1rem; line-height: 1.35; }
+.l2-out { position: absolute; padding: 12px 14px; }
+.l2 .kf-card.l2-out { border-radius: 1.375rem; }
+.l2-out p { font-size: 0.875rem; line-height: 1.5; }
+.l2-out-summary { top: 7.25rem; inset-inline-start: 0; width: 45%; }
+.l2-out-summary p { margin-top: 4px; color: var(--muted-foreground); }
+.l2-out-quiz { top: 4.5rem; inset-inline-end: 0; width: 48%; }
+.l2-out-quiz p { margin-top: 4px; font-weight: 600; }
+.l2-right {
+  display: flex; align-items: center; gap: 6px; margin-top: 8px; padding: 6px 10px; border-radius: 12px;
+  background: var(--tint-2); color: var(--mint); font-size: 0.8125rem; font-weight: 600;
+}
+.l2-out-ask { bottom: 0; inset-inline: 3%; padding: 14px 16px; border-radius: 1.625rem; }
+.l2-out-ask .l2-asked { font-size: 1rem; font-weight: 700; }
+.l2-out-ask .l2-answered { margin: 4px 0 10px; font-size: 0.9375rem; color: var(--clay-ask-muted); }
+
+/* ── 2 to 5. The words, and what they show ───────────────────────────────── */
+.l2-two { display: grid; gap: 1.75rem; padding-block: 3.75rem; }
+.l2-two > * { min-width: 0; }
+.l2-say p { margin-top: 0.75rem; max-width: 34em; color: var(--muted-foreground); }
+#how-it-works, #doors { scroll-margin-top: calc(4rem + env(safe-area-inset-top)); }
+
+.l2-hint { margin: 0.375rem 0 0.875rem; font-size: 0.9375rem; color: var(--muted-foreground); }
+.l2-tray { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 12px; border-radius: 1.25rem; }
+.l2-shot { position: relative; aspect-ratio: 3 / 4; overflow: hidden; padding: 12px 9px; border-radius: 12px; box-shadow: var(--clay-tile); }
+.l2-shot b { display: block; font-size: 0.6875rem; line-height: 1.4; }
+.l2-shot i { height: 4px; margin-top: 7px; }
+.l2-shot em {
+  position: absolute; bottom: 7px; inset-inline-end: 7px; display: grid; place-items: center; min-width: 24px; height: 24px;
+  border-radius: 12px; background: var(--accent); color: var(--accent-foreground); font-size: 0.8125rem; font-style: normal; font-weight: 700;
+}
+.l2-count { margin-block: 0.75rem; text-align: center; font-weight: 500; color: var(--muted-foreground); }
+
+.l2-pile { position: relative; padding: 26px 10px 0; }
+.l2-leaf { position: absolute; top: 0; width: 58%; height: 210px; padding: 14px; border-radius: 10px; }
+.l2-leaf-1 { inset-inline-start: 4%; transform: rotate(calc(var(--x) * -4deg)); }
+.l2-leaf-2 { inset-inline-end: 4%; transform: rotate(calc(var(--x) * 3deg)); }
+.l2 .kf-card.l2-table { position: relative; padding: 1.25rem 1rem 0.75rem; border-radius: 1.75rem; }
+.l2-tr { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 0.95fr); gap: 6px; padding: 11px 8px; border-radius: 12px; font-size: 0.9375rem; line-height: 1.4; font-weight: 600; }
+/* English words are longer: the columns give, and the type is a step smaller. */
+[dir="ltr"] .l2-tr { grid-template-columns: minmax(0, 0.9fr) minmax(0, 1fr) minmax(0, 1.12fr); font-size: 0.875rem; }
+.l2-tr:nth-child(odd) { background: var(--raised); }
+.l2-tr span:first-child { font-weight: 400; color: var(--muted-foreground); }
+.l2-th { margin-top: 0.75rem; font-weight: 700; }
+
+.l2-band { background: var(--clay-ask); color: var(--clay-ask-fg); }
+.l2-band .l2-say p { color: var(--clay-ask-muted); }
+.l2 .l2-band .l2-chat { background: none; box-shadow: none; }
+.l2 .l2-chat .l2-bubble { width: -moz-fit-content; width: fit-content; max-width: 88%; padding: 12px 16px; border-radius: 20px; border-end-start-radius: 8px; font-weight: 600; }
+.l2-reply { margin-block: 14px; padding: 14px 16px; border-radius: 20px; line-height: 1.7; }
+
+.l2-quiz .l2-h3 { margin-bottom: 0.75rem; }
+.l2-option {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 3.25rem; margin-top: 10px; padding: 10px 14px;
+  border-radius: 1.125rem; background: var(--surface); box-shadow: var(--clay-pill); text-align: start; font-weight: 500; line-height: 1.4;
+}
+.l2-option[aria-disabled="true"] { cursor: default; }
+.l2-option[data-mark="right"] { background: var(--tint-2); }
+.l2-option[data-mark="wrong"] { background: var(--tint-1); }
+.l2-dot { flex: none; width: 24px; height: 24px; }
+/* The line under the answers and its longest text share one box: nothing below moves. */
+.l2-feedback { display: grid; margin-top: 1rem; }
+.l2-feedback > * { grid-area: 1 / 1; }
+.l2-tallest { visibility: hidden; font-weight: 600; }
+.l2-said { color: var(--muted-foreground); }
+.l2-quiz[data-l2-quiz="right"] .l2-said, .l2-quiz[data-l2-quiz="wrong"] .l2-said { color: var(--foreground); font-weight: 600; }
+
+/* ── 6. Mistakes ─────────────────────────────────────────────────────────── */
+.l2-back { padding-bottom: 3.75rem; }
+.l2-sub { margin-top: 0.5rem; color: var(--muted-foreground); }
+.l2-track { position: relative; display: grid; grid-template-columns: 1.4fr 1.5fr 2.2fr auto; margin-top: 1.75rem; }
+.l2-track::before { content: ""; position: absolute; top: 12px; inset-inline: 0 2rem; height: 6px; border-radius: 3px; background: var(--accent); opacity: 0.55; }
+.l2-track li { position: relative; padding-inline-end: 6px; font-size: 0.875rem; line-height: 1.35; font-weight: 600; white-space: nowrap; }
+.l2-stop {
+  display: block; width: 30px; height: 30px; margin-bottom: 10px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 28%, #ffe7a6 0%, #ebae35 55%, #b57a12 100%); box-shadow: var(--clay-tile);
+}
+
+/* ── 7. Plans ────────────────────────────────────────────────────────────── */
+.l2-plans { padding-block: 3.75rem; }
+.l2-chart { margin-top: 1.5rem; }
+.l2-heads { display: grid; grid-template-columns: auto 1fr; gap: 10px; }
+.l2-head { padding: 12px 16px; border-radius: 1.125rem; line-height: 1.35; font-size: 1.0625rem; }
+.l2-head b { display: block; font-weight: 700; }
+.l2-head span { font-weight: 700; }
+.l2-head-free { background: var(--muted); }
+.l2-price { font-size: 1.5rem; }
+.l2-row { margin-top: 1.25rem; }
+.l2-row p { font-weight: 600; }
+.l2-bar { position: relative; display: flex; align-items: center; gap: 10px; margin-top: 6px; line-height: 1; }
+.l2-bar b { font-weight: 700; }
+/* 86% of the row is the larger figure; what is left holds the number. */
+.l2-fill { flex: none; width: calc(var(--share) * 86%); height: 16px; border-radius: 8px; background: #b9ad9c; }
+[data-theme="dark"] .l2-fill { background: #8a7d6c; }
+.l2 .l2-bar[data-l2-bar="pro"] .l2-fill { background: var(--accent); box-shadow: inset 0 -2px 4px rgba(120, 70, 0, 0.28), inset 0 2px 3px rgba(255, 255, 255, 0.5); }
+.l2-same { margin-top: 1.375rem; font-size: 0.9375rem; color: var(--muted-foreground); }
+
+/* ── 8. Doors ────────────────────────────────────────────────────────────── */
+.l2-doors { padding-block: 3.75rem 1.25rem; }
+.l2-pair { display: flex; flex-direction: column; gap: 1rem; margin-top: 1.5rem; }
+.l2-door { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 1rem; }
+.l2-door p { margin-top: 2px; font-size: 1rem; color: var(--muted-foreground); }
+.l2-door .l2-button, .l2-door .l2-badge { grid-column: 1 / -1; }
+.l2-door .l2-badge { justify-self: start; }
+html[data-kf-device="android"] .l2-door[data-l2-door="web"], html[data-kf-device="other"] .l2-door[data-l2-door="web"] { order: -1; }
+.l2-credit { margin-top: 2rem; font-size: 0.8125rem; color: var(--muted-foreground); }
+
+/* ── The phone's bar (stick.ts). Opaque: nothing shows through it half cut. ─ */
+.l2-stick {
+  position: fixed; inset-inline: 0; bottom: 0; z-index: 40; visibility: hidden;
+  padding: 10px 1.125rem calc(10px + env(safe-area-inset-bottom)); background: var(--background); box-shadow: 0 -6px 16px rgba(60, 42, 16, 0.14);
+}
+.l2-stick[data-l2-stick="on"] { visibility: visible; }
+
+/* The narrow phones: the drawn cards keep their words inside. */
+@media (max-width: 379px) {
+  .l2-out { padding: 10px 11px; }
+  .l2-out p { font-size: 0.8125rem; }
+  .l2-out-quiz { width: 50%; }
+  .l2-door { column-gap: 0.75rem; }
+  .l2-door p { font-size: 0.9375rem; }
+  [dir="ltr"] .l2-tr { padding-inline: 4px; gap: 4px; font-size: 0.8125rem; }
+}
+
+@media (max-width: 339px) {
+  .l2-out { padding-inline: 8px; }
+  .l2-out p { font-size: 0.75rem; }
+  .l2-shot { padding-inline: 7px; }
+  .l2-shot b { font-size: 0.5625rem; }
+  .l2 .kf-card.l2-table { padding-inline: 0.5rem; }
+  [dir="ltr"] .l2-tr { font-size: 0.75rem; }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .l2-quiz[data-l2-quiz="open"] .l2-option:hover { background: var(--raised); }
+}
+
+@media (min-width: 768px) { .l2-wrap { padding-inline: 1.5rem; } }
+
+/* A phone on its side and a small tablet: still one column, the drawings no wider than they read well. */
+@media (min-width: 640px) and (max-width: 1023px) {
+  .l2-stage, .l2-two > .kf-card, .l2-pile { width: 100%; max-width: 34rem; margin-inline: auto; }
+}
+
+@media (min-width: 1024px) {
+  .l2-h1 { font-size: 4.5rem; line-height: 1.08; }
+  .l2-h2 { font-size: 2.75rem; line-height: 1.18; }
+  .l2-lead { font-size: 1.3125rem; }
+  .l2-hero { display: grid; grid-template-columns: 1fr 1.08fr; align-items: center; gap: 3rem; padding-top: 2.5rem; padding-bottom: 5rem; }
+  .l2-stage { height: 33.75rem; margin-top: 0; }
+  .l2-sheet { height: 24.375rem; padding: 30px 28px; }
+  .l2-sheet b { font-size: 1.5rem; }
+  .l2-sheet i { height: 9px; margin-top: 15px; }
+  .l2-out { padding: 16px 18px; }
+  .l2-out p, .l2-out .l2-label { font-size: 1.0625rem; }
+  .l2-out-summary { top: 11.25rem; width: 40%; }
+  .l2-out-quiz { top: 5.25rem; width: 42%; }
+  .l2-right { padding: 9px 12px; font-size: 0.9375rem; }
+  .l2-out-ask { inset-inline: 8%; padding: 20px 24px; }
+  .l2-out-ask .l2-asked { font-size: 1.25rem; }
+  .l2-out-ask .l2-answered { font-size: 1.0625rem; }
+  .l2-two { grid-template-columns: 1fr 1.08fr; align-items: center; gap: 4.5rem; padding-block: 5rem; }
+  .l2-flip { grid-template-columns: 1.08fr 1fr; }
+  .l2-flip .l2-say { order: 2; }
+  .l2-say p { font-size: 1.1875rem; }
+  .l2 .kf-card.l2-card { padding: 1.75rem; }
+  .l2-shot i { height: 7px; margin-top: 13px; }
+  .l2-shot b { font-size: 0.75rem; }
+  .l2-leaf { height: 260px; }
+  .l2 .l2-tr { font-size: 1rem; }
+  .l2-back { padding-bottom: 5rem; }
+  .l2-track { margin-top: 2.25rem; }
+  .l2-track::before { top: 17px; }
+  .l2-track li { font-size: 1.125rem; }
+  .l2-stop { width: 40px; height: 40px; }
+  .l2 .kf-card.l2-chart { padding: 2rem; }
+  .l2-heads { grid-template-columns: auto auto 1fr; padding-inline-start: 13.5rem; }
+  .l2-head { min-width: 10rem; }
+  .l2-row { display: grid; grid-template-columns: 12rem 1fr; align-items: center; gap: 1.5rem; }
+  .l2-pair { display: grid; grid-template-columns: 1fr 1fr; }
+  .l2-door { grid-template-rows: 1fr auto; align-items: start; }
+  .l2-stick { display: none; }
+}
