@@ -1,7 +1,7 @@
 # Every Arabic UI string, by screen
 
-Generated 2026-12-22 by `scripts/export-arabic-strings.mjs` from
-`src/lib/i18n/locales/ar.ts` and `en.ts`. **581 Arabic strings.**
+Generated 2026-12-23 by `scripts/export-arabic-strings.mjs` from
+`src/lib/i18n/locales/ar.ts` and `en.ts`. **641 Arabic strings.**
 
 How to use it: rewrite the Arabic column in a friendly voice for young
 students; keep every `{placeholder}` exactly as it is (it is filled by the
@@ -106,6 +106,71 @@ file is not read by the app.
 | `appPage.webDesc` | KnowFlow يعمل في المتصفح أيضًا، على أندرويد وعلى الكمبيوتر. | KnowFlow also works in the browser, on Android and on a computer. |
 | `appPage.webCta` | افتحه في المتصفح | Open it in the browser |
 | `appPage.credit` | iPhone علامة تجارية وApp Store علامة خدمة لشركة Apple Inc. | iPhone is a trademark and App Store is a service mark of Apple Inc. |
+
+## Home page (`landing2`)
+
+| Key | العربية | English |
+|---|---|---|
+| `landing2.hero.title` | دروسك تجيب عن أسئلتك. | Your lessons answer you. |
+| `landing2.hero.text` | أضف ملفاتك، ويحوّل KnowFlow كل ملف إلى ملخص واختبار وإجابات تذكر مصدرها. | Add your files. KnowFlow turns each one into a summary, a quiz, and answers that name their source. |
+| `landing2.hero.free` | بلا بطاقة بنكية | No credit card |
+| `landing2.hero.orWeb` | أو ابدأ مجانًا في المتصفح | Or start free in the browser |
+| `landing2.hero.haveIphone` | لديك iPhone؟ حمّل التطبيق | On iPhone? Get the app |
+| `landing2.demo.lesson` | التنفس الخلوي والتخمر | Cellular respiration and fermentation |
+| `landing2.demo.file` | التنفس الخلوي والتخمر.pdf | Cellular respiration.pdf |
+| `landing2.demo.summary` | ملخص | Summary |
+| `landing2.demo.summaryText` | التنفس يعطي طاقة أكثر بكثير. | Respiration yields far more energy. |
+| `landing2.demo.quiz` | اختبار | Quiz |
+| `landing2.demo.quizQuestion` | كم جزيئة ATP يعطي التخمر؟ | How many ATP does fermentation yield? |
+| `landing2.demo.quizAnswer` | جزيئتان | Two |
+| `landing2.demo.question` | لماذا يحتاج التنفس إلى الأكسجين؟ | Why does respiration need oxygen? |
+| `landing2.demo.answer` | لأنه المستقبِل النهائي للإلكترونات في السلسلة التنفسية. | It is the final acceptor of electrons in the respiratory chain. |
+| `landing2.demo.respiration` | التنفس | Respiration |
+| `landing2.demo.fermentation` | التخمر | Fermentation |
+| `landing2.demo.oxygen` | الأكسجين | Oxygen |
+| `landing2.demo.oxygenRespiration` | ضروري | Needed |
+| `landing2.demo.oxygenFermentation` | غير ضروري | Not needed |
+| `landing2.demo.glucose` | تفكك الغلوكوز | Glucose breakdown |
+| `landing2.demo.glucoseRespiration` | كلي | Complete |
+| `landing2.demo.glucoseFermentation` | جزئي | Partial |
+| `landing2.demo.atp` | حصيلة ATP | ATP per glucose |
+| `landing2.demo.atpRespiration` | أكبر بكثير | Far more |
+| `landing2.demo.atpFermentation` | 2 | 2 |
+| `landing2.demo.askQuestion` | أين تحدث دورة كريبس؟ | Where does the Krebs cycle happen? |
+| `landing2.demo.askAnswer` | تحدث داخل الميتوكوندريا. يتفكك فيها حمض البيروفيك كليًا، فيتحرر ثنائي أكسيد الكربون. | In the matrix of the mitochondria. Pyruvate is broken down completely, and carbon dioxide is released. |
+| `landing2.scan.title` | صوّر صفحاتك وذاكر منها | Scan your pages, then study them |
+| `landing2.scan.iphone` | على iPhone، صوّر حتى 10 صفحات من الكتاب أو الدفتر، ونقرأ نصّها. | On iPhone, photograph up to 10 pages of a book or notebook, and we read the text. |
+| `landing2.scan.web` | في المتصفح، أضف ملفات PDF أو DOCX أو PPTX أو XLSX أو TXT أو MD، حتى 4 MB للملف. | In the browser, add PDF, DOCX, PPTX, XLSX, TXT or MD files, up to 4 MB each. |
+| `landing2.summary.title` | ملخص واضح لكل ملف | Clear summaries of every file |
+| `landing2.summary.text` | الأفكار الأساسية مرتبة، لتراجعها بسرعة قبل الامتحان. | The main ideas, in order, to go over fast before an exam. |
+| `landing2.ask.title` | اسأل، والإجابة من ملفاتك | Every answer cites your files |
+| `landing2.ask.text` | اكتب سؤالك بالعربية أو الإنجليزية، وترى تحت كل إجابة الملف الذي جاءت منه. | Ask in Arabic or English. Under each answer you see the file it came from. |
+| `landing2.ask.voice` | وعلى iPhone يمكنك أن تسأل بصوتك. | On iPhone you can also ask by voice. |
+| `landing2.quiz.title` | اختبر نفسك في دروسك | Quiz yourself on your lessons |
+| `landing2.quiz.text` | خمسة أسئلة من كل ملف. جرّب هذا السؤال الآن. | Five questions from each file. Try this one now. |
+| `landing2.quiz.question` | أين يحدث التحلل السكري في الخلية؟ | Where in the cell does glycolysis happen? |
+| `landing2.quiz.options[0]` | في الميتوكوندريا | In the mitochondria |
+| `landing2.quiz.options[1]` | في السيتوبلازم | In the cytoplasm |
+| `landing2.quiz.options[2]` | في الغشاء الداخلي للميتوكوندريا | In the inner membrane of the mitochondria |
+| `landing2.quiz.options[3]` | في نواة الخلية | In the nucleus |
+| `landing2.quiz.idle` | اختر إجابة. | Pick an answer. |
+| `landing2.quiz.right` | إجابة صحيحة. | Correct. |
+| `landing2.quiz.wrong` | الإجابة الصحيحة: في السيتوبلازم. يعيد KnowFlow هذا السؤال إليك غدًا. | The answer: in the cytoplasm. KnowFlow brings this question back tomorrow. |
+| `landing2.mistakes.title` | ما تخطئ فيه يعود إليك | What you miss comes back |
+| `landing2.mistakes.text` | كلما أجبت عن السؤال إجابة صحيحة، طالت المدة قبل عودته. | Each time you get it right, the wait before it returns grows longer. |
+| `landing2.mistakes.days[0]` | غدًا | Tomorrow |
+| `landing2.mistakes.days[1]` | 3 أيام | 3 days |
+| `landing2.mistakes.days[2]` | 7 أيام | 7 days |
+| `landing2.mistakes.days[3]` | 14 يومًا | 14 days |
+| `landing2.plans.title` | ابدأ مجانًا، وانتقل إلى الاحترافي حين تحتاج إلى أكثر | Start free, and go Pro when you need more |
+| `landing2.plans.note` | في الخطتين: حتى 5 ملخصات و5 اختبارات يوميًا، مع حد لاستخدام الذكاء الاصطناعي خلال أي 30 يومًا. | On both plans: up to 5 summaries and 5 quizzes a day, with a limit on AI use over any 30 days. |
+| `landing2.plans.link` | قارن الخطتين | Compare the plans |
+| `landing2.doors.title` | ابدأ بدرسك القادم | Start with your next lesson |
+| `landing2.doors.iphoneTitle` | على iPhone | On iPhone |
+| `landing2.doors.iphoneText` | كل شيء، مع تصوير الصفحات والسؤال بالصوت. | Everything, plus page scanning and voice questions. |
+| `landing2.doors.webTitle` | على أندرويد والكمبيوتر | On Android and computers |
+| `landing2.doors.webText` | KnowFlow يعمل في المتصفح. لا يوجد تطبيق أندرويد حتى الآن. | KnowFlow works in the browser. There is no Android app yet. |
+| `landing2.credit` | Apple وشعار Apple وiPhone علامات تجارية لشركة Apple Inc.، مسجلة في الولايات المتحدة ودول أخرى. App Store علامة خدمة لشركة Apple Inc. | Apple, the Apple logo and iPhone are trademarks of Apple Inc., registered in the U.S. and other countries. App Store is a service mark of Apple Inc. |
 
 ## Footer (`footer`)
 

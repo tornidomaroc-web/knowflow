@@ -97,6 +97,93 @@ export const en = {
     webCta: "Open it in the browser",
     credit: "iPhone is a trademark and App Store is a service mark of Apple Inc."
   },
+  // The home page (landing PR 1, 2026-12-23), web only. Keys of its own: hero.title is also /app's
+  // headline and the site's default title, so nothing above changed. Every figure below that the code
+  // enforces is held to it by scripts/verify-landing.mjs. demo.* is a lesson drawn on the page.
+  landing2: {
+    hero: {
+      title: "Your lessons answer you.",
+      text: "Add your files. KnowFlow turns each one into a summary, a quiz, and answers that name their source.",
+      free: "No credit card",
+      orWeb: "Or start free in the browser",
+      haveIphone: "On iPhone? Get the app"
+    },
+    demo: {
+      lesson: "Cellular respiration and fermentation",
+      file: "Cellular respiration.pdf",
+      summary: "Summary",
+      summaryText: "Respiration yields far more energy.",
+      quiz: "Quiz",
+      quizQuestion: "How many ATP does fermentation yield?",
+      quizAnswer: "Two",
+      question: "Why does respiration need oxygen?",
+      answer: "It is the final acceptor of electrons in the respiratory chain.",
+      respiration: "Respiration",
+      fermentation: "Fermentation",
+      oxygen: "Oxygen",
+      oxygenRespiration: "Needed",
+      oxygenFermentation: "Not needed",
+      glucose: "Glucose breakdown",
+      glucoseRespiration: "Complete",
+      glucoseFermentation: "Partial",
+      atp: "ATP per glucose",
+      atpRespiration: "Far more",
+      atpFermentation: "2",
+      askQuestion: "Where does the Krebs cycle happen?",
+      askAnswer: "In the matrix of the mitochondria. Pyruvate is broken down completely, and carbon dioxide is released."
+    },
+    scan: {
+      title: "Scan your pages, then study them",
+      iphone: "On iPhone, photograph up to 10 pages of a book or notebook, and we read the text.",
+      web: "In the browser, add PDF, DOCX, PPTX, XLSX, TXT or MD files, up to 4 MB each."
+    },
+    summary: {
+      title: "Clear summaries of every file",
+      text: "The main ideas, in order, to go over fast before an exam."
+    },
+    ask: {
+      title: "Every answer cites your files",
+      text: "Ask in Arabic or English. Under each answer you see the file it came from.",
+      voice: "On iPhone you can also ask by voice."
+    },
+    quiz: {
+      title: "Quiz yourself on your lessons",
+      text: "Five questions from each file. Try this one now.",
+      question: "Where in the cell does glycolysis happen?",
+      options: [
+        "In the mitochondria",
+        "In the cytoplasm",
+        "In the inner membrane of the mitochondria",
+        "In the nucleus"
+      ],
+      idle: "Pick an answer.",
+      right: "Correct.",
+      wrong: "The answer: in the cytoplasm. KnowFlow brings this question back tomorrow."
+    },
+    mistakes: {
+      title: "What you miss comes back",
+      text: "Each time you get it right, the wait before it returns grows longer.",
+      days: [
+        "Tomorrow",
+        "3 days",
+        "7 days",
+        "14 days"
+      ]
+    },
+    plans: {
+      title: "Start free, and go Pro when you need more",
+      note: "On both plans: up to 5 summaries and 5 quizzes a day, with a limit on AI use over any 30 days.",
+      link: "Compare the plans"
+    },
+    doors: {
+      title: "Start with your next lesson",
+      iphoneTitle: "On iPhone",
+      iphoneText: "Everything, plus page scanning and voice questions.",
+      webTitle: "On Android and computers",
+      webText: "KnowFlow works in the browser. There is no Android app yet."
+    },
+    credit: "Apple, the Apple logo and iPhone are trademarks of Apple Inc., registered in the U.S. and other countries. App Store is a service mark of Apple Inc."
+  },
   footer: {
     privacy: "Privacy",
     terms: "Terms",

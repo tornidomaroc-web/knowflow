@@ -280,7 +280,7 @@ if (!process.env.PW_DIR) {
           await ctx.close();
         }
       }
-      // The landing shares the demo card (answer.*): drawn here too, so WebKit sees it.
+      // The home page (landing PR 1): its own drawing now, not the demo card. Drawn here so WebKit sees it.
       for (const [path, expect] of [['/ar', AR], ['/en', EN]]) {
         for (const theme of ['light', 'dark']) {
           const key = `${engine}-${width}-landing-${expect.lang}-${theme}`;
@@ -291,28 +291,30 @@ if (!process.env.PW_DIR) {
           const page = await ctx.newPage();
           const res = await page.goto(BASE + path, { waitUntil: 'load' });
           await page.evaluate(() => document.fonts.ready.then(() => true));
-          await page.waitForTimeout(1500); // the card's reveal beats end inside this
           const m = await page.evaluate(() => {
-            const c = document.querySelector('.hero-card');
+            const c = document.querySelector('[data-kf-landing2] .l2-stage');
             const r = c && c.getBoundingClientRect();
             return {
               href: location.href, innerW: innerWidth, scrollW: document.documentElement.scrollWidth,
               dir: getComputedStyle(document.querySelector('main') || document.body).direction,
               card: r ? { top: r.top, bottom: r.bottom, left: r.left, right: r.right, height: r.height } : null,
-              cardText: c ? c.textContent : null,
+              // .l2 cuts what is too wide, so the page's own width cannot show it: every word's box is read.
+              cut: (() => { const out = []; const w = document.createTreeWalker(document.querySelector('[data-kf-landing2]') || document.body, NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) { if (!n.data.trim() || n.parentElement.closest('script, style, noscript, .sr-only')) continue; const g = document.createRange(); g.selectNodeContents(n); for (const b of g.getClientRects()) if (b.width > 0 && (b.left < -0.5 || b.right > innerWidth + 0.5)) out.push(n.data.trim().slice(0, 40)); } return out; })(),
+              badge: [...document.querySelectorAll('.l2-badge img')].filter((i) => i.getClientRects().length).map((i) => i.naturalWidth),
             };
           });
           const f = [];
           if (!res || res.status() !== 200) f.push(`HTTP ${res ? res.status() : 'none'}`);
           if (m.href !== BASE + path) f.push(`the page moved: now ${m.href}`);
-          if (!m.card) f.push('no demo card');
-          else if (m.card.left < 0 || m.card.right > m.innerW) f.push(`the demo card leaves the window: ${JSON.stringify(m.card)}`);
-          f.push(...cardFindings(m.cardText || ''));
+          if (!m.card) f.push("no hero drawing");
+          else if (m.card.left < 0 || m.card.right > m.innerW) f.push(`the hero drawing leaves the window: ${JSON.stringify(m.card)}`);
+          if (m.badge.length !== 1 || !m.badge[0]) f.push(`Apple's badge: ${m.badge.length} drawn, widths ${JSON.stringify(m.badge)}, want one, loaded`);
+          if (m.cut.length) f.push(`words cut at the window's edge: ${m.cut.join(', ')}`);
           if (m.scrollW > m.innerW) f.push(`the page is ${m.scrollW} wide in a ${m.innerW} window`);
           if (m.dir !== expect.dir) f.push(`laid out ${m.dir}, want ${expect.dir}`);
           await page.screenshot({ path: join(out, `${key}.png`), fullPage: true });
           report.renders.push({ key, path, ...m, findings: f });
-          need(f.length === 0, `${key} (${path}): the landing's demo card drawn whole, no currency, no overflow${f.length ? ' -> ' + f.join('; ') : ''}`);
+          need(f.length === 0, `${key} (${path}): the home page's drawing whole, the badge loaded, no overflow${f.length ? ' -> ' + f.join('; ') : ''}`);
           await ctx.close();
         }
       }

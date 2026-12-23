@@ -65,7 +65,10 @@
  *     into the dictionaries as dashboard.aiConsent.signedOut, approved by the
  *     owner 2026-12-20 in app v22; 581 after camera first added
  *     dashboard.upload.camera.subjectName, wired as a draft and approved by
- *     the owner 2026-12-22 in app v23).
+ *     the owner 2026-12-22 in app v23; 641 after the new home page (landing
+ *     PR 1) added the sixty of landing2, all approved by the owner 2026-12-23
+ *     in public v8: 58 with the page's table, then landing2.demo.summaryText
+ *     and atpRespiration, drafted without the disputed ATP figure).
  *  7. RETIRED KEYS. A key the app no longer has is listed in RETIRED with the
  *     ruling that removed it. Its rows stay in the batch files, which are the
  *     owner's approved record and are never edited; they are read and checked
@@ -209,7 +212,7 @@ console.error(`${approved.size} keys asserted, ${superseded} earlier rows supers
   const onlyEn = [...E.keys()].filter((k) => !A.has(k)).sort();
   check(onlyAr.join() === [...pluralOnly].sort().join(), `keys only in ar.ts: ${onlyAr.join(', ') || '(none)'}; expected the eight Arabic-only plural forms`);
   check(onlyEn.length === 0, `keys missing from ar.ts: ${onlyEn.join(', ')}`);
-  check(A.size === 581, `ar.ts has ${A.size} leaves, expected 581`);
+  check(A.size === 641, `ar.ts has ${A.size} leaves, expected 641`);
 }
 
 // 3. Placeholders on every key.

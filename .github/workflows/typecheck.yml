@@ -546,10 +546,10 @@ jobs:
       - name: Verify the visual language holds (VISUAL_LANGUAGE.md)
         run: node --experimental-strip-types scripts/verify-visual-system.mjs
 
-      # The landing showpiece (Part C): renders the real page in both locales for its
-      # five sections, pictures, reveals, parallax shapes and hero beats; every
-      # start state inside the reduced-motion guard; the client files small.
-      - name: Verify the landing shows the product working and is still there with motion off
+      # The home page (landing PR 1): the real page in both locales, both doors
+      # without a script, the device rule, Apple's badge and link byte for byte,
+      # every number read from the code, and no motion in its stylesheet.
+      - name: Verify the home page stands without a script and says only the code's numbers
         run: node --experimental-strip-types scripts/verify-landing.mjs
 
       # Register #122: seven review points after #205-#207 (step pictures, one

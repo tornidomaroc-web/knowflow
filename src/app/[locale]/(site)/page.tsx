@@ -1,203 +1,283 @@
+import '@/components/landing2/landing2.css';
+import type { CSSProperties, ReactNode } from 'react';
 import Link from 'next/link';
-import { useTranslation, Locale } from '@/lib/i18n';
-import { keepDotWithBefore, keepLastTwo, sentences } from '@/lib/separator';
+import { useTranslation, type Locale } from '@/lib/i18n';
+import { APP_STORE_LANDING_URL } from '@/lib/app-store-link';
+import { planFigures } from '@/lib/plans/plan-figures';
+import { MAX_PAGE_PHOTOS } from '@/lib/page-reader';
 import {
-  ClayArrow,
-  ClayBrandMark,
-  ClayFeatureAnswers,
+  ClayCamera,
+  ClayCheck,
+  ClayChipFile,
   ClayFeatureQuiz,
-  ClayFeatureStreak,
   ClayFeatureSummary,
-  ClayStepAnswer,
-  ClayStepAsk,
-  ClayStepUpload,
+  ClaySparkBook,
 } from '@/components/clay/ClayIcons';
-import { HeroDemo } from '@/components/landing/HeroDemo';
-import { Reveal } from '@/components/landing/Reveal';
+import { BrandIcon } from '@/components/brand/BrandIcon';
+import { FileName } from '@/components/ui/FileName';
+import { DEVICE_BOOT_SCRIPT } from '@/components/landing2/device';
+import { DeviceMark } from '@/components/landing2/DeviceMark';
+import { LandingText as T } from '@/components/landing2/LandingText';
+import { QuizTry } from '@/components/landing2/QuizTry';
+import { StickBar } from '@/components/landing2/StickBar';
+import badge from '@/components/landing2/app-store-badge.svg';
 
 /**
- * THE LANDING, AS THE SHOWPIECE (Part C, 2026-09-25; docs/design/VISUAL_LANGUAGE.md),
- * IN CLAY (design "C", PR 2: the owner-approved artboard Landing.dc.html,
- * 2026-11-04).
+ * THE HOME PAGE, `/ar` AND `/en` (landing PR 1, 2026-12-23). One lesson, cell
+ * respiration, goes through the page: photographed, summarised, asked about,
+ * tested, and brought back. Then the plans, then the two doors.
  *
- * Five sections, each one idea: the hero shows the product WORKING in the
- * dark answer card (the question writes itself, the answer sweeps in, the
- * sources appear, the study kit pops), three steps with a clay picture each,
- * four things you get as clay tiles, Arabic-first with English beside it in
- * one card, and one last invitation on a dark card. Sections rise as they
- * enter the viewport (`Reveal`), and every motion has its base state as its
- * final state, so with reduced motion the page is simply there. No images,
- * no library: inline SVG and CSS. The artboard draws a plain page, so the
- * hero's grid lines and its three drifting shapes are gone (and Parallax
- * with them).
+ * STILL, ON PURPOSE. Nothing here moves; the motion is a pull request of its
+ * own. What is drawn is the finished state, so there is nothing to wait for.
  *
- * Everything #108 and #109 measured about the fold still holds: the answer
- * card sits between the words and the buttons on a phone, and the two buttons
- * stay side by side.
+ * TWO DOORS, CHOSEN BY DEVICE. The HTML is one and static; device.ts writes
+ * the device before the first paint and landing2.css shows the door. With no
+ * script, or for a crawler, both doors stand.
+ *
+ * THE DRAWINGS ARE aria-hidden (they repeat in pictures what the words beside
+ * them say), except the quiz, which is live, and the plans, which are data.
+ *
+ * WHAT THE PAGE CLAIMS IS READ FROM THE CODE OR HELD TO IT: the plans'
+ * figures come from planFigures(), the camera's words are the app's own, and
+ * scripts/verify-landing.mjs holds each number in the copy to its constant.
  *
  * WEB ONLY. The app never shows this page: the middleware sends the app's
- * request for it to the dashboard (Apple 3.1.1(a)), so its "free" lines stay
- * here.
+ * request for it to the dashboard (Apple 3.1.1(a)). `hero.title` is not used
+ * here: it stays the headline of /app and the site's title.
+ *
+ * iOS 15: landing2.css uses nothing newer (no :has, no nesting, no
+ * individual transform properties).
  */
+
+/** The grey lines of a drawn page of text, as shares of its width. */
+const LINES = [96, 88, 93, 70, 95, 84, 90, 58, 92, 76];
+const Lines = ({ n }: { n: number }) => (
+  <>{Array.from({ length: n }, (_, i) => <i key={i} style={{ width: `${LINES[i % LINES.length]}%` }} />)}</>
+);
+
+const fill = (text: string, values: Record<string, number>) =>
+  text.replace(/\{(\w+)\}/g, (m, k: string) => (k in values ? String(values[k]) : m));
+
 export default async function LandingPage({ params }: { params: Promise<{ locale: Locale }> }) {
   const { locale } = await params;
   const t = useTranslation(locale);
-  const isRtl = locale === 'ar';
-  const dir = isRtl ? 'rtl' : 'ltr';
-  const L = t.landing;
-  const mark = isRtl ? '؟' : '?';
+  const L = t.landing2;
+  const D = L.demo;
+  const camera = t.dashboard.upload.camera;
+  const signup = `/${locale}/signup`;
 
-  // ONE picture per card, and it is the card's meaning (review 2026-09-25,
-  // #122): a summary is a page, a quiz is a checklist, an answer with its
-  // source is a page that talks, a streak is a flame.
-  const features = [
-    { Art: ClayFeatureSummary, ...L.features[0] },
-    { Art: ClayFeatureQuiz, ...L.features[1] },
-    { Art: ClayFeatureAnswers, ...L.features[2] },
-    { Art: ClayFeatureStreak, ...L.features[3] },
-  ];
-  // The steps are upload, ask, get the answer: a cloud, a bubble, a page with a tick.
-  const stepArt = [
-    { key: 'upload-cloud', art: <ClayStepUpload /> },
-    { key: 'ask-bubble', art: <ClayStepAsk mark={mark} /> },
-    { key: 'answer-page', art: <ClayStepAnswer /> },
+  // The headline stands on two lines, two words each, in both languages.
+  const words = L.hero.title.split(' ');
+  const headline = [words.slice(0, 2).join(' '), words.slice(2).join(' ')];
+
+  const free = planFigures('free');
+  const pro = planFigures('pro');
+  const rows = [
+    { key: 'subjects', label: t.dashboard.iap.rowSubjects },
+    { key: 'materials', label: t.dashboard.iap.rowMaterials },
+    { key: 'questions', label: t.dashboard.iap.rowQuestions },
+    { key: 'uploads', label: t.dashboard.iap.rowUploads },
+  ] as const;
+
+  const table = [
+    ['', D.respiration, D.fermentation],
+    [D.oxygen, D.oxygenRespiration, D.oxygenFermentation],
+    [D.glucose, D.glucoseRespiration, D.glucoseFermentation],
+    [D.atp, D.atpRespiration, D.atpFermentation],
   ];
 
-  const eyebrow = 'text-[0.8125rem] font-bold text-accent';
-  const h2 = 'mt-1 text-[1.75rem] font-extrabold leading-tight text-foreground sm:text-4xl lg:text-5xl';
+  // Apple's own badge, unaltered: its proportions, its English words (named to a screen reader the same way).
+  const storeBadge = (height: number, className: string): ReactNode => (
+    <a href={APP_STORE_LANDING_URL} data-l2-store="badge" className={`l2-badge ${className}`}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={badge.src} width={Math.round((height * badge.width) / badge.height)} height={height} alt="Download on the App Store" lang="en" />
+    </a>
+  );
+  // The words of a button or a quiet link are ONE child, a span: in a flex box the text and each Latin isolate
+  // would be items of their own and the spaces between them would be dropped (seen in the first render).
+  // Apple allows one badge in a layout, so every other way to the App Store is a plain button.
+  const storeButton = (className: string): ReactNode => (
+    <a href={APP_STORE_LANDING_URL} data-l2-store="button" className={`kf-gold l2-button ${className}`}><span><T text={t.appPage.button} /></span></a>
+  );
+  const startFree = (className = ''): ReactNode => (
+    <Link href={signup} data-l2-start="" className={`kf-gold l2-button ${className}`}><span><T text={t.hero.cta1} /></span></Link>
+  );
 
   return (
-    // Every line on the landing is balanced (text-wrap is inherited), so no
-    // heading or card ends on a word alone; the design-c render asserts it.
-    <div data-kf-landing className="[text-wrap:balance]">
-      {/* 1. HERO */}
-      <section className="pt-3.5 pb-[1.875rem] lg:pt-16 lg:pb-24">
-        <div className="mx-auto grid max-w-7xl items-center gap-x-16 gap-y-4 px-[1.125rem] md:px-6 lg:grid-cols-2 lg:gap-y-8">
-          <div className={`flex flex-col items-start gap-4 text-start lg:col-start-1 lg:row-start-1 ${isRtl ? 'lg:text-right' : 'lg:text-left'}`} dir={dir}>
-            <span className="rise kf-pill inline-flex h-[2.125rem] items-center gap-2 rounded-full px-3.5 text-[0.8125rem] font-semibold text-foreground">
-              <span className="h-2 w-2 rounded-full bg-mint" />
-              {keepDotWithBefore(t.hero.badge)}
-            </span>
-            {/* One line per sentence, in both languages and at every width
-                (the owner's review, 2026-11-05): "أي سؤال." stays whole. */}
-            <h1 data-kf-hero-title className="rise rise-1 text-[2.375rem] font-extrabold leading-[1.2] text-foreground sm:text-5xl lg:text-6xl">
-              {sentences(t.hero.title).map((s, i) => (
-                <span key={i} className="block">{i > 0 ? ' ' : null}{s}</span>
-              ))}
-            </h1>
-            <p className="rise rise-2 text-[1.0625rem] font-medium text-muted-foreground lg:text-lg">{t.hero.hook}</p>
-          </div>
+    <div data-kf-landing2 className="l2">
+      <script dangerouslySetInnerHTML={{ __html: DEVICE_BOOT_SCRIPT }} />
+      <DeviceMark />
 
-          <div className="rise rise-2 w-full lg:col-start-2 lg:row-start-1 lg:row-span-2">
-            <HeroDemo
-              rtl={isRtl}
-              copy={{ question: t.answer.question, body: t.answer.body, files: t.answer.files, summaryReady: L.kitSummary, quizReady: L.kitQuiz }}
-            />
-          </div>
-
-          <div className="rise rise-3 mt-1 flex flex-col gap-3 lg:col-start-1 lg:row-start-2" dir={dir}>
-            <div className="flex gap-2.5">
-              <Link href={`/${locale}/signup`} className="kf-gold inline-flex min-h-[3.375rem] flex-1 items-center justify-center gap-2 rounded-full px-4 text-base font-extrabold lg:flex-none lg:px-8">
-                {t.hero.cta1}
-                <ClayArrow className="rtl:-scale-x-100" />
-              </Link>
-              <Link href="#how-it-works" className="kf-pill inline-flex min-h-[3.375rem] flex-1 items-center justify-center rounded-full px-4 text-base font-bold text-foreground lg:flex-none lg:px-8">
-                {t.hero.cta2}
-              </Link>
+      {/* 1. THE LESSON THAT ANSWERS */}
+      <section className="l2-wrap l2-hero">
+        <div>
+          <h1 data-kf-hero-title className="l2-h1">
+            {headline.map((line, i) => <span key={i} className="block">{i > 0 ? ' ' : null}{line}</span>)}
+          </h1>
+          <p className="l2-lead"><T text={L.hero.text} /></p>
+          <div className="l2-cta" data-l2-cta="">
+            <div className="l2-way l2-for-iphone">
+              {storeBadge(54, '')}
+              <Link href={signup} className="l2-quiet l2-only-iphone"><span><T text={L.hero.orWeb} /></span></Link>
             </div>
-            <p className={`text-center text-[0.8125rem] font-medium text-muted-foreground ${isRtl ? 'lg:text-right' : 'lg:text-left'}`}>{keepDotWithBefore(t.hero.disclaimer)}</p>
+            <div className="l2-way l2-for-web">
+              {startFree()}
+              <span className="l2-note"><T text={L.hero.free} /></span>
+            </div>
+            <a href="#doors" className="l2-quiet l2-only-other"><span><T text={L.hero.haveIphone} /></span></a>
+          </div>
+        </div>
+        <div className="l2-stage" aria-hidden="true">
+          <div className="l2-paper l2-sheet"><b><T text={D.lesson} /></b><Lines n={10} /></div>
+          <div className="kf-card l2-out l2-out-summary">
+            <span className="l2-label"><ClayFeatureSummary width={30} height={30} />{D.summary}</span>
+            <p><T text={D.summaryText} /></p>
+          </div>
+          <div className="kf-card l2-out l2-out-quiz">
+            <span className="l2-label"><ClayFeatureQuiz width={30} height={30} />{D.quiz}</span>
+            <p><T text={D.quizQuestion} /></p>
+            <span className="l2-right"><ClayCheck width={18} height={18} />{D.quizAnswer}</span>
+          </div>
+          <div className="kf-ask l2-out l2-out-ask">
+            <p className="l2-asked"><T text={D.question} /></p>
+            <p className="l2-answered"><T text={D.answer} /></p>
+            <span className="kf-ask-chip l2-chip" data-l2-chip="" data-l2-last=""><ClayChipFile width={16} height={16} /><FileName name={D.file} inline /></span>
           </div>
         </div>
       </section>
 
-      {/* 2. HOW IT WORKS: three steps, a clay picture each. From md the three
-          cards are one row, so each card's content starts at its top and the
-          descriptions share one y (the design-c row check; centred, the
-          longer third card's text sat 10.8 px lower at 1280). */}
-      <section id="how-it-works" className="scroll-mt-20 py-[1.625rem] lg:py-20">
-        <div className="mx-auto max-w-7xl px-[1.125rem] md:px-6" dir={dir}>
-          <Reveal className="mb-3.5">
-            <p className={eyebrow}>{L.howEyebrow}</p>
-            <h2 className={h2}>{t.howItWorks.title}</h2>
-          </Reveal>
-          <ol className="grid grid-cols-1 gap-3.5 md:grid-cols-3">
-            {t.howItWorks.steps.map((step, idx) => (
-              <Reveal key={idx} as="li" delay={(idx + 1) as 1 | 2 | 3} className="kf-card flex items-center gap-3.5 rounded-3xl p-4 md:items-start">
-                <span className="shrink-0" data-art={stepArt[idx].key}>{stepArt[idx].art}</span>
-                <div className="min-w-0 flex-1">
-                  <h3 className="flex items-center gap-2 text-[1.0625rem] font-extrabold text-foreground">
-                    <span className="kf-gold-sm inline-flex h-[1.625rem] w-[1.625rem] shrink-0 items-center justify-center rounded-full text-[0.8125rem]">{idx + 1}</span>
-                    {step.title}
-                  </h3>
-                  <p className="mt-1 text-sm font-medium leading-[1.55] text-muted-foreground">{step.desc}</p>
+      {/* 2. PHOTOGRAPH IT. The header's "How it works" lands here. */}
+      <section id="how-it-works" className="l2-wrap l2-two">
+        <div className="l2-say">
+          <h2 className="l2-h2"><T text={L.scan.title} /></h2>
+          <p><T text={L.scan.iphone} /></p>
+          <p><T text={L.scan.web} /></p>
+        </div>
+        <div className="kf-card l2-card" aria-hidden="true">
+          <span className="l2-label l2-label-big"><ClayCamera width={40} height={40} />{camera.title}</span>
+          <p className="l2-hint"><T text={fill(camera.hint, { max: MAX_PAGE_PHOTOS })} /></p>
+          <div className="kf-well l2-tray">
+            {[1, 2, 3].map((n) => (
+              <div key={n} className="l2-paper l2-shot">{n === 1 ? <b>{D.respiration}</b> : null}<Lines n={n === 1 ? 7 : 8} /><em>{n}</em></div>
+            ))}
+          </div>
+          <p className="l2-count">{fill(camera.count, { n: 3, max: MAX_PAGE_PHOTOS })}</p>
+          <span className="kf-gold l2-button l2-wide" data-l2-last="">{camera.read}</span>
+        </div>
+      </section>
+
+      {/* 3. THE SUMMARY */}
+      <section className="l2-wrap l2-two l2-flip">
+        <div className="l2-say">
+          <h2 className="l2-h2"><T text={L.summary.title} /></h2>
+          <p><T text={L.summary.text} /></p>
+        </div>
+        <div className="l2-pile" aria-hidden="true">
+          <span className="l2-paper l2-leaf l2-leaf-1"><Lines n={9} /></span>
+          <span className="l2-paper l2-leaf l2-leaf-2"><Lines n={9} /></span>
+          <div className="kf-card l2-table">
+            <span className="l2-label l2-label-big"><ClayFeatureSummary width={36} height={36} /><span><T text={D.lesson} /></span></span>
+            {table.map((row, i) => (
+              <div key={i} className={i === 0 ? 'l2-tr l2-th' : 'l2-tr'} {...(i === table.length - 1 ? { 'data-l2-last': '' } : null)}>
+                {row.map((cell, j) => <span key={j}>{cell}</span>)}
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* 4. ASK IT, on the dark band */}
+      <section className="l2-band">
+        <div className="l2-wrap l2-two">
+          <div className="l2-say">
+            <h2 className="l2-h2"><T text={L.ask.title} /></h2>
+            <p><T text={L.ask.text} /></p>
+            <p><T text={L.ask.voice} /></p>
+          </div>
+          <div className="kf-ask l2-chat" aria-hidden="true">
+            <p className="kf-gold l2-bubble"><T text={D.askQuestion} /></p>
+            <p className="kf-ask-bubble l2-reply"><T text={D.askAnswer} />{'\u00A0'}<bdi dir="ltr" className="l2-mark">[1]</bdi></p>
+            <span className="kf-ask-chip l2-chip" data-l2-chip="" data-l2-last=""><bdi dir="ltr" className="l2-mark">1</bdi><FileName name={D.file} inline /></span>
+          </div>
+        </div>
+      </section>
+
+      {/* 5. ONE QUESTION TO ANSWER, HERE */}
+      <section className="l2-wrap l2-two l2-flip">
+        <div className="l2-say">
+          <h2 className="l2-h2"><T text={L.quiz.title} /></h2>
+          <p><T text={L.quiz.text} /></p>
+        </div>
+        <QuizTry
+          question={<T text={L.quiz.question} />}
+          options={L.quiz.options.map((o, i) => <T key={i} text={o} />)}
+          correct={1}
+          idle={<T text={L.quiz.idle} />}
+          right={<T text={L.quiz.right} />}
+          wrong={<T text={L.quiz.wrong} />}
+        />
+      </section>
+
+      {/* 6. WHAT YOU MISS COMES BACK: the review's own intervals */}
+      <section className="l2-wrap l2-back">
+        <h2 className="l2-h2"><T text={L.mistakes.title} /></h2>
+        <p className="l2-sub"><T text={L.mistakes.text} /></p>
+        <ol className="l2-track" data-l2-last="">
+          {L.mistakes.days.map((d) => <li key={d}><span className="l2-stop" aria-hidden="true" />{d}</li>)}
+        </ol>
+      </section>
+
+      {/* 7. THE PLANS, IN PROPORTION: a bar is as long as its figure */}
+      <section className="l2-wrap l2-plans">
+        <h2 className="l2-h2"><T text={L.plans.title} /></h2>
+        <div className="kf-card l2-card l2-chart">
+          <div className="l2-heads">
+            <p className="l2-head l2-head-free"><b>{t.pricing.free.name}</b><span><bdi dir="ltr">{t.pricing.free.price}</bdi></span></p>
+            <p className="l2-head kf-gold"><b>{t.pricing.pro.name}</b><span><bdi dir="ltr" className="l2-price">{t.pricing.pro.price}</bdi> {t.pricing.pro.period}</span></p>
+          </div>
+          {rows.map(({ key, label }) => (
+            <div key={key} className="l2-row" data-l2-plan={key}>
+              <p>{label}</p>
+              <div>
+                <div className="l2-bar" data-l2-bar="free" style={{ '--share': free[key] / pro[key] } as CSSProperties}>
+                  <span className="l2-fill" /><span className="sr-only">{t.pricing.free.name}</span><b>{free[key]}</b>
                 </div>
-              </Reveal>
-            ))}
-          </ol>
-        </div>
-      </section>
-
-      {/* 3. WHAT YOU GET: four clay tiles. */}
-      <section className="py-[1.625rem] lg:py-20">
-        <div className="mx-auto max-w-7xl px-[1.125rem] md:px-6" dir={dir}>
-          <Reveal className="mb-3.5">
-            <p className={eyebrow}>{L.featuresEyebrow}</p>
-            <h2 className={h2}>{L.featuresTitle}</h2>
-            <p className="mt-3.5 max-w-2xl text-[0.9375rem] font-medium leading-[1.6] text-muted-foreground">{L.featuresDesc}</p>
-          </Reveal>
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-5">
-            {features.map(({ Art, title, desc }, i) => (
-              // ONE STRUCTURE PER TILE (the owner's review, 2026-11-05): the icon
-              // box, a title block that keeps two lines' room (top-aligned),
-              // then the description, which so starts at the same height in
-              // every tile of a row, at 390 and at 1280, in both languages.
-              <Reveal key={title} delay={(i + 1) as 1 | 2 | 3 | 4} className="kf-card flex flex-col gap-1 rounded-[1.375rem] p-3.5">
-                <span data-kf-tile-icon className="block h-[2.875rem] shrink-0"><Art /></span>
-                {/* 15 pt in Arabic (the artboard); 14 pt in English, whose longer
-                    first words ("Summaries") would otherwise stand alone in a
-                    143 pt column. 2.7em = two lines of 1.35. */}
-                <h3 className={`mt-1.5 min-h-[2.7em] font-extrabold leading-[1.35] text-foreground ${isRtl ? 'text-[0.9375rem]' : 'text-sm'}`}>{title}</h3>
-                <p className="text-[0.8125rem] font-medium leading-[1.45] text-muted-foreground">{desc}</p>
-              </Reveal>
-            ))}
+                <div className="l2-bar" data-l2-bar="pro" style={{ '--share': 1 } as CSSProperties}>
+                  <span className="l2-fill" /><span className="sr-only">{t.pricing.pro.name}</span><b>{pro[key]}</b>
+                </div>
+              </div>
+            </div>
+          ))}
+          <div data-l2-last="">
+            <p className="l2-same"><T text={L.plans.note} /></p>
+            <Link href={`/${locale}/pricing`} className="l2-quiet"><span><T text={L.plans.link} /></span></Link>
           </div>
         </div>
       </section>
 
-      {/* 4. ARABIC FIRST: the same product in both scripts, in one card. Each
-          pair reads in its own direction: the question at its start, the
-          answer at its end. */}
-      <section className="py-[1.625rem] lg:py-20">
-        <div className="mx-auto grid max-w-7xl items-center gap-3.5 px-[1.125rem] md:px-6 lg:grid-cols-2 lg:gap-10" dir={dir}>
-          <Reveal>
-            <p className={eyebrow}>{L.bilingualEyebrow}</p>
-            <h2 className={h2}>{L.bilingualTitle}</h2>
-            <p className="mt-3.5 max-w-xl text-[0.9375rem] font-medium leading-[1.6] text-muted-foreground">{L.bilingualDesc}</p>
-          </Reveal>
-          <Reveal delay={2} className="kf-card flex flex-col gap-2.5 rounded-3xl p-4">
-            <div className="flex flex-col gap-2.5" dir="rtl" lang="ar">
-              <p className="kf-gold self-start rounded-[1.125rem] rounded-ee-md px-3.5 py-2.5 text-sm font-bold">{L.sampleArQ}</p>
-              <p className="self-end max-w-[88%] rounded-[1.125rem] rounded-es-md bg-raised px-3.5 py-2.5 text-sm font-medium leading-[1.55] text-foreground">{L.sampleArA}</p>
-            </div>
-            <div className="mt-1.5 flex flex-col gap-2.5" dir="ltr" lang="en">
-              <p className="kf-gold self-start rounded-[1.125rem] rounded-ee-md px-3.5 py-2.5 text-sm font-bold">{L.sampleEnQ}</p>
-              <p className="self-end max-w-[88%] rounded-[1.125rem] rounded-es-md bg-raised px-3.5 py-2.5 text-sm font-medium leading-[1.55] text-foreground">{L.sampleEnA}</p>
-            </div>
-          </Reveal>
+      {/* 8. THE TWO DOORS */}
+      <section id="doors" className="l2-wrap l2-doors">
+        <h2 className="l2-h2"><T text={L.doors.title} /></h2>
+        <div className="l2-pair">
+          <div className="kf-card l2-card l2-door" data-l2-door="iphone">
+            <BrandIcon size={60} radius={16} />
+            <div><h3 className="l2-h3"><T text={L.doors.iphoneTitle} /></h3><p><T text={L.doors.iphoneText} /></p></div>
+            {storeButton('l2-wide l2-store-plain')}
+            {storeBadge(50, 'l2-only-other')}
+          </div>
+          <div className="kf-card l2-card l2-door" data-l2-door="web">
+            <ClaySparkBook width={60} height={60} />
+            <div><h3 className="l2-h3"><T text={L.doors.webTitle} /></h3><p><T text={L.doors.webText} /></p></div>
+            {startFree('l2-wide')}
+          </div>
         </div>
+        <p className="l2-credit"><T text={L.credit} /></p>
       </section>
 
-      {/* 5. CTA, on the dark card. */}
-      <section className="px-[1.125rem] pt-4 md:px-6 lg:pt-10">
-        <Reveal className="kf-ask mx-auto flex max-w-3xl flex-col items-center gap-3.5 rounded-[1.875rem] px-5 py-7 text-center lg:py-14">
-          <ClayBrandMark />
-          <h2 className="text-[1.625rem] font-extrabold text-[color:var(--clay-ask-fg)] lg:text-4xl">{keepLastTwo(t.cta.title)}</h2>
-          <Link href={`/${locale}/signup`} className="kf-gold inline-flex min-h-[3.375rem] items-center justify-center rounded-full px-[1.875rem] text-base font-extrabold">
-            {t.cta.button}
-          </Link>
-          <p className="text-[0.8125rem] font-medium text-[color:var(--clay-ask-muted)]">{keepDotWithBefore(t.cta.note)}</p>
-        </Reveal>
-      </section>
+      <StickBar>
+        {storeButton('l2-wide l2-only-iphone')}
+        {startFree('l2-wide l2-not-iphone')}
+      </StickBar>
     </div>
   );
 }

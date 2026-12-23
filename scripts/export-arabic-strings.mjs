@@ -25,6 +25,7 @@ const { en } = await import(pathToFileURL(resolvePath(ROOT, 'src/lib/i18n/locale
 const SCREEN_NAMES = {
   nav: 'Site header and nav',
   landing: 'Landing (sections)',
+  landing2: 'Home page',
   hero: 'Landing (hero)',
   answer: 'Landing (hero demo)',
   howItWorks: 'Landing (how it works)',

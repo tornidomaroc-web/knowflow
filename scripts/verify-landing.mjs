@@ -1,21 +1,24 @@
 /**
- * Executable proof for the landing showpiece (Part C, 2026-09-25).
+ * Executable proof for the home page, /ar and /en (landing PR 1, 2026-12-23).
  *
- * The REAL landing page is rendered with react-dom/server for both locales,
- * and the stylesheet is read:
- *   1. Five sections, each with an illustration; at least eight Reveal
- *      wrappers; the hero demo with its four beats (type, sweep, fade, pop);
- *      no <img>, no external script. Since design "C", PR 2 (the approved
- *      artboard Landing.dc.html draws a plain page) there is NO drifting
- *      shape and no grid behind the hero, so the parallax went with them.
- *   2. Arabic first: the Arabic page carries dir="rtl" on its copy and the
- *      hero card, the RTL rule for the typed question exists, and the
- *      bilingual section shows both scripts on both locales.
- *   3. Every start state sits inside `prefers-reduced-motion: no-preference`
- *      (.reveal, hero-type, hero-pop, hero-float), and #49's sweep keeps
- *      its reduce rule.
- *   4. Fast: Reveal is under 3 KB of source and observes once, the page HTML
- *      is under 60 KB (read from source).
+ * The REAL page is rendered with react-dom/server for both locales, and its
+ * sources are read:
+ *   1. Eight sections, one h1, one of everything the page needs without a
+ *      script: both ways in, both doors, the bar hidden, the question's
+ *      answer in <noscript>. The HTML stays small and loads no outside file.
+ *   2. The doors: the inline script and landingDevice() agree on every user
+ *      agent below; landing2.css has a rule for each door class the page uses.
+ *   3. Apple: every App Store link is the campaign link to the character, and
+ *      the badge is Apple's own file, byte for byte.
+ *   4. Every number the copy says is the code's constant.
+ *   5. No disputed ATP figure in either dictionary's lesson.
+ *   6. The phone's bar: stickShows() at its edges.
+ *   7. Words: no line can end on a leaning word, sizes are isolated whole.
+ *   8. STILL and iOS 15 safe: no animation, transition or newer CSS in
+ *      landing2.css; every rule is the landing's own.
+ *   9. /app's hero demo (HeroDemo.tsx) keeps its start states behind
+ *      `prefers-reduced-motion: no-preference` in globals.css.
+ * Forced: each rule of 2 to 8 is run on a broken copy and must refuse it.
  *
  * Tier 0: no network, no credential, no database, no app.
  *
@@ -23,71 +26,132 @@
  */
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { dirname, resolve as resolvePath } from 'node:path';
-import { readFileSync, statSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import vm from 'node:vm';
 import { installTsxHooks } from './lib/tsx-hooks.mjs';
 
 const ROOT = resolvePath(dirname(fileURLToPath(import.meta.url)), '..');
-installTsxHooks(ROOT);
+// The daily caps sit in a module that also talks to the database; nothing here calls it.
+installTsxHooks(ROOT, { '@/lib/supabase/server': `export async function createClient() { throw new Error('no database in this proof'); }` });
 const failures = [];
 const check = (ok, msg) => { if (!ok) failures.push(msg); };
+/** A rule returns what is wrong: it must pass the real thing and refuse the planted one. */
+const hold = (name, rule, real, planted) => {
+  const said = rule(real);
+  check(said.length === 0, `${name}: ${said.join('; ')}`);
+  const seen = rule(planted);
+  check(seen.length > 0, `${name}: BLIND, the planted case was not refused`);
+  console.error(`${said.length ? 'FAIL' : 'ok  '} ${name} (planted: ${seen.length ? 'refused' : 'MISSED'})`);
+};
 const load = async (p) => import(pathToFileURL(resolvePath(ROOT, p)).href);
-const read = (p) => readFileSync(resolvePath(ROOT, p), 'utf8');
-const React = (await import('react')).default;
+const read = (p) => readFileSync(resolvePath(ROOT, p), 'utf8').replace(/\r\n/g, '\n');
 const { renderToStaticMarkup } = await import('react-dom/server');
 
+const { ar } = await load('src/lib/i18n/locales/ar.ts');
+const { en } = await load('src/lib/i18n/locales/en.ts');
 const { default: LandingPage } = await load('src/app/[locale]/(site)/page.tsx');
 const pages = {};
-for (const locale of ['ar', 'en']) {
-  const el = await LandingPage({ params: Promise.resolve({ locale }) });
-  pages[locale] = renderToStaticMarkup(el);
-}
+for (const locale of ['ar', 'en']) pages[locale] = renderToStaticMarkup(await LandingPage({ params: Promise.resolve({ locale }) }));
 
-// 1. Structure.
+// 1. Structure, as a visitor with no script gets it.
 for (const [locale, html] of Object.entries(pages)) {
-  const sections = html.match(/<section/g)?.length ?? 0;
-  const svgs = html.match(/<svg/g)?.length ?? 0;
-  const reveals = html.match(/class="reveal/g)?.length ?? 0;
-  const depths = html.match(/data-depth="/g)?.length ?? 0;
-  console.error(`${locale}: sections=${sections} svgs=${svgs} reveals=${reveals} shapes=${depths} bytes=${html.length}`);
-  check(sections === 5, `${locale}: expected 5 sections, got ${sections}`);
-  check(svgs >= 10, `${locale}: expected at least 10 illustrations/icons, got ${svgs}`);
-  check(reveals >= 8, `${locale}: expected at least 8 Reveal wrappers, got ${reveals}`);
-  check(depths === 0, `${locale}: ${depths} drifting shape(s) behind the hero; the artboard draws a plain page`);
-  for (const c of ['hero-type', 'landing-sweep', 'landing-fade', 'hero-pop']) check(html.includes(c), `${locale}: the hero demo lacks its ${c} beat`);
-  check(!/<img/.test(html) && !/<script src=/.test(html), `${locale}: the landing carries an image or an external script`);
-  check(html.length < 60000, `${locale}: the landing HTML is ${html.length} bytes, over 60 KB`);
-  check(/lang="ar"/.test(html) && /lang="en"/.test(html), `${locale}: the bilingual section does not show both scripts`);
+  const n = (re) => (html.match(re) ?? []).length;
+  console.error(`${locale}: ${n(/<section/g)} sections, ${html.length} characters of HTML`);
+  check(n(/<section/g) === 8, `${locale}: ${n(/<section/g)} sections, want 8`);
+  check(n(/<h1/g) === 1 && /<h1 data-kf-hero-title/.test(html), `${locale}: not exactly one h1`);
+  check(n(/data-l2-door=/g) === 2 && n(/data-l2-start=/g) >= 2 && n(/data-l2-store="badge"/g) === 2, `${locale}: a door, a start link or a badge is missing from the HTML`);
+  check(/data-l2-stick="off"/.test(html), `${locale}: the bar is not hidden in the server's HTML`);
+  check(/<noscript>[\s\S]*?l2-said/.test(html), `${locale}: no answer for a visitor without JavaScript`);
+  check(!/<script[^>]+src=|<iframe|<video|<link(?! rel="preload" as="image")/.test(html) && n(/<img/g) === 3 && !/(?:src|href)="https?:(?!\/\/apps\.apple\.com)/.test(html), `${locale}: the landing loads something besides the app icon and Apple's badge`);
+  check(html.length < 90000, `${locale}: the landing HTML is ${html.length} characters, over 90,000`);
+  check(!html.includes('data-kf-device="'), `${locale}: the server's HTML names a device`);
 }
 
-// 2. Arabic first.
-check(/dir="rtl"/.test(pages.ar) && /lg:text-right/.test(pages.ar), 'the Arabic hero copy is not RTL');
-check(!/lg:text-right/.test(pages.en), 'the English hero copy is set RTL');
-check(pages.ar.includes('العربية أولًا'), 'the Arabic page lacks its own bilingual heading');
+// 2. The doors.
+const { landingDevice, DEVICE_BOOT_SCRIPT, DEVICE_ATTRIBUTE } = await load('src/components/landing2/device.ts');
+const UAS = [
+  ['iphone', 'Mozilla/5.0 (iPhone; CPU iPhone OS 15_8 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/15.6 Mobile/15E148 Safari/604.1'],
+  ['iphone', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 390.0'],
+  ['android', 'Mozilla/5.0 (Linux; Android 15; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36'],
+  ['other', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Safari/605.1.15'],
+  ['other', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36'],
+  ['other', ''],
+];
+const boot = (script, userAgent) => { let got = null; vm.runInNewContext(script, { navigator: { userAgent }, document: { documentElement: { setAttribute: (k, v) => { if (k === DEVICE_ATTRIBUTE) got = v; } } } }); return got; };
+hold('2 the inline script and landingDevice() agree', (script) => UAS.filter(([want, ua]) => landingDevice(ua) !== want || boot(script, ua) !== want).map(([want, ua]) => `${want} is taken for ${landingDevice(ua)} / ${boot(script, ua)} (${ua.slice(0, 40)})`), DEVICE_BOOT_SCRIPT, DEVICE_BOOT_SCRIPT.replace('/Android/i', '/Androyd/i'));
+const css = read('src/components/landing2/landing2.css');
+const rules = css.replace(/\/\*[\s\S]*?\*\//g, '');
+hold('2 each door class has its rule', (sheet) => ['l2-only-iphone', 'l2-only-other', 'l2-not-iphone', 'l2-for-iphone', 'l2-for-web', 'l2-store-plain'].filter((k) => !new RegExp(`^html[^{]*\\.${k}\\b`, 'm').test(sheet) || !pages.ar.includes(k)).map((k) => `no rule or no use of ${k}`), rules, rules.replaceAll('.l2-store-plain', '.l2-x'));
 
-// 3. Motion behind the guard.
-{
-  const css = read('src/app/globals.css');
-  const guards = [...css.matchAll(/@media \(prefers-reduced-motion: no-preference\) \{[\s\S]*?\n\}/g)].map((m) => m[0]).join('\n');
-  for (const k of ['.reveal {', '@keyframes hero-type', '@keyframes hero-type-rtl', '@keyframes hero-pop', '@keyframes hero-float', '[dir="rtl"] .hero-type']) {
-    check(guards.includes(k), `${k} is not inside the no-preference guard`);
-  }
-  const outside = css.replace(/@media \(prefers-reduced-motion: no-preference\) \{[\s\S]*?\n\}/g, '');
-  check(!/\.reveal \{/.test(outside), 'a .reveal start state exists outside the guard');
-  check(/prefers-reduced-motion: reduce\) \{[\s\S]*landing-sweep/.test(css), '#49\'s sweep lost its reduce rule');
-}
+// 3. Apple.
+const LINK = 'https://apps.apple.com/app/apple-store/id6820418649?pt=129370782&ct=web-landing&mt=8';
+hold('3 every App Store link is the campaign link', (html) => { const h = [...html.matchAll(/href="([^"]*apple\.com[^"]*)"/g)].map((m) => m[1].replace(/&amp;/g, '&')); return h.length < 4 ? [`${h.length} links`] : h.filter((x) => x !== LINK); }, pages.ar + pages.en, pages.ar.replace('web-landing', 'web-app-page'));
+hold("3 the badge is Apple's file", (bytes) => (createHash('sha256').update(bytes).digest('hex') === 'a26fc5b38380272c92e9019a2eb8b45542a66814b3e2b203772db8904b9fb99f' ? [] : ['its sha256 is another']), readFileSync(resolvePath(ROOT, 'src/components/landing2/app-store-badge.svg')), Buffer.from('<svg/>'));
 
-// 4. Fast.
+// 4. Every number is the code's.
+const { MAX_PAGE_PHOTOS } = await load('src/lib/page-reader.ts');
+const { MAX_UPLOAD_BYTES } = await load('src/lib/upload-limits.ts');
+const { MISTAKE_INTERVALS } = await load('src/lib/mistakes/schedule.ts');
+const { planFigures } = await load('src/lib/plans/plan-figures.ts');
+const QUIZ = Number(/const QUIZ_QUESTION_COUNT = (\d+);/.exec(read('src/app/api/quiz/generate/route.ts'))?.[1]);
+const WINDOW = Number(/AI_ALLOWANCE_WINDOW_DAYS = (\d+);/.exec(read('src/lib/ai-allowance.ts'))?.[1]);
+const [free, pro] = [planFigures('free'), planFigures('pro')];
+const FIVE = { ar: { 5: 'خمسة' }, en: { 5: 'Five' } };
+const nums = (s) => (s.match(/\d+/g) ?? []).map(Number).join();
+const figures = (dict) => (L) => [
+  [nums(L.scan.iphone), `${MAX_PAGE_PHOTOS}`, 'pages in a scan'],
+  [nums(L.scan.web), `${MAX_UPLOAD_BYTES / 1024 / 1024}`, 'MB a file'],
+  [L.quiz.text.startsWith(`${FIVE[dict][QUIZ]} `), true, 'questions in a quiz'],
+  [nums(L.mistakes.days.join(' ')), MISTAKE_INTERVALS.slice(1).join(), 'days before a question returns'],
+  [MISTAKE_INTERVALS[0], 1, 'the first return, tomorrow'],
+  [nums(L.plans.note), [pro.summaries, pro.quizzes, WINDOW].join(), 'summaries, quizzes and the allowance window'],
+  [`${free.summaries} ${free.quizzes}`, `${pro.summaries} ${pro.quizzes}`, 'the note says BOTH plans'],
+].filter(([a, b]) => a !== b).map(([a, b, what]) => `${what}: the page says ${a}, the code ${b}`);
+for (const [k, d] of [['ar', ar], ['en', en]]) hold(`4 every number is the code's (${k})`, figures(k), d.landing2, { ...d.landing2, scan: { ...d.landing2.scan, iphone: d.landing2.scan.iphone.replace('10', '12') } });
+
+// 5. The disputed figure.
+const leaves = (o) => (typeof o === 'string' ? [o] : Object.values(o).flatMap(leaves));
+for (const [k, d] of [['ar', ar], ['en', en]]) hold(`5 no disputed ATP figure (${k})`, (list) => list.filter((s) => /(?:^|\D)3[1-9](?!\d)|[\u0660-\u0669]/.test(s)), leaves(d.landing2), ['36 to 38 ATP']);
+
+// 6. The bar.
+const { stickShows, STICK_GAP } = await load('src/components/landing2/stick.ts');
+const at = { viewport: 800, bar: 76, cta: { top: -200, bottom: -1 }, doors: { top: 900, bottom: 1500 }, lasts: [{ top: 300, bottom: 330 }] };
+const barTop = at.viewport - at.bar;
+const BAR = [
+  [at, true, 'between the two doors'],
+  [{ ...at, cta: { top: -50, bottom: 1 } }, false, "the hero's buttons still show"],
+  [{ ...at, doors: { top: 799, bottom: 1500 } }, false, 'the doors have entered'],
+  [{ ...at, lasts: [{ top: barTop - 20, bottom: barTop - STICK_GAP + 1 }] }, false, 'a last line touches it'],
+  [{ ...at, lasts: [{ top: barTop - 40, bottom: barTop - STICK_GAP }] }, true, 'a last line is just above it'],
+  [{ ...at, lasts: [{ top: 799, bottom: 830 }] }, false, 'a last line comes in from below'],
+  [{ ...at, lasts: [{ top: 800, bottom: 830 }] }, true, 'a last line is still below the screen'],
+];
+hold('6 when the bar shows', (f) => BAR.filter(([s, want]) => f(s) !== want).map(([, want, why]) => `${want ? 'hidden' : 'shown'} though ${why}`), stickShows, () => true);
+check((pages.ar.match(/data-l2-last=/g) ?? []).length === 7, 'not every section before the doors marks its last line (data-l2-last)');
+
+// 7. Words.
+const { landingWords } = await load('src/components/landing2/LandingText.tsx');
+const LEAN = /(?:^|[ \u00A0])(?:\p{L}\p{M}*){1,2} |(?:^|[ \u00A0])\u0648?(?:\u0625\u0644\u0649|\u0639\u0644\u0649|\u062D\u062A\u0649|\d+|the|and|any) /u;
+for (const [k, d] of [['ar', ar], ['en', en]]) hold(`7 no breakable space after a leaning word (${k})`, (f) => leaves(d.landing2).map(f).filter((s) => LEAN.test(s)), landingWords, (s) => s);
+check(/<bdi dir="ltr"[^>]*>4[ \u00A0]MB<\/bdi>/.test(pages.ar), '"4 MB" is not one left-to-right unit in the Arabic page');
+
+// 8. Still, and iOS 15.
+hold('8 no motion and nothing newer than iOS 15 in landing2.css', (sheet) => [...sheet.matchAll(/@keyframes|\banimation|\btransition|:has\(|color-mix|@container|@layer|\b\d+dvh|(?:^|[{;])\s*(?:rotate|scale|translate)\s*:|&/gm)].map((m) => m[0]), rules, `${rules}\n.l2 { transition: all 1s }`);
+hold('8 the same, a one-line rotate', (sheet) => [...sheet.matchAll(/(?:^|[{;])\s*(?:rotate|scale|translate)\s*:/gm)].map((m) => m[0]), rules, `${rules}\n.l2-x { top: 0; rotate: -4deg; }`);
+hold("8 every rule is the landing's own", (sheet) => [...sheet.replace(/@media[^{]*\{/g, '').matchAll(/([^{}]+)\{[^{}]*\}/g)].flatMap((m) => m[1].split(',')).map((s) => s.trim()).filter((s) => s && !/\.l2\b|\.l2-|^#how-it-works$|^#doors$/.test(s)), rules, `${rules}\n.kf-card { color: red }`);
+check(/import '@\/components\/landing2\/landing2\.css'/.test(read('src/app/[locale]/(site)/page.tsx')), 'the page does not import its stylesheet');
+
+// 9. The hero demo /app still draws.
 {
-  for (const f of ['src/components/landing/Reveal.tsx']) {
-    const size = statSync(resolvePath(ROOT, f)).size;
-    check(size < 3072, `${f} is ${size} bytes of source, over 3 KB`);
-  }
-  const rev = read('src/components/landing/Reveal.tsx');
-  check(/IntersectionObserver/.test(rev) && /io\.disconnect\(\)/.test(rev) && /prefers-reduced-motion: reduce/.test(rev), 'the reveal does not observe once, or ignores reduced motion');
+  const g = read('src/app/globals.css');
+  const guards = [...g.matchAll(/@media \(prefers-reduced-motion: no-preference\) \{[\s\S]*?\n\}/g)].map((m) => m[0]).join('\n');
+  for (const k of ['@keyframes hero-type', '@keyframes hero-type-rtl', '@keyframes hero-pop', '[dir="rtl"] .hero-type']) check(guards.includes(k), `${k} is not inside the no-preference guard`);
+  check(/prefers-reduced-motion: reduce\) \{[\s\S]*landing-sweep/.test(g), "#49's sweep lost its reduce rule");
 }
 
 if (failures.length === 0) {
-  console.log('PASS: the landing shows the product working, rises on scroll, is Arabic-first, and is still there with motion off.');
+  console.log("PASS: the home page stands without a script, sends each device to its own door, and says only the code's numbers.");
   process.exit(0);
 }
 console.log(`FAIL: ${failures.length} problem(s)`);

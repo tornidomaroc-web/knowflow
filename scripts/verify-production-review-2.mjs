@@ -2,12 +2,8 @@
  * Executable proof for register #122: seven things the owner saw on production
  * after #205-#207, each held here.
  *
- *  1. Landing steps carry the right picture: upload → cloud, ask → pages that
- *     talk, answer → the book that sparks (rendered, read by data-illustration).
- *     Since design "C", PR 2 the pictures are the approved artboard's clay
- *     (Landing.dc.html): upload → the cloud, ask → the gold bubble with the
- *     question mark, answer → the page with the tick (read by data-art).
- *  2. Landing "what you get": exactly one picture per card, no icon tile.
+ *  1, 2. RETIRED 2026-12-23: they read the old landing's step pictures and
+ *     feature cards; landing PR 1 replaced that page (verify-landing.mjs).
  *  3. A 0% ring still draws a track that is not the tile's own colour.
  *  4. Arabic dates use the standard month names with Western digits.
  *  5. Ask: no shortcut in the placeholder; a hint only md-and-up and per
@@ -37,21 +33,6 @@ const load = async (p) => import(pathToFileURL(resolvePath(ROOT, p)).href);
 const read = (p) => readFileSync(resolvePath(ROOT, p), 'utf8');
 const React = (await import('react')).default;
 const { renderToStaticMarkup } = await import('react-dom/server');
-
-// 1 + 2. The landing, rendered.
-{
-  const { default: LandingPage } = await load('src/app/[locale]/(site)/page.tsx');
-  const html = renderToStaticMarkup(await LandingPage({ params: Promise.resolve({ locale: 'en' }) }));
-  const steps = html.split('<ol')[1]?.split('</ol>')[0] ?? '';
-  const order = [...steps.matchAll(/data-art="([\w-]+)"/g)].map((m) => m[1]);
-  console.error(`step pictures: ${order.join(' > ')}`);
-  check(order.join(',') === 'upload-cloud,ask-bubble,answer-page', `the steps carry ${order.join(', ')}; expected cloud, bubble, page`);
-  const cards = html.split('<section')[3] ?? '';
-  const perCard = cards.split('kf-card flex flex-col').slice(1).map((c) => (c.match(/<svg/g) ?? []).length);
-  console.error(`pictures per feature card: ${perCard.join(', ')}`);
-  check(perCard.length === 4 && perCard.every((n) => n === 1), 'each "what you get" card must carry exactly one picture');
-  check(!/lucide-quote|<svg[^>]*class="[^"]*h-5 w-5"[^>]*>[\s\S]*?<path d="M3 21c3 0 7-1 7-8/.test(cards), 'a quote-mark icon is still on a feature card');
-}
 
 // 3. The empty ring.
 {
@@ -125,7 +106,7 @@ for (const p of ['src/components/auth/GoogleButton.tsx', 'src/components/auth/Ap
 }
 
 if (failures.length === 0) {
-  console.log('PASS: the seven review points of 2026-09-25 are held, and the Arabic strings file covers every string.');
+  console.log('PASS: the review points of 2026-09-25 that still have a screen are held, and the Arabic strings file covers every string.');
   process.exit(0);
 }
 console.log(`FAIL: ${failures.length} problem(s)`);
