@@ -1,2 +1,2 @@
-d1aab509be9329b4711caf76316bd359b6b8332238f132406355248f0955007e
-SHA-256 of docs/store/ASC_ANSWERS_GB.md with LF line ends. The owner approved its store text on 2026-10-28 (ASO_1.0.1_APPROVED.md, sha256 c6db0d75a536bbdb598c7bdcb30542f3ce9f2f8b3aec8598db01bebd2d720757, the texts used byte for byte). The locale mode of scripts/asc/store_setup.py that writes this file refuses unless this flag holds its current hash; any edit to the file blocks it until it is approved again.
+e26760e77ce6030c42cf6b6ba69568c0f558ba3d28bbf19869741f8da212d79f
+SHA-256 of docs/store/ASC_ANSWERS_GB.md with LF line ends, approved by the owner on 2026-12-24 09:43 for version 1.1.1, as it stands on main a341330. The en-gb mode of scripts/asc/store_setup.py refuses to send that file unless this flag holds its current hash; any edit to the file blocks it until it is approved again.

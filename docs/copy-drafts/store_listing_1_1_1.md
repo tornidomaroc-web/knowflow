@@ -8,8 +8,9 @@ by script from code points; no Arabic was typed. The strings are in
 them. This record sends nothing: whether `asc-store-setup` may send a file is
 said by that file's `.approved` flag alone.
 
-**Not approved:** the review notes (`ASC_ANSWERS.md` section 5) are a draft, and
-What's New is not written.
+What's New, approved the same day, is in `ASC_ANSWERS.md` section 4.3.
+
+**Not approved:** the review notes (`ASC_ANSWERS.md` section 5) are a draft.
 
 This file is here and not in `docs/copy/`, because `verify-arabic-copy.mjs`
 treats every `.md` there as an approved batch whose rows must be keys of
