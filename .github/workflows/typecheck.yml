@@ -1421,8 +1421,8 @@ jobs:
   # after a purchase, a restore, an approval or a launch sync; the home after a
   # delete or a rename; the streak once the zone is known. The production build
   # in Chromium and in WebKit (the iPhone's engine), StoreKit and Apple's verify
-  # stubbed, no container, no purchase. NOT a required check yet: it is new, and
-  # WebKit on a shared runner has no record here.
+  # stubbed, no container, no purchase. A required check on main since
+  # 2026-12-24.
   redraw:
     needs: detect
     if: ${{ !cancelled() && needs.detect.outputs.code != 'no' }}
@@ -1482,7 +1482,8 @@ jobs:
   # the host or the answer itself fails, a reopened conversation whose answer
   # died, a crashed screen, and the camera screen refused by a limit. The
   # production build in Chromium, Anthropic and Supabase answered by the script:
-  # no container, no secret, NO AI CALL. NOT a required check yet: it is new.
+  # no container, no secret, NO AI CALL. A required check on main since
+  # 2026-12-24.
   ask-failure:
     needs: detect
     if: ${{ !cancelled() && needs.detect.outputs.code != 'no' }}

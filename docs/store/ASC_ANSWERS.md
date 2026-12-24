@@ -10,7 +10,7 @@ Markdown. Character counts are Unicode code points, the way App Store Connect
 counts them (an Arabic shadda counts as one).
 
 Contents: §1 App Privacy · §2 Age rating · §3 Category and URLs · §4 Listing
-text (English, Arabic) · §5 App Review Information · §6 How the reviewer's
+text (English, Arabic, What's New) · §5 App Review Information · §6 How the reviewer's
 sign-in details reach the form · §7 Mismatches and open risks · §8 EU trader
 status (decided) · §9 Sources. Amended 2026-10-10 (S7b): §2 mapped to Apple's
 questionnaire item by item, §5 and §6 rewritten for `asc-review-details.yml`,
@@ -285,7 +285,59 @@ Terms of Use (EULA): https://www.apple.com/legal/internet-services/itunes/dev/st
 ```
 <!-- asc-ar:description:end -->
 
-**What's New** is not asked for a first version.
+**What's New** is not asked for a first version. Version 1.1.1: section 4.3.
+
+### 4.3 What's New, version 1.1.1
+
+**Approved by the owner on 2026-12-24 at 09:52, all four locales.** Paste them
+BY HAND in App Store Connect, one block per locale: no script or workflow reads
+or writes this field. Each block is four lines, and the line breaks are part of
+the text. Apple's limit is 4,000 characters for the whole field. The Arabic was
+written by script from the owner's code points.
+
+**en-US** (245 of 4,000)
+
+<!-- whats-new-1.1.1:en-US:begin -->
+```
+What's improved:
+- The keyboard is smoother, and the page no longer stays shifted after you close it.
+- A clearer account page shows your plan and what KnowFlow Pro adds.
+- Fixes to turning on a KnowFlow Pro subscription bought on the App Store.
+```
+<!-- whats-new-1.1.1:en-US:end -->
+
+**en-GB** (245 of 4,000)
+
+<!-- whats-new-1.1.1:en-GB:begin -->
+```
+What's improved:
+- The keyboard is smoother, and the page no longer stays shifted after you close it.
+- A clearer account page shows your plan and what KnowFlow Pro adds.
+- Fixes to turning on a KnowFlow Pro subscription bought on the App Store.
+```
+<!-- whats-new-1.1.1:en-GB:end -->
+
+**fr-FR** (272 of 4,000)
+
+<!-- whats-new-1.1.1:fr-FR:begin -->
+```
+Améliorations :
+- Le clavier est plus fluide, et la page ne reste plus décalée après sa fermeture.
+- Une page de compte plus claire affiche votre forfait et ce qu'ajoute KnowFlow Pro.
+- Des corrections pour l'activation de l'abonnement KnowFlow Pro acheté sur l'App Store.
+```
+<!-- whats-new-1.1.1:fr-FR:end -->
+
+**ar-SA** (193 of 4,000)
+
+<!-- whats-new-1.1.1:ar-SA:begin -->
+```
+تحسينات هذا الإصدار:
+- لوحة المفاتيح أسلس، ولم تعد الصفحة تبقى مزاحة بعد إغلاقها.
+- صفحة حساب أوضح تعرض خطتك وما يضيفه KnowFlow Pro.
+- إصلاحات في تفعيل اشتراك KnowFlow Pro المشترى من App Store.
+```
+<!-- whats-new-1.1.1:ar-SA:end -->
 
 ## 5. App Review Information
 
