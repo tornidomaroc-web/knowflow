@@ -620,6 +620,15 @@ jobs:
       - name: Verify the store listing fits Apple's limits and keeps the EULA line (offline)
         run: python3 -I scripts/asc/verify_listing.py
 
+      # store_setup.py's version guard, on a fake API that records every call:
+      # english, arabic, en-gb, fr-fr and settings send no write for a version
+      # that is missing or not editable (either state field), nor the listing
+      # modes without an App Info that is not live; and no mode that calls
+      # Apple runs without --version. Red on main before this step (english
+      # and settings wrote first, --version fell back to 1.1).
+      - name: Verify no App Store write mode touches a version that is not editable, or runs without one named (offline)
+        run: python3 -I scripts/asc/verify_version_guard.py
+
       # Register #123: the owner's approved Arabic microcopy batches (docs/copy/
       # ARABIC_STRINGS_*_v*.md) hold in ar.ts, and the key set, every placeholder
       # and Western digits are unchanged. A new batch file is picked up with no edit here.

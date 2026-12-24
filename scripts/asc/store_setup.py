@@ -15,7 +15,8 @@ MODES
                available except mainland China (CHN) and new territories on,
                content rights "does not use third-party content". Idempotent:
                only what differs is written. Ends with a read-back that fails
-               unless all three hold.
+               unless all three hold. Refused before any write, like the text
+               modes, unless the version is in an editable state.
   screenshots  iOS 1.1 (item 4i, PR 3): the six approved PNGs of each
                language (docs/store/screenshots-designed/1.1/<size>/{ar,en}/
                01..06) into two display types: APP_IPHONE_61 <- 1206x2622
@@ -47,6 +48,7 @@ Apple with an expired one.
                and version localization (description, keywords, promotional
                text, support URL) from docs/store/ASC_ANSWERS_EN.md, only when
                docs/store/ASC_ANSWERS_EN.approved holds that file's SHA-256.
+               Refused before any write as the three locale modes below are.
   arabic       version 1.0.1: the ar-SA subtitle (App Info) and keywords
                (version localization) from docs/store/ASC_ANSWERS_AR.md, those
                two fields only, and only when ASC_ANSWERS_AR.approved holds
@@ -67,9 +69,11 @@ Apple with an expired one.
                wording too), the en-GB promotional text and description equal
                to en-US, and the three approval flags; offline.
 
---version (default 1.1) names the App Store version every mode reads and
-writes; the workflow passes its `version` input. The tool never creates a
-version: that is the "+" in App Store Connect's web page.
+--version names the App Store version a mode reads and writes. It has no
+default: every mode but check-en and check-locales (which read files only) is
+refused without it, before the auth file is opened. The workflow passes its
+`version` input. The tool never creates a version: that is the "+" in App
+Store Connect's web page. verify_version_guard.py proves both rules offline.
   builds       prints, writes nothing: every build of version 1.0 (number,
                processingState, expired, usesNonExemptEncryption, minOsVersion,
                buildAudienceType, uploadedDate, its preReleaseVersion and its
@@ -122,7 +126,7 @@ EN_FILE = os.path.join(ROOT, 'docs', 'store', 'ASC_ANSWERS_EN.md')
 EN_FLAG = os.path.join(ROOT, 'docs', 'store', 'ASC_ANSWERS_EN.approved')
 SHOTS = os.path.join(ROOT, 'docs', 'store', 'screenshots-designed')
 WORDING = os.path.join(ROOT, 'scripts', 'lib', 'app-wording.mjs')
-VERSION = '1.1'  # --version replaces it
+VERSION = None  # --version sets it; there is no default
 NO_CHINA = 'CHN'
 BASE_TERRITORY = 'USA'
 RIGHTS = 'DOES_NOT_USE_THIRD_PARTY_CONTENT'
@@ -563,6 +567,10 @@ def builds(api, app):
 
 def settings(api, app):
     say('== settings')
+    # The price, the territories and the content rights belong to the app, not
+    # to a version, and take effect at once; the guard is what keeps a run
+    # that names the wrong version from sending any of them.
+    editable_version(api, app)
     a = api.get(f'/v1/apps/{app}?fields[apps]=contentRightsDeclaration')['data']['attributes']
     if a.get('contentRightsDeclaration') == RIGHTS:
         say(f'content rights: already {RIGHTS}')
@@ -824,6 +832,19 @@ def refuse_state(v):
             raise Failed(f'REFUSED: version {VERSION} {name} {st} is not one of {", ".join(EDITABLE)}; nothing written')
 
 
+def editable_version(api, app):
+    """The version the run names, or a refusal before any write: it must exist
+    and carry an appVersionState, and neither state field may be outside
+    EDITABLE. The settings, english and locale modes start here."""
+    v = version_of(api, app)
+    vs, ss = version_states(v)
+    say(f'version {VERSION}: id {v["id"]}, appVersionState {vs}, appStoreState {ss}')
+    if vs is None:
+        raise Failed(f'REFUSED: version {VERSION} came without an appVersionState; nothing written')
+    refuse_state(v)
+    return v
+
+
 def screenshots(api, app, root=None):
     """The 1.1 sets, display type by display type (medium first), locale by
     locale. An old image that is on screen (COMPLETE) is deleted only after
@@ -1034,9 +1055,11 @@ def english(api, app, flag_path=EN_FLAG):
     say('== english')
     if not approved(flag_path):
         raise Failed('the English text is not approved')
-    info = editable_app_info(api, app)
-    if not info:
-        raise Failed('no App Info to localize')
+    # Both before the first write, which goes to the App Info: checked after
+    # it, a run naming a live version would already have changed the name,
+    # subtitle and privacy URL.
+    v = editable_version(api, app)
+    info = editable_app_info_only(api, app)
     ils, _ = api.all(f"/v1/appInfos/{info['id']}/appInfoLocalizations?limit=50")
     cur = next((l for l in ils if l['attributes'].get('locale') == 'en-US'), None)
     ia = {'name': t['name'], 'subtitle': t['subtitle'], 'privacyPolicyUrl': t['privacyPolicyUrl']}
@@ -1049,7 +1072,6 @@ def english(api, app, flag_path=EN_FLAG):
         js = api.need('POST', '/v1/appInfoLocalizations', {'data': {'type': 'appInfoLocalizations', 'attributes': dict(ia, locale='en-US'),
                                                                   'relationships': {'appInfo': {'data': {'type': 'appInfos', 'id': info['id']}}}}}, ok=(201,))
         say(f"  en-US App Info localization created: {(js.get('data') or {}).get('id')}")
-    v = version_of(api, app)
     # Read again after the App Info write: App Store Connect creates the
     # version localization of a new locale itself (run 38795422677 found
     # 62a4db70 right after the POST, where the dry run had found none).
@@ -1139,7 +1161,7 @@ def editable_app_info_only(api, app):
     infos, _ = api.all(f'/v1/apps/{app}/appInfos?limit=10')
     edit = [i for i in infos if (i.get('attributes') or {}).get('state') not in LIVE_INFO and (i.get('attributes') or {}).get('appStoreState') not in LIVE_INFO]
     if len(edit) != 1:
-        raise Failed(f'{len(edit)} App Info record(s) that are not live, of {len(infos)}; a new version must be in preparation (create {VERSION} in App Store Connect)')
+        raise Failed(f'{len(edit)} App Info record(s) that are not live, of {len(infos)}; a new version must be in preparation (create {VERSION} in App Store Connect); nothing written')
     return edit[0]
 
 
@@ -1173,11 +1195,7 @@ def locale_write(api, app, mode, flag=None):
     say(f'== {mode}')
     if not approved(flag or m['flag'], m['file']):
         raise Failed(f'the {loc} text is not approved')
-    v = version_of(api, app)
-    state = v['attributes'].get('appVersionState')
-    say(f"version {VERSION}: id {v['id']}, state {state}")
-    if state not in EDITABLE:
-        raise Failed(f'version {VERSION} is {state}, which App Store Connect does not let anyone edit; nothing written')
+    v = editable_version(api, app)
     info = editable_app_info_only(api, app)
     say(f"app info {info['id']}: state {(info.get('attributes') or {}).get('state')}")
     ia = {k: t[k] for k in m['app_info']}
@@ -1217,14 +1235,16 @@ def main():
     ap.add_argument('--key-file', help='the .p8 key, to re-sign the token before it expires; the key id and the issuer id come from ASC_REVIEW_KEY_ID and ASC_REVIEW_ISSUER_ID')
     ap.add_argument('--live', action='store_true', help='send the writes')
     ap.add_argument('--offline', help='fixtures file: no network at all')
-    ap.add_argument('--version', default='1.1', help='the App Store version to read or write (the workflow passes its input)')
+    ap.add_argument('--version', help='the App Store version to read or write; no default, required by every mode but check-en and check-locales')
     ap.add_argument('--shots-root', help=argparse.SUPPRESS)  # the offline proof's planted sets only; the workflow never passes it
     ap.add_argument('--require-approval', action='store_true', help='check-en, check-locales: fail unless the approval flags match')
     ap.add_argument('--flag', help='the approval flag of an english or locale mode (local proofs only; the workflow never passes it)')
     a = ap.parse_args()
     global VERSION
     try:
-        if not re.fullmatch(r'\d+\.\d+(?:\.\d+)?', a.version):
+        if a.version is None and a.mode not in ('check-en', 'check-locales'):
+            raise Failed(f'REFUSED: --version is required for mode {a.mode}: name the App Store version, there is no default')
+        if a.version is not None and not re.fullmatch(r'\d+\.\d+(?:\.\d+)?', a.version):
             raise Failed(f'--version {a.version!r} is not a version string such as 1.0.1')
         VERSION = a.version
         if a.mode == 'check-en':
