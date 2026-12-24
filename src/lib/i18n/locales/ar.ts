@@ -177,6 +177,12 @@ export const ar: Translation = {
     },
     credit: "Apple وشعار Apple وiPhone علامات تجارية لشركة Apple Inc.، مسجلة في الولايات المتحدة ودول أخرى. App Store علامة خدمة لشركة Apple Inc."
   },
+  // The minimum age, one line on /terms and one on /privacy: approved by the owner
+  // 2026-12-24 (docs/copy/ARABIC_STRINGS_public_v9.md), held byte for byte by
+  // scripts/verify-minimum-age.mjs.
+  legal: {
+    minimumAge: "KnowFlow مخصص للطلاب الذين أتموا 13 سنة فأكثر. إن كان عمرك أقل من 18 سنة، فاستخدمه بإذن وليّ أمرك."
+  },
   footer: {
     privacy: "الخصوصية",
     terms: "الشروط",

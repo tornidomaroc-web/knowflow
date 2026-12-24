@@ -371,6 +371,24 @@ jobs:
       - name: Verify /privacy and /refund from build 9 (store step 2)
         run: node --experimental-strip-types scripts/verify-legal-iap.mjs
 
+      # The minimum age (approved by the owner 2026-12-24): one line on /terms and
+      # /privacy, both languages, web and app. The built dictionaries are read
+      # back and compared code point by code point (Arabic) and byte for byte
+      # (English). Each planted run (one changed code point, one changed byte)
+      # comes first and MUST fail, on the comparison itself.
+      - name: Verify the minimum age proof fails on one changed character, in each language
+        run: |
+          for plant in ar en; do
+            if KF_AGE_PLANT=$plant node --experimental-strip-types scripts/verify-minimum-age.mjs > "$RUNNER_TEMP/age-$plant.log"; then
+              cat "$RUNNER_TEMP/age-$plant.log"; echo "the changed character ($plant) was NOT caught: the minimum age proof is blind"; exit 1
+            fi
+            cat "$RUNNER_TEMP/age-$plant.log"
+            grep -F "  FAIL  $plant: the dictionary's line is the approved one" "$RUNNER_TEMP/age-$plant.log"
+          done
+          echo "one changed character caught in each language, as it must be"
+      - name: Verify the minimum age on /terms and /privacy
+        run: node --experimental-strip-types scripts/verify-minimum-age.mjs
+
       # Voice input in Ask (iOS 1.1, item 4e): the bridge null on the web, in
       # Android, without the plugin and behind a forged user agent; the take
       # appended, never sent (fetch spied); every outcome's line in both

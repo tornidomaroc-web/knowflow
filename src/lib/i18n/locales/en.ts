@@ -184,6 +184,12 @@ export const en = {
     },
     credit: "Apple, the Apple logo and iPhone are trademarks of Apple Inc., registered in the U.S. and other countries. App Store is a service mark of Apple Inc."
   },
+  // The minimum age, one line on /terms and one on /privacy: approved by the owner
+  // 2026-12-24 (docs/copy/ARABIC_STRINGS_public_v9.md), held byte for byte by
+  // scripts/verify-minimum-age.mjs.
+  legal: {
+    minimumAge: "KnowFlow is for students aged 13 and over. If you are under 18, use it with the permission of your parent or guardian."
+  },
   footer: {
     privacy: "Privacy",
     terms: "Terms",
