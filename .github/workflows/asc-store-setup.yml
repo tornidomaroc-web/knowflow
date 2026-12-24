@@ -14,7 +14,8 @@ name: asc-store-setup
 #                other method in this mode, and it never gets --live.
 #   settings     price Free (USA base, price point 0), every territory but
 #                mainland China (CHN), new territories on, content rights
-#                "does not use third-party content". Idempotent.
+#                "does not use third-party content". Idempotent. Refused before
+#                any write unless the version is editable, as english is.
 #   screenshots  iOS 1.1 (item 4i, PR 3): the six approved PNGs per language
 #                (docs/store/screenshots-designed/1.1/<size>/{ar,en}/01..06)
 #                into two display types, APP_IPHONE_61 <- 1206x2622 (the
@@ -33,7 +34,9 @@ name: asc-store-setup
 #                a version localization is skipped and named.
 #   english      the en-US localization from docs/store/ASC_ANSWERS_EN.md,
 #                refused unless docs/store/ASC_ANSWERS_EN.approved holds that
-#                file's SHA-256 (checked before the key is even read).
+#                file's SHA-256 (checked before the key is even read), and
+#                before any write unless the version is editable and an App
+#                Info that is not live exists, as the three locale modes are.
 #   arabic       the ar-SA subtitle (App Info) and keywords (version
 #                localization) from docs/store/ASC_ANSWERS_AR.md, those two
 #                fields only; the ar-SA localizations must already exist.
@@ -45,10 +48,13 @@ name: asc-store-setup
 #                App Info that is not live exists; they write only the fields
 #                that differ and read every one back byte for byte.
 #
-# `version` names the App Store version every mode reads and writes (1.1 by
-# default since item 4i PR 3; 1.0 is live and 1.0.1 approved: neither
-# accepts an edit). Nothing here creates a
-# version: that is the "+" next to iOS App in App Store Connect's web page.
+# `version` names the App Store version every mode reads and writes. It is
+# required and has no default: a default goes stale at every release, and a run
+# that forgot it would name a version already live. store_setup.py refuses a
+# missing one too, and every write mode refuses a version that is not editable
+# before its first write (scripts/asc/verify_version_guard.py, in typecheck.yml).
+# Nothing here creates a version: that is the "+" next to iOS App in App Store
+# Connect's web page.
 # The arabic-appinfo mode of 1.0 (the Arabic name and subtitle from
 # ASC_ANSWERS.md section 4.2) is gone: its subtitle is the 1.0 text, and a run
 # against 1.0.1 would have put it back over the approved one.
@@ -86,9 +92,9 @@ on:
         options: [read, builds, settings, screenshots, english, arabic, en-gb, fr-fr]
         default: read
       version:
-        description: 'The App Store version to read or write, as App Store Connect shows it (1.0 is live and 1.0.1 approved: neither accepts an edit; the screenshots mode refuses both by name).'
+        description: 'The App Store version to read or write, as App Store Connect shows it. No default: type it on every run. A write mode refuses a version that is not in an editable state, before any write.'
         type: string
-        default: '1.1'
+        required: true
       dry_run:
         description: 'For the write modes: true prints every write exactly and sends none; false sends them and reads them back.'
         type: boolean

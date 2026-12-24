@@ -238,9 +238,9 @@ def main():
         ok(r.returncode == 1 and 'REFUSED: version 1.0.1' in r.stdout and 'Traceback' not in r.stderr, f'CLI: 1.0.1 refused before the auth file is opened: {r.stdout.strip()[:120]}')
         r = subprocess.run([sys.executable, '-I', os.path.join(HERE, 'store_setup.py'), 'check-shots', '--version', '1.0.1'], capture_output=True, text=True, encoding='utf-8')
         ok(r.returncode == 1 and 'REFUSED' in r.stdout, 'CLI: check-shots refuses 1.0.1 (the workflow step before the key)')
-        r = subprocess.run([sys.executable, '-I', os.path.join(HERE, 'store_setup.py'), 'check-shots'], capture_output=True, text=True, encoding='utf-8')
-        ok(r.returncode == 0 and r.stdout.count('ok   ') == 5, 'CLI: check-shots passes the committed 1.1 files at version 1.1 (the default)')
-        r = subprocess.run([sys.executable, '-I', os.path.join(HERE, 'store_setup.py'), 'screenshots', '--app', APP, '--shots-root', work,
+        r = subprocess.run([sys.executable, '-I', os.path.join(HERE, 'store_setup.py'), 'check-shots', '--version', '1.1'], capture_output=True, text=True, encoding='utf-8')
+        ok(r.returncode == 0 and r.stdout.count('ok   ') == 5, 'CLI: check-shots passes the committed 1.1 files at version 1.1')
+        r = subprocess.run([sys.executable, '-I', os.path.join(HERE, 'store_setup.py'), 'screenshots', '--version', '1.1', '--app', APP, '--shots-root', work,
                             '--auth', os.path.join(work, 'no-such-auth-file')], capture_output=True, text=True, encoding='utf-8')
         ok(r.returncode == 1 and '--shots-root is for the offline proof only' in r.stdout, 'CLI: a planted folder is refused outside the offline proof')
 
