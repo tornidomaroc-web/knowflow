@@ -120,7 +120,7 @@ export function Paywall({ labels, figures, userId, pro, termsHref, privacyHref, 
     // A cancelled sheet is not a message: back to the offer as it was.
     setState(next === 'ready' && !price ? 'unavailable' : next);
     // The provider, not this screen, brings the plan to the screen: the student may be gone from here.
-    if (next === 'success') iap?.onPro();
+    if (next === 'success' || next === 'pro-web') iap?.onPro();
   }
 
   const message: Partial<Record<PaywallState, string>> = {

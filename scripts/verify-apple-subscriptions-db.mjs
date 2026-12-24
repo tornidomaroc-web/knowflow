@@ -16,14 +16,21 @@
  *      student reads only their own rows, an entitled row without an end is
  *      refused by the table;
  *   3. POST /api/apple/iap/verify's handler: grant, replay, older JWS, wrong
- *      bundle / product / environment, foreign or missing appAccountToken,
+ *      bundle / product / environment, foreign appAccountToken,
  *      forged signature, a subscription already another account's;
  *   4. POST /api/apple/notifications' handler: every type that changes
  *      access, in order, out of order, replayed; unknown types and TEST
  *      write nothing; wrong product / app id, forged outer or inner JWS,
  *      Sandbox off the allowlist, a deleted account;
  *   5. Paddle and Apple on one account: Pro from either, the later end, and
- *      the Paddle table byte-identical after every Apple write.
+ *      the Paddle table byte-identical after every Apple write;
+ *   6. a purchase with NO appAccountToken (offer code, win-back, promoted
+ *      purchase, the App Store's own page): bound to the signed-in account
+ *      when it is nobody's and that account is not Pro, by one of two
+ *      accounts sending it at the same instant, and by nothing else. The
+ *      same checks then run on copies of handlers.ts with one rule broken
+ *      each (the old rule among them), and every copy must fail the checks
+ *      of its own rule.
  *
  * KF_APPLE_PLANT=skip leaves the Apple migration out; the proof must then
  * FAIL (the CI job asserts it), so it cannot pass without the migration.
@@ -35,6 +42,7 @@ import { createHmac, randomBytes } from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve as resolvePath } from 'node:path';
+import { registerHooks } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createClient } from '@supabase/supabase-js';
 import { pullPinned } from './lib/pinned-image.mjs';
@@ -145,15 +153,17 @@ function token(role, sub) {
   const body = b64({ role, aud: 'authenticated', ...(sub ? { sub } : {}), exp: Math.floor(Date.now() / 1000) + 3600 });
   return `${head}.${body}.${createHmac('sha256', JWT_SECRET).update(`${head}.${body}`).digest('base64url')}`;
 }
-const clientFor = (jwt) =>
+const clientFor = (jwt, gate = null) =>
   createClient(`http://localhost:${PORT}`, 'verify-anon-key', {
     auth: { persistSession: false },
     global: {
-      fetch: (input, init = {}) => {
+      fetch: async (input, init = {}) => {
         const headers = new Headers(init.headers || {});
         headers.delete('apikey');
         if (jwt) headers.set('Authorization', `Bearer ${jwt}`);
         else headers.delete('Authorization');
+        const held = gate ? await gate(String(input), init.method ?? 'GET') : null;
+        if (held) return held;
         return fetch(String(input).replace('/rest/v1', ''), { ...init, headers });
       },
     },
@@ -335,7 +345,6 @@ await refusedBuy('another bundle: 422 not-pro-product, nothing written', U.A, tx
 await refusedBuy('another product: 422 not-pro-product', U.A, tx({ productId: 'com.knowflow.app.pro.yearly', signedDate: clock }), 422, 'not-pro-product');
 await refusedBuy('Sandbox for A (not on the allowlist): 403 environment-not-allowed', U.A, tx({ environment: 'Sandbox', signedDate: clock }), 403, 'environment-not-allowed');
 await refusedBuy("D sends A's transaction (appAccountToken is A): 403 not-this-account", U.D, tx({ signedDate: clock }), 403, 'not-this-account');
-await refusedBuy('a transaction with no appAccountToken: 403 not-this-account', U.A, tx({ appAccountToken: undefined, signedDate: clock }), 403, 'not-this-account');
 await refusedBuy('a forged signature: 400 unverified', U.A, tx({ signedDate: clock }), 400, 'unverified', { key: 'stranger' });
 await refusedBuy("D's token on A's original transaction: 409 other-account (a subscription never moves)", U.D, tx({ appAccountToken: U.D, signedDate: clock }), 409, 'other-account');
 check("A's row still belongs to A", rowOf(OT)?.user_id === U.A);
@@ -347,7 +356,7 @@ check('Sandbox for C (on the allowlist, the reviewer or TestFlight account): 200
 console.log('');
 console.log('4. POST /api/apple/notifications (handleNotification), on A\'s subscription:');
 let nseq = 0;
-const notify = (type, subtype, txPayload, { signedDate, status, renewal, data = {}, outerKey, innerKey } = {}) => {
+const notify = (type, subtype, txPayload, { signedDate, status, renewal, data = {}, outerKey, innerKey } = {}, h = handlers) => {
   const n = {
     notificationType: type,
     ...(subtype ? { subtype } : {}),
@@ -364,7 +373,7 @@ const notify = (type, subtype, txPayload, { signedDate, status, renewal, data = 
       ...data,
     },
   };
-  return handleNotification(chain.sign(n, outerKey ? { key: outerKey } : {}), deps);
+  return h.handleNotification(chain.sign(n, outerKey ? { key: outerKey } : {}), deps);
 };
 let T = clock - 500; // notification signedDates climb from here
 const next = () => (T += 1);
@@ -472,6 +481,268 @@ const paddleRows = admin(`select count(*) from public.subscriptions;`).trim();
 check('no Apple event ever wrote to public.subscriptions (one row, the one this proof inserted)', paddleRows === '1', paddleRows);
 const resA = await verifyPurchase({ userId: U.B, signedTransaction: chain.sign(bTx({ signedDate: next(), expiresDate: clock + 30 * DAY, revocationDate: clock })) }, deps);
 check("B resends the refunded transaction (signed after the refund, so it carries revocationDate): 200, revoked, the whole entitlement free", resA.status === 200 && resA.body.tier === 'free', JSON.stringify(resA.body));
+
+// --- 6. a purchase that names no account -----------------------------------------------------
+/**
+ * Every check of this section, on the handlers given, with students and
+ * subscriptions of its own. Returns the checks by rule; prints nothing.
+ */
+const RACES = 12;
+let world = 0;
+async function noTokenChecks(h, races = RACES) {
+  const w = String(++world).padStart(4, '0');
+  const uid = (n) => `000000${String(n).padStart(2, '0')}-${w}-4000-8000-0000000a991e`;
+  const ot = (n) => `4000${w}${String(n).padStart(8, '0')}`;
+  const [S1, S2, S3, S4, S5, S6] = [1, 2, 3, 4, 5, 6].map(uid);
+  const racers = Array.from({ length: races * 2 }, (_, i) => uid(10 + i));
+  admin(`insert into auth.users (id, email) values ${[S1, S2, S3, S4, S5, S6, ...racers].map((id) => `('${id}', '${id}@example.invalid')`).join(',')};`);
+
+  const out = [];
+  const add = (rule, name, ok, detail = '') => out.push({ rule, name, ok: !!ok, detail });
+  const lines = [];
+  const quiet = []; // every line written while a purchase with no token was handled
+  const real = { log: console.log, warn: console.warn, error: console.error };
+  const capture = async (fn) => {
+    for (const k of Object.keys(real)) console[k] = (...a) => lines.push(a.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).join(' '));
+    try {
+      return await fn();
+    } finally {
+      Object.assign(console, real);
+    }
+  };
+  /** One POST of a transaction; `tags` are the kf- lines it wrote. */
+  const send = async (userId, payload, using = deps) => {
+    const from = lines.length;
+    const r = await capture(() => h.verifyPurchase({ userId, signedTransaction: chain.sign(payload) }, using));
+    const wrote = lines.slice(from);
+    if (payload.appAccountToken === undefined) quiet.push(...wrote);
+    return { ...r, wrote, tags: wrote.map((l) => /"tag":"(kf-iap-bind-[a-z-]+)"/.exec(l)?.[1]).filter(Boolean) };
+  };
+  const tell = (type, subtype, payload, opts) => capture(() => notify(type, subtype, payload, opts, h));
+  const free = (otid, over = {}) => tx({ originalTransactionId: otid, appAccountToken: undefined, ...over });
+  const show = (r) => `${r.status} ${JSON.stringify(r.body)} ${r.tags ?? ''}`;
+  const is = (r, status, error) => r.status === status && r.body.error === error;
+  // Read as the service role, not through `docker exec`: this section runs a dozen times.
+  const row = async (otid) => (await service.from('apple_subscriptions').select('*').eq('original_transaction_id', otid)).data?.[0] ?? null;
+  const rowText = async (otid) => JSON.stringify(await row(otid));
+  const endOf = async (otid) => new Date((await row(otid))?.expires_at ?? 0).getTime();
+
+  // a. nobody's, live, and the account is free
+  const mine = free(ot(1), { signedDate: clock - 9000 });
+  let r = await send(S1, mine);
+  add('a', 'nobody\'s subscription, a free account: 200 Pro, the row is this account\'s', r.status === 200 && r.body.applied === true && r.body.tier === 'pro' && (await row(ot(1)))?.user_id === S1 && (await row(ot(1)))?.status === 'active', show(r));
+  add('g', 'it logs kf-iap-bind-done once', String(r.tags) === 'kf-iap-bind-done', String(r.tags));
+  add('a', 'that student\'s own read (RLS, the next page) is Pro', (await tier(S1)).tier === 'pro');
+  r = await send(S1, mine);
+  add('a', 'sent again by the same account (Restore, the next launch): 200, still Pro, nothing written', r.status === 200 && r.body.applied === false && r.body.tier === 'pro', show(r));
+  add('g', 'it logs kf-iap-bind-own once', String(r.tags) === 'kf-iap-bind-own', String(r.tags));
+  const later = clock + 61 * DAY;
+  r = await send(S1, free(ot(1), { signedDate: clock - 8000, expiresDate: later }));
+  add('a', 'its renewal, sent by the app with no token: applied though the account is Pro already', r.status === 200 && r.body.applied === true && (await endOf(ot(1))) === later, show(r));
+
+  // a, narrowed: a transaction that gives nothing claims nothing
+  r = await send(S5, free(ot(2), { expiresDate: clock - DAY }));
+  add('live', 'nobody\'s but EXPIRED: 200, not applied, free, and still nobody\'s', r.status === 200 && r.body.applied === false && r.body.tier === 'free' && (await row(ot(2))) === null, show(r));
+  add('g', 'it logs kf-iap-bind-not-live once', String(r.tags) === 'kf-iap-bind-not-live', String(r.tags));
+  r = await send(S5, free(ot(3), { revocationDate: clock - 100 }));
+  add('live', 'nobody\'s but REVOKED: the same', r.status === 200 && r.body.applied === false && (await row(ot(3))) === null, show(r));
+  r = await send(S6, free(ot(2), { appAccountToken: S6 }));
+  add('live', 'so whoever then subscribes again from that Apple Account, in the app, gets Pro', r.status === 200 && r.body.tier === 'pro' && (await row(ot(2)))?.user_id === S6, show(r));
+
+  // b. another account's token
+  r = await send(S2, free(ot(4), { appAccountToken: S1 }));
+  add('b', 'another account\'s token, nobody\'s row: 403 not-this-account, nothing written', is(r, 403, 'not-this-account') && (await row(ot(4))) === null, show(r));
+
+  // c. another account's subscription
+  let before = await rowText(ot(1));
+  r = await send(S2, free(ot(1), { signedDate: clock - 7000 }));
+  add('c', 'another account\'s row, NO token, a newer JWS: 409 other-account, the row byte-identical', is(r, 409, 'other-account') && before !== 'null' && (await rowText(ot(1))) === before, show(r));
+  add('g', 'it logs kf-iap-bind-other-account once', String(r.tags) === 'kf-iap-bind-other-account', String(r.tags));
+  await send(S6, free(ot(5), { appAccountToken: S6, signedDate: clock - 9000 }));
+  before = await rowText(ot(5));
+  r = await send(S2, free(ot(5), { appAccountToken: S2, signedDate: clock - 7000 }));
+  add('c-token', 'another account\'s row, this account\'s token: 409 other-account, the row byte-identical', is(r, 409, 'other-account') && before !== 'null' && (await rowText(ot(5))) === before, show(r));
+
+  // d. an account that is Pro already
+  admin(`insert into public.subscriptions (user_id, paddle_subscription_id, status, current_period_end) values ('${S3}', 'sub_${S3}', 'active', '${iso(clock + 20 * DAY)}');`);
+  const waiting = free(ot(6));
+  r = await send(S3, waiting);
+  add('d', 'Pro from Paddle: 409 already-pro, still nobody\'s', is(r, 409, 'already-pro') && (await row(ot(6))) === null, show(r));
+  add('g', 'it logs kf-iap-bind-already-pro once', String(r.tags) === 'kf-iap-bind-already-pro', String(r.tags));
+  r = await send(S1, free(ot(7)));
+  add('d', 'Pro from Apple: a second subscription is 409 already-pro, still nobody\'s', is(r, 409, 'already-pro') && (await row(ot(7))) === null, show(r));
+  admin(`update public.subscriptions set status = 'canceled' where user_id = '${S3}';`);
+  r = await send(S3, waiting);
+  add('d', 'the same transaction once that Pro has ended (the next launch): 200 Pro, bound', r.status === 200 && r.body.tier === 'pro' && (await row(ot(6)))?.user_id === S3, show(r));
+  const breaking = (verb, part) =>
+    clientFor(token('service_role'), async (url, method) => {
+      if (method !== verb || !url.includes(part)) return null;
+      return new Response('{"code":"XX000","message":"planted"}', { status: 500, headers: { 'content-type': 'application/json' } });
+    });
+  const failedOnce = (x) => x.wrote.length === 1 && String(x.tags) === 'kf-iap-bind-failed';
+  for (const [what, verb, part] of [['the owner read', 'GET', '/apple_subscriptions?select=user_id'], ['the insert', 'POST', '/apple_subscriptions']]) {
+    r = await send(S4, free(ot(8)), { ...deps, admin: breaking(verb, part) });
+    add('d-read', `${what} fails: 500, nothing bound`, is(r, 500, 'write-failed') && (await row(ot(8))) === null, show(r));
+    add('g', 'it logs kf-iap-bind-failed and nothing else', failedOnce(r), r.wrote.join(' | '));
+  }
+  before = await rowText(ot(1));
+  r = await send(S1, free(ot(1), { signedDate: clock - 6000 }), { ...deps, admin: breaking('PATCH', '/apple_subscriptions') });
+  add('d-read', 'the update of this account\'s own row fails: 500, the row as it was', is(r, 500, 'write-failed') && (await rowText(ot(1))) === before, show(r));
+  add('g', 'it logs kf-iap-bind-failed and nothing else', failedOnce(r), r.wrote.join(' | '));
+  for (const table of ['subscriptions?', 'apple_subscriptions?select=status']) {
+    r = await send(S4, free(ot(8)), { ...deps, admin: breaking('GET', `/${table}`) });
+    add('d-read', `whether it is Pro cannot be read (${table.split('?')[0]}): 500, nothing bound, so the app sends it again`, is(r, 500, 'write-failed') && (await row(ot(8))) === null, show(r));
+    add('g', 'it logs kf-iap-bind-failed once', String(r.tags) === 'kf-iap-bind-failed', String(r.tags));
+  }
+
+  // e. notifications
+  let snapshot = appleSnap();
+  r = await tell('SUBSCRIBED', 'INITIAL_BUY', free(ot(9)), { signedDate: next(), status: 1 });
+  add('e-none', 'a notification for nobody\'s subscription with no token: 200, nothing written', r.status === 200 && r.body.applied === false && appleSnap() === snapshot, show(r));
+  const renewed = clock + 92 * DAY;
+  r = await tell('DID_RENEW', null, free(ot(1), { expiresDate: renewed }), { signedDate: next(), status: 1 });
+  add('e', 'Apple\'s DID_RENEW with no token finds the account by original_transaction_id', r.status === 200 && r.body.applied === true && (await row(ot(1)))?.user_id === S1 && (await endOf(ot(1))) === renewed, show(r));
+  r = await tell('EXPIRED', 'VOLUNTARY', free(ot(1), { expiresDate: clock - 1000 }), { signedDate: next(), status: 2 });
+  add('e', 'and its EXPIRED ends that account\'s Pro', r.body.applied === true && (await tier(S1)).tier === 'free', show(r));
+
+  // f. two accounts, one transaction, one instant. Both requests are held at
+  // the INSERT until the other has arrived there, so each has already read
+  // "nobody's" and "not Pro"; Postgres then receives the two together. The
+  // pairs run side by side, which only crowds them more.
+  const from = lines.length;
+  const rounds = await capture(() => Promise.all(Array.from({ length: races }, async (_, i) => {
+    let arrived = 0;
+    let open;
+    const both = new Promise((res) => (open = res));
+    const gated = clientFor(token('service_role'), async (url, method) => {
+      if (method !== 'POST' || !url.includes('/apple_subscriptions')) return null;
+      if (++arrived === 2) open();
+      await Promise.race([both, new Promise((res) => setTimeout(res, 5000))]);
+      return null;
+    });
+    const [X, Y] = [racers[2 * i], racers[2 * i + 1]];
+    // Y's copy was signed later on odd rounds: it may arrive first and win, but as the loser it must not write.
+    const sent = [[X, 0], [Y, i % 2]].map(([userId, newer]) => ({ userId, payload: free(ot(100 + i), { signedDate: clock - 5000 + newer * 1000 }) }));
+    const [rx, ry] = await Promise.all(sent.map(({ userId, payload }) =>
+      h.verifyPurchase({ userId, signedTransaction: chain.sign(payload) }, { ...deps, admin: gated })));
+    const kept = await row(ot(100 + i));
+    const owner = kept?.user_id ?? null;
+    const pro = [];
+    for (const id of [X, Y]) if ((await tier(id)).tier === 'pro') pro.push(id);
+    const [won, lost] = owner === X ? [rx, ry] : [ry, rx];
+    return {
+      oneOwner: arrived === 2 && pro.length === 1 && pro[0] === owner,
+      winnerTold: won.status === 200 && won.body.tier === 'pro' && pro.includes(owner),
+      loserTold: is(lost, 409, 'other-account'),
+      loserSilent: !!kept && kept.last_transaction_id === sent.find((x) => x.userId === owner)?.payload.transactionId,
+      seen: `round ${i}: ${arrived} at the insert, ${show(lost)}`,
+    };
+  })));
+  const all = (k) => rounds.filter((x) => x[k]).length;
+  add('f', `${races} races, both past every read before either writes: exactly one account is Pro each time`, all('oneOwner') === races, `${all('oneOwner')}/${races}`);
+  add('f', 'the account that owns the row is the one told 200 Pro', all('winnerTold') === races, `${all('winnerTold')}/${races}`);
+  add('f', 'the other is told 409 other-account, not "no active subscription"', all('loserTold') === races, rounds.filter((x) => !x.loserTold).slice(0, 2).map((x) => x.seen).join(' ; '));
+  add('f', 'the row holds the winner\'s transaction: the loser wrote nothing', all('loserSilent') === races, `${all('loserSilent')}/${races}`);
+  quiet.push(...lines.slice(from));
+  const said = (text) => lines.slice(from).filter((l) => l.includes(text)).length;
+  add('g', 'each race logs one kf-iap-bind-done and one kf-iap-bind-other-account with race true',
+    said('"kf-iap-bind-done"') === races && said('{"tag":"kf-iap-bind-other-account","race":true}') === races, `${said('"kf-iap-bind-done"')} and ${said('"race":true')} of ${races}`);
+
+  // f, again: ONE account sending it twice at once (the launch sync and a tap on Restore)
+  {
+    let arrived = 0;
+    let open;
+    const both = new Promise((res) => (open = res));
+    const gated = clientFor(token('service_role'), async (url, method) => {
+      if (method !== 'POST' || !url.includes('/apple_subscriptions')) return null;
+      if (++arrived === 2) open();
+      await Promise.race([both, new Promise((res) => setTimeout(res, 5000))]);
+      return null;
+    });
+    const start = lines.length;
+    const jws = chain.sign(free(ot(20)));
+    const twice = await capture(() => Promise.all([0, 1].map(() => h.verifyPurchase({ userId: S4, signedTransaction: jws }, { ...deps, admin: gated }))));
+    const wrote = lines.slice(start);
+    quiet.push(...wrote);
+    add('f-same', 'one account sending it twice at once: both told 200 Pro, bound once', arrived === 2 && twice.every((x) => x.status === 200 && x.body.tier === 'pro') && twice.filter((x) => x.body.applied).length === 1 && (await row(ot(20)))?.user_id === S4, `${arrived} at the insert; ${twice.map(show).join(' ; ')}`);
+    add('g', 'it logs one kf-iap-bind-done and one kf-iap-bind-own', wrote.length === 2 && wrote.some((l) => l.includes('"kf-iap-bind-done"')) && wrote.some((l) => l.includes('"kf-iap-bind-own"')), wrote.join(' | '));
+  }
+
+  // f, again: a purchase that NAMES its account, whose first write waits until
+  // one with no token has bound the same subscription to another account
+  {
+    let bound = false;
+    const late = clientFor(token('service_role'), async (url, method) => {
+      if (method !== 'PATCH' || bound) return null;
+      bound = true;
+      await h.verifyPurchase({ userId: S5, signedTransaction: chain.sign(free(ot(21), { signedDate: clock - 5000 })) }, deps);
+      return null;
+    });
+    r = await send(S2, free(ot(21), { appAccountToken: S2, signedDate: clock - 1000 }), { ...deps, admin: late });
+    const kept = await row(ot(21));
+    add('f-token', 'a named purchase overtaken by a bind to another account: 409 other-account, that row untouched', bound && is(r, 409, 'other-account') && kept?.user_id === S5 && new Date(kept.last_signed_at).getTime() === clock - 5000, `${show(r)} ${JSON.stringify(kept)}`);
+  }
+
+  // g. what a line may hold
+  const leak = quiet.filter((l) => /[0-9a-f]{8}-[0-9a-f]{4}-|@|\d{7,}/i.test(l));
+  add('g', 'every line written for a purchase with no token is a kf-iap-bind line, and none holds an account id, an email or a transaction id', quiet.length > 0 && quiet.every((l) => l.startsWith('{"tag":"kf-iap-bind-')) && leak.length === 0, leak[0] ?? `${quiet.length} lines`);
+  return out;
+}
+
+console.log('');
+console.log('6. a purchase with no appAccountToken (offer code, win-back, promoted, App Store direct):');
+const RULES = {
+  a: 'a', live: 'a (live only)', b: 'b', c: 'c', 'c-token': 'c (with a token)', d: 'd', 'd-read': 'd (unread)', 'e-none': 'e (nobody\'s)', e: 'e', f: 'f', 'f-same': 'f (one account twice)', 'f-token': 'f (a named purchase)', g: 'g',
+};
+for (const c of await noTokenChecks(handlers)) check(`[${RULES[c.rule]}] ${c.name}`, c.ok, c.detail);
+
+/**
+ * ONE RULE BROKEN AT A TIME. Each plant is handlers.ts with one exact piece
+ * of its text replaced (a piece that is not there exactly once stops the
+ * proof), loaded beside the real one; `fails` are the rules whose checks must
+ * then fail. `old-rule` is what main did before this change.
+ */
+const PLANTS = [
+  ['old-rule: no token is refused like a foreign one', ['a', 'c', 'd', 'e', 'f', 'g'],
+    'if (!noToken && tx.appAccountToken !== userId) {', 'if (tx.appAccountToken !== userId) {'],
+  ['an expired or revoked transaction may claim', ['live'], "if (status !== 'active') {", 'if (false) {'],
+  ['a foreign token is not looked at', ['b'], 'if (!noToken && tx.appAccountToken !== userId) {', 'if (false) {'],
+  ['the row\'s owner is not looked at', ['c', 'c-token'], 'if (owner.userId && owner.userId !== userId) {\n    if (noToken)', 'if (false) {\n    if (noToken)'],
+  ['an account that is Pro may take another', ['d'], 'if (sources.paddle || sources.apple) {', 'if (false) {'],
+  ['a failed read counts as "not Pro"', ['d-read'], 'return error ? { sources: null, error } : { sources: sourcesFromRows(paddle.data, apple.data), error: null };', 'return { sources: sourcesFromRows(paddle.data, apple.data), error };'],
+  ['a notification goes by its token alone', ['e'], 'const userId = owner.userId ?? token;', 'const userId = token;'],
+  ['a notification for nobody is given to somebody', ['e-none'], 'const userId = owner.userId ?? token;', `const userId = owner.userId ?? token ?? '${U.D}';`],
+  ['the loser of a race is not told', ['f'], 'if (owner.userId !== userId) {\n      logBind', 'if (false) {\n      logBind'],
+  ['the later of two overwrites the owner', ['f'], "ignoreDuplicates: true", 'ignoreDuplicates: false'],
+  ['one account sending twice is told "another account"', ['f-same'], 'if (owner.userId !== userId) {\n      logBind', 'if (true) {\n      logBind'],
+  ['a named purchase may write on another account\'s row', ['f-token'], 'onlyOwner ? older', 'false ? older'],
+  ['the old line, with the account, is written beside the tag', ['g'], "{ race: false });\n    else console.warn", "{ race: false });\n    console.warn"],
+  ['the log line names the account', ['g'], "logBind('kf-iap-bind-done', { environment: row.environment });", "logBind('kf-iap-bind-done', { environment: row.environment, userId });"],
+];
+const HANDLERS = pathToFileURL(resolvePath(ROOT, 'src/lib/apple-iap/handlers.ts')).href;
+const handlersText = readFileSync(resolvePath(ROOT, 'src/lib/apple-iap/handlers.ts'), 'utf8').replace(/\r\n/g, '\n');
+registerHooks({
+  load(url, ctx, nextLoad) {
+    const m = /\?plant=(\d+)$/.exec(url);
+    if (!m || !url.startsWith(HANDLERS)) return nextLoad(url, ctx);
+    const [, , from, to] = PLANTS[Number(m[1])];
+    return { format: 'module-typescript', source: handlersText.replace(from, () => to), shortCircuit: true };
+  },
+});
+console.log('');
+console.log('   the same checks with one rule broken at a time:');
+for (const [i, [name, fails, from]] of PLANTS.entries()) {
+  const times = handlersText.split(from).length - 1;
+  if (times !== 1) {
+    check(`plant "${name}"`, false, `its text is in handlers.ts ${times} times`);
+    continue;
+  }
+  const got = await noTokenChecks(await import(`${HANDLERS}?plant=${i}`), 4);
+  const failed = new Set(got.filter((c) => !c.ok).map((c) => c.rule));
+  const blind = fails.filter((x) => !failed.has(x));
+  check(`plant "${name}" is caught by rule ${fails.map((x) => RULES[x]).join(', ')} (${got.filter((c) => !c.ok).length} of ${got.length} checks fail)`, blind.length === 0,
+    `not caught by ${blind.join(', ')}; failed: ${[...failed].join(', ') || 'none'}`);
+}
 
 console.log('');
 const total = pass + failures.length;
