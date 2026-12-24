@@ -5,11 +5,11 @@ ios-smoke.yml on an unsigned Release device build and by ios-testflight.yml on
 the archive it uploads.
 
 1. The app's own PrivacyInfo.xcprivacy is in the bundle, is a valid plist,
-   declares no tracking and no tracking domain, and declares the six
+   declares no tracking and no tracking domain, and declares the eight
    collected data types the account and the service collect (e-mail, name,
-   other user content, user id, product interaction, other diagnostic data),
-   each linked, none for tracking, with the purposes the App Privacy label
-   declares.
+   photos or videos, other user content, user id, product interaction, other
+   diagnostic data, purchase history), each once, linked, none for tracking,
+   with the purposes the App Privacy label declares.
 2. Every Mach-O binary in the bundle (the app's executable, each framework's,
    each dylib) is read with `nm -u` (the symbols it imports) and `strings`
    (Objective-C selectors and Swift names), and each required-reason API it
@@ -83,12 +83,11 @@ need(os.path.isfile(app_manifest_path), f'the app bundle carries PrivacyInfo.xcp
 app_manifest = load(app_manifest_path) if os.path.isfile(app_manifest_path) else {}
 need(app_manifest.get('NSPrivacyTracking') is False, f'NSPrivacyTracking is false: {app_manifest.get("NSPrivacyTracking")}')
 need(app_manifest.get('NSPrivacyTrackingDomains') == [], f'no tracking domain: {app_manifest.get("NSPrivacyTrackingDomains")}')
-collected = {d.get('NSPrivacyCollectedDataType'): d for d in app_manifest.get('NSPrivacyCollectedDataTypes', []) or []}
-# The seven types and the purposes the App Privacy label declares
+entries = app_manifest.get('NSPrivacyCollectedDataTypes', []) or []
+collected = {d.get('NSPrivacyCollectedDataType'): d for d in entries}
+# The eight types and the purposes the App Privacy label declares
 # (docs/store/ASC_ANSWERS.md section 1): the manifest and the label must say
-# the same thing, so the expected purposes are spelled out per type. Photos or
-# Videos came with the camera screen (shell 2): the label in App Store Connect
-# must gain it before a shell-2 build is submitted.
+# the same thing, so the expected purposes are spelled out per type.
 EXPECTED = {
     # The camera screen (shell 2): photos of pages, read by Anthropic, then deleted.
     'PhotosorVideos': ['NSPrivacyCollectedDataTypePurposeAppFunctionality'],
@@ -97,9 +96,14 @@ EXPECTED = {
     'OtherUserContent': ['NSPrivacyCollectedDataTypePurposeAppFunctionality'],
     'UserID': ['NSPrivacyCollectedDataTypePurposeAppFunctionality', 'NSPrivacyCollectedDataTypePurposeAnalytics'],
     'ProductInteraction': ['NSPrivacyCollectedDataTypePurposeAppFunctionality', 'NSPrivacyCollectedDataTypePurposeAnalytics'],
-    'OtherDiagnosticData': ['NSPrivacyCollectedDataTypePurposeAppFunctionality'],
+    'OtherDiagnosticData': ['NSPrivacyCollectedDataTypePurposeAppFunctionality', 'NSPrivacyCollectedDataTypePurposeAnalytics'],
+    # KnowFlow Pro bought in the app (iOS 1.1): apple_subscriptions and iap_events.
+    'PurchaseHistory': ['NSPrivacyCollectedDataTypePurposeAppFunctionality', 'NSPrivacyCollectedDataTypePurposeAnalytics'],
 }
-need(set(collected) == {'NSPrivacyCollectedDataType' + t for t in EXPECTED}, f'exactly the seven declared types: {sorted(collected)}')
+# Counted as entries, not only as names: a second entry for one type would
+# otherwise hide behind the first.
+need(sorted(str(d.get('NSPrivacyCollectedDataType')) for d in entries) == sorted('NSPrivacyCollectedDataType' + t for t in EXPECTED),
+     f'exactly the eight declared types, each once: {[d.get("NSPrivacyCollectedDataType") for d in entries]}')
 for t, purposes in EXPECTED.items():
     d = collected.get('NSPrivacyCollectedDataType' + t)
     need(bool(d) and d.get('NSPrivacyCollectedDataTypeLinked') is True and d.get('NSPrivacyCollectedDataTypeTracking') is False

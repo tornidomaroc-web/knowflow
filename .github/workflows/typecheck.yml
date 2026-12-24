@@ -734,6 +734,12 @@ jobs:
       - name: Verify the study reminder and the app's privacy manifest (Apple 4.2, ITMS-91053)
         run: node --experimental-strip-types scripts/verify-study-reminder.mjs
 
+      # ios-testflight.yml runs only by hand on main, so its version guard is
+      # proved here, offline: each planted case is judged as written, and the
+      # committed project's two configurations agree on one version.
+      - name: Verify the iOS version guard refuses its planted cases (offline)
+        run: python3 .github/scripts/ios-version-guard.py --self-test
+
       # Path A (no third-party login in the app): the login page inside the app
       # tells a Google-registered student to set a password with its own forgot
       # link; the web, which has the Google button, does not show the line.

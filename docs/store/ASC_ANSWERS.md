@@ -18,17 +18,22 @@ questionnaire item by item, §5 and §6 rewritten for `asc-review-details.yml`,
 
 ## 1. App Privacy (the "nutrition label")
 
-**Source of truth:** `ios/App/App/PrivacyInfo.xcprivacy` (five collected
+**Updated 2026-12-24 (iOS 1.1.1).** This is the label as it stands on the App
+Store, read from the public product page (us and sa) on that date: eight types,
+all under "Data Linked to You", nothing under tracking.
+
+**Source of truth:** `ios/App/App/PrivacyInfo.xcprivacy` (eight collected
 types, all linked, none for tracking), `package.json` (no analytics,
 advertising, crash or attribution SDK), the signup form (`full_name`, email,
 password), the tables (`documents`, `chunks`, `messages`, `conversations`,
-`quizzes`, `quiz_attempts`, `study_events`, `usage_counters`), the AI routes
-and the server's `kf-usage` log lines.
+`quizzes`, `quiz_attempts`, `study_events`, `usage_counters`,
+`apple_subscriptions`, `iap_events`, `ai_consent_events`), the AI routes and
+the server's `kf-usage` log lines.
 
 **Data used to track you:** No. **Tracking domains:** none. **App Tracking
 Transparency prompt:** not needed.
 
-Answer "Yes, we collect data from this app", then select exactly these six
+Answer "Yes, we collect data from this app", then select exactly these eight
 types. For every one: **Linked to the user's identity: Yes. Used for tracking:
 No.**
 
@@ -36,21 +41,23 @@ No.**
 |---|---|---|---|
 | Contact Info | **Name** | App Functionality | `full_name` from the signup form |
 | Contact Info | **Email Address** | App Functionality | the sign-in identifier; confirmation and reset mail |
+| User Content | **Photos or Videos** | App Functionality | photos of the student's pages from the camera screen, read by Anthropic, then deleted |
 | User Content | **Other User Content** | App Functionality | uploaded files and their text, questions asked, answers, summaries, quizzes and quiz answers |
 | Identifiers | **User ID** | App Functionality, **Analytics** | the account id; it is on every `kf-usage` log line the owner reads for cost |
-| Usage Data | **Product Interaction** | App Functionality, **Analytics** | study events (streak), daily counters (limits), the per-request usage lines |
-| Diagnostics | **Other Diagnostic Data** | App Functionality | server request and error logs (Vercel), kept up to one day |
+| Purchases | **Purchase History** | App Functionality, **Analytics** | the App Store's signed record of a KnowFlow Pro subscription (`apple_subscriptions`), and how each try to subscribe or restore ended (`iap_events`), read to find where that screen fails |
+| Usage Data | **Product Interaction** | App Functionality, **Analytics** | study events (streak), daily counters (limits), the per-request usage lines, the paywall and AI-permission events |
+| Diagnostics | **Other Diagnostic Data** | App Functionality, **Analytics** | server request and error logs (Vercel), kept up to one day; the error kept with the account when loading the offer, a purchase, a restore or saving the AI permission fails, read to find and fix the fault |
 
 **Not collected (leave unticked), with the reason:**
 
-- Purchases: the app has no purchase surface. A web purchase is recorded by
-  the website, not by the app.
 - Customer Support: support is an e-mail written outside the app (mail app),
   not a form inside it. This agrees with the manifest and corrects
   `STORE_PATH.md` §3.4, which had ticked it.
-- Location, Contacts, Health, Financial Info, Sensitive Info, Browsing
+- Financial Info: Apple takes the payment for KnowFlow Pro in the app; no card
+  or payment detail reaches KnowFlow.
+- Location, Contacts, Health, Sensitive Info, Browsing
   History, Search History, Device ID, Advertising Data, Crash Data,
-  Performance Data, Photos or Videos, Audio, Gameplay: none is collected. The
+  Performance Data, Audio, Gameplay: none is collected. The
   study reminder is a local notification. Its time stays on the phone and
   nothing is sent.
 
@@ -62,11 +69,11 @@ for KnowFlow. Neither receives the name or the e-mail (the sheet says so). The
 privacy page says Anthropic's terms exclude training on API content, and that
 Voyage AI is set to zero retention on our account since 2026-09-12.
 
-**The manifest says the same six things** since 2026-10-10 (S7b, §7
-findings 1 and 2): `PrivacyInfo.xcprivacy` carries the Analytics purpose on
-User ID and Product Interaction and the Other Diagnostic Data type, and
-`.github/scripts/ios-privacy-check.py` fails any built binary whose manifest
-differs from this table. Build 2 carries it.
+**The manifest says the same eight things** from version 1.1.1 (build 10) on:
+`PrivacyInfo.xcprivacy` gained Purchase History and the Analytics purpose on
+Other Diagnostic Data, both already on the label. Build 9 (1.1) has neither:
+its manifest names seven types. `.github/scripts/ios-privacy-check.py` fails
+any built binary whose manifest differs from this table.
 
 ## 2. Age rating questionnaire
 
