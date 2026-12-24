@@ -1,23 +1,33 @@
-# App Store listing in Arabic (ar-SA), version 1.0.1: subtitle and keywords
+# App Store listing in Arabic (ar-SA), version 1.1.1: name, subtitle and keywords
 
-**Approved by the owner on 2026-10-28** in chat (fields at 19:50, the French
+**Version 1.1.1 text, written 2026-12-24 as a DRAFT for the owner.** Whether
+it is approved is said by `ASC_ANSWERS_AR.approved` alone: while that flag does
+not hold this file's SHA-256, the text is a draft and the `arabic` mode refuses
+to send it. Approving it changes the flag, never this file.
+
+Changed since version 1.1, the live text:
+- the name, the subtitle and the keywords.
+
+**The name is typed by hand.** The `arabic` mode writes the subtitle and the
+keywords only; it never writes the name, the promotional text or the
+description. After a run of that mode the name is still the old one until the
+owner pastes the name below into App Store Connect (App Information, Arabic).
+
+The earlier text was approved by the owner on 2026-10-28 in chat (fields at 19:50, the French
 description at 19:52), as `ASO_1.0.1_APPROVED.md`, SHA-256
-`c6db0d75a536bbdb598c7bdcb30542f3ce9f2f8b3aec8598db01bebd2d720757`. The texts below are that file's bytes;
-nothing was reworded. Only these two fields change in 1.0.1.
+`c6db0d75a536bbdb598c7bdcb30542f3ce9f2f8b3aec8598db01bebd2d720757`.
 
 The `arabic` mode of `.github/workflows/asc-store-setup.yml` writes the
-ar-SA fields of an editable version (1.0.1 in Prepare for Submission) from
+ar-SA fields of an editable version (1.1.1 in Prepare for Submission) from
 this file, and refuses unless `ASC_ANSWERS_AR.approved` holds the SHA-256
 of this file with LF line ends. Any edit to this file blocks the write until
 it is approved again.
 
-The name, the promotional text and the description stay as approved on
-2026-10-10 (`docs/store/ASC_ANSWERS.md` section 4.2). App Store Connect copies
-them from 1.0 into 1.0.1, and the `arabic` mode never writes them.
-
-The subtitle is the 1.0 subtitle with the shadda removed (23 code points
-before, 22 now). It goes into the ar-SA App Info localization; the keywords go
-into the ar-SA version localization of 1.0.1.
+The promotional text and the description stay as approved on 2026-10-10 and
+live since; they are in `docs/store/ASC_ANSWERS.md` section 4.2, with the EULA
+line the live description ends with. App Store Connect copies the description
+into a new version, but it left the promotional text empty in 1.0.1, so check
+that field before submitting.
 
 Rules (checked by `scripts/asc/store_setup.py check-locales` locally and by
 the workflow before the key is read):
@@ -30,18 +40,29 @@ the workflow before the key is read):
   mise à niveau, par mois and the euro sign (`FR_WORDING` in
   `scripts/asc/store_setup.py`).
 
-## Subtitle (22 of 30)
+`check-locales` does not read the name; `scripts/asc/verify_listing.py` checks
+its length only.
+
+## Name (29 of 30)
+
+<!-- asc-ar:name:begin -->
+```
+KnowFlow: مذاكرة تلخيص اختبار
+```
+<!-- asc-ar:name:end -->
+
+## Subtitle (26 of 30)
 
 <!-- asc-ar:subtitle:begin -->
 ```
-اسأل، لخص، واختبر نفسك
+صوّر صفحاتك واحصل على ملخص
 ```
 <!-- asc-ar:subtitle:end -->
 
-## Keywords (100 of 100)
+## Keywords (99 of 100)
 
 <!-- asc-ar:keywords:begin -->
 ```
-ذكاء,اصطناعي,تلخيص,مذاكرة,امتحان,اختبار,مراجعة,محاضرة,اسئلة,شرح,دراسة,طالب,واجبات,جامعة,بكالوريا,PDF
+ذكاء,اصطناعي,اسئلة,كويز,امتحان,مراجعة,دراسة,شرح,دروس,محاضرة,ملازم,جامعة,ثانوي,تصوير,بكالوريا,ملخصات
 ```
 <!-- asc-ar:keywords:end -->

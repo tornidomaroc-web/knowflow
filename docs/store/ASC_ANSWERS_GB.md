@@ -1,12 +1,21 @@
-# App Store listing in English (en-GB), version 1.0.1
+# App Store listing in English (en-GB), version 1.1.1
 
-**Approved by the owner on 2026-10-28** in chat (fields at 19:50, the French
+**Version 1.1.1 text, written 2026-12-24 as a DRAFT for the owner.** Whether
+it is approved is said by `ASC_ANSWERS_GB.approved` alone: while that flag does
+not hold this file's SHA-256, the text is a draft and the `en-gb` mode refuses
+to send it. Approving it changes the flag, never this file.
+
+Changed since version 1.1, the live text:
+- the subtitle and the keywords;
+- the last line of the description, the link to Apple's standard EULA. It is
+  on the live page already; without it here a run would delete it.
+
+The earlier text was approved by the owner on 2026-10-28 in chat (fields at 19:50, the French
 description at 19:52), as `ASO_1.0.1_APPROVED.md`, SHA-256
-`c6db0d75a536bbdb598c7bdcb30542f3ce9f2f8b3aec8598db01bebd2d720757`. The texts below are that file's bytes;
-nothing was reworded. The promotional text and the description are the approved en-US ones (`docs/store/ASC_ANSWERS_EN.md`), byte for byte; `check-locales` fails if they drift apart.
+`c6db0d75a536bbdb598c7bdcb30542f3ce9f2f8b3aec8598db01bebd2d720757`. The promotional text and the description are the en-US ones (`docs/store/ASC_ANSWERS_EN.md`), byte for byte; `check-locales` fails if they drift apart.
 
 The `en-gb` mode of `.github/workflows/asc-store-setup.yml` writes the
-en-GB fields of an editable version (1.0.1 in Prepare for Submission) from
+en-GB fields of an editable version (1.1.1 in Prepare for Submission) from
 this file, and refuses unless `ASC_ANSWERS_GB.approved` holds the SHA-256
 of this file with LF line ends. Any edit to this file blocks the write until
 it is approved again.
@@ -36,19 +45,19 @@ KnowFlow: AI Notes & Quizzes
 ```
 <!-- asc-en-gb:name:end -->
 
-## Subtitle (27 of 30)
+## Subtitle (30 of 30)
 
 <!-- asc-en-gb:subtitle:begin -->
 ```
-Summaries and exam revision
+Scan book pages into summaries
 ```
 <!-- asc-en-gb:subtitle:end -->
 
-## Keywords (92 of 100)
+## Keywords (99 of 100)
 
 <!-- asc-en-gb:keywords:begin -->
 ```
-study,ask,lecture,student,homework,university,bac,pdf,tutor,chat,learn,test,school,assistant
+exam,revision,study,student,photo,textbook,pdf,test,school,lecture,باك,جهوي,وطني,مذكرة,اختبارات,حفظ
 ```
 <!-- asc-en-gb:keywords:end -->
 
@@ -60,7 +69,7 @@ Upload your lecture or notes, then ask anything. Every answer comes from your ow
 ```
 <!-- asc-en-gb:promotionalText:end -->
 
-## Description (1,643 of 4,000)
+## Description (1,730 of 4,000)
 
 <!-- asc-en-gb:description:begin -->
 ```
@@ -88,6 +97,7 @@ AI can make mistakes. Check important answers against your files.
 
 Privacy policy: https://tryknowflow.com/en/privacy
 Terms of use: https://tryknowflow.com/en/terms
+Terms of Use (EULA): https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
 ```
 <!-- asc-en-gb:description:end -->
 

@@ -212,12 +212,19 @@ Terms of use: https://tryknowflow.com/en/terms
 
 **Version 1.0.1: subtitle and keywords replaced, approved by the owner on
 2026-10-28.** The new subtitle (the one below without its shadda, 22 of 30)
-and the new keywords (100 of 100) are in `docs/store/ASC_ANSWERS_AR.md`,
-which the `arabic` mode of `asc-store-setup.yml` writes under its approval
-flag. The Subtitle and Keywords blocks below are the 1.0 text, kept as it was
+and the new keywords (100 of 100) are live; their text is
+`docs/store/ASC_ANSWERS_AR.md` as of commit `04a0c3d`, because that file now
+holds the 1.1.1 draft. The Subtitle and Keywords blocks below are the 1.0 text, kept as it was
 approved; the name, the promotional text and the description stay current.
 
-**Name** (24 of 30)
+**Version 1.1.1 (draft, 2026-12-24, not approved): name, subtitle and keywords
+replaced** in `docs/store/ASC_ANSWERS_AR.md`. The Name block below is the live
+one until then. The description below gained its last line, the link to Apple's
+standard EULA: it is the live text, read from the public product page on
+2026-12-24 and equal byte for byte. No mode writes the promotional text or the
+description; the owner pastes them.
+
+**Name** (24 of 30), live; replaced in the 1.1.1 draft
 
 ```
 KnowFlow: ذاكر من ملفاتك
@@ -237,12 +244,15 @@ KnowFlow: ذاكر من ملفاتك
 
 **Promotional text** (132 of 170)
 
+<!-- asc-ar:promotionalText:begin -->
 ```
 ارفع محاضرتك أو ملاحظاتك، ثم اسأل ما تشاء. كل إجابة تأتي من ملفاتك أنت، والملخص والاختبار على بُعد لمسة واحدة. بالعربية والإنجليزية.
 ```
+<!-- asc-ar:promotionalText:end -->
 
-**Description** (1,351 of 4,000)
+**Description** (1,438 of 4,000)
 
+<!-- asc-ar:description:begin -->
 ```
 يحوّل KnowFlow ملفات مذاكرتك إلى إجابات وملخصات واختبارات.
 
@@ -268,7 +278,9 @@ KnowFlow: ذاكر من ملفاتك
 
 سياسة الخصوصية: https://tryknowflow.com/ar/privacy
 شروط الاستخدام: https://tryknowflow.com/ar/terms
+Terms of Use (EULA): https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
 ```
+<!-- asc-ar:description:end -->
 
 **What's New** is not asked for a first version.
 
@@ -290,35 +302,60 @@ created** (the first write of 2026-10-10 was refused with 409
 write; the owner sets it. On a later PATCH the field is sent only if the
 secret exists.
 
-**Notes** (English only. App Review works in English, so there are no Arabic
-note lines.) (2,296 of 4,000). The two HTML comments around the block are the
-markers `asc-review-details.yml` reads the notes between; keep them.
+**Notes for version 1.1.1: DRAFT for the owner, 2026-12-24, NOT approved.**
+English only; App Review works in English. 3,356 of Apple's 4,000 bytes. Every
+sentence was read in the code of main `04a0c3d` or in the signed-in run
+51421350923 (2026-12-23). They replace the 1.0 notes, which said the app has no
+purchase, no Sign in with Apple and no camera. The two HTML comments around the
+block are the markers `asc-review-details.yml` and
+`scripts/asc/verify_listing.py` read the notes between; keep them.
+
+**Paste them by hand.** `asc-review-details.yml` is fixed to version 1.0
+(`VERSION_STRING`) and cannot write them to 1.1.1.
+
+**Two things to check before pasting, because the notes promise them and the
+repository cannot prove them:**
+1. The demo account's user id is in `APPLE_IAP_SANDBOX_USER_IDS` in Vercel
+   (Production). Without it the server refuses the reviewer's test purchase
+   and Pro stays off (`src/lib/apple-iap/rules.ts`).
+2. The demo account's AI permission is off and its plan is Free, as in that
+   run. App Review has left the permission on before.
 
 <!-- asc-review-notes:begin -->
 ```
 SIGNING IN
-The app opens on the Sign In screen. Use the demo account in the Sign-In Information fields (email and password). The account holds one subject, "Biology", with one file, "photosynthesis-notes.txt", which already has a summary and a quiz. The language switch (English / العربية) is at the top of every screen.
+The app opens on the sign-in page. Use the demo account in the Sign-In Information fields (email and password). To make a new account, use "Sign in with Apple" on the same page (ready at once), or "Create account" (open the confirmation link we e-mail, then sign in). The language is changed in Settings > Preferences > Language (Arabic or English).
+The demo account is a Free account with one subject, "Biology", and one file, "photosynthesis-notes.txt", which already has a summary and a quiz.
 
-AI PERMISSION (guideline 5.1.2(i))
-This demo account has deliberately NOT given the AI permission, so you will see the one-time permission sheet. It appears the first time you upload a file, ask a question, open a new summary or start a quiz. The quickest path: Subjects > Biology > the file > "Quiz me on this material". The sheet names Anthropic (writes answers, summaries and quizzes) and Voyage AI (prepares text for search). "Not now" sends nothing and leaves those features unavailable, with the reason shown. The permission can be withdrawn or given at any time in Settings > "AI processing".
+NEW SINCE VERSION 1.1
+- Page no longer stays shifted after the keyboard closes.
+- An account with no subjects starts with the camera: "Scan pages" on the Dashboard.
+- Settings shows the student's plan first.
+- "Today's review" on the Dashboard brings back quiz questions answered wrongly; it appears from the day after a mistake.
+- A subject can be renamed, given an icon, or deleted.
 
-DAILY STUDY REMINDER (local notification)
-Settings > "Study reminder" > the "Remind me every day" switch, with a time picker (default 19:00). iOS asks for notification permission when you turn it on. The reminder is scheduled on the device only; nothing is sent to our servers.
+CAMERA
+Demo account: Subjects > Biology > "Add a material" > "Scan pages". New account: "Scan pages" is the first card on the Dashboard. Photograph 1 to 10 pages of a book or notebook, then tap "Read the pages". The text is saved as a study file; a summary or quiz is then made from that file with its own button. The photos are deleted after reading. A new account's first subject is created only once text has been read, so cancelling leaves nothing. Needs a device with a camera.
 
-DAILY LIMITS
-Each account can upload 5 files per day (also 10 questions, 5 new summaries and 5 new quizzes per day). The counters reset once a day. If a limit is reached during review, the app says so and the next day's counter starts fresh.
+AI PERMISSION (5.1.2(i))
+Before anything is sent to AI, a sheet names Anthropic (writes answers, summaries and quizzes) and Voyage AI (prepares text for search). Before the first scan it also says that Anthropic receives the page photos. "Not now" sends nothing. To see it on the demo account: Subjects > Biology > the file > "Quiz me on this material". If it does not appear, the permission is already on: withdraw it in Settings > "AI processing", then try again.
 
-NO PURCHASES IN THE APP (guideline 3.1.3(f))
-The app costs nothing and is a stand-alone companion to the KnowFlow web service. It contains no in-app purchase, no price, no purchase button and no link to a purchase page. Any paid tier is managed on the website only and is never mentioned or linked inside the app.
+KNOWFLOW PRO (in-app purchase)
+One auto-renewable monthly subscription, com.knowflow.app.pro.monthly. Open it at Settings > "See Pro". It raises these limits: subjects 5 to 50, files per subject 10 to 200, questions a day 10 to 25, uploads a day 5 to 20, and the AI use allowed over 30 days. The page shows the App Store price, the renewal terms, "Restore Purchases", Terms of Use and Privacy Policy.
+PLEASE TEST THE PURCHASE WITH THE DEMO ACCOUNT. Test (Sandbox) purchases are enabled for that account only; on a new account our server does not turn Pro on for a Sandbox purchase. Once Pro is on, "See Pro" is replaced by "Pro is active." and "Manage in the App Store".
+Students who bought Pro on our website can use it here (3.1.3(b)) and can cancel it in Settings. The app has no link or button to buy outside the App Store.
 
-SIGN-IN METHODS
-The app offers email and password only, with no third-party or social login, so Sign in with Apple is not required (4.8). Students who registered with Google on the website set a password once through "Forgot your password?"; a line on the Sign In screen tells them so.
+VOICE
+Ask > the microphone button turns speech into text with Apple's speech recognition. We receive only the text, and only when the student sends it.
+
+STUDY REMINDER
+Settings > "Study reminder". A local notification, off by default.
+
+DAILY LIMITS (Free)
+10 questions, 5 uploads (one scan of up to 10 pages is one upload), 5 new summaries and 5 new quizzes a day.
 
 ACCOUNT DELETION (5.1.1(v))
-Settings > "Delete account" deletes the account and everything in it, immediately.
-
-FILE UPLOADS
-Supported: PDF, Word, PowerPoint, Excel, text and Markdown, up to 4 MB each. Off-site links open in Safari, outside the app.
+Settings > "Delete account", the last card. After a confirmation (type the e-mail address, or confirm with Apple) it deletes the account and everything in it at once. It does not cancel an App Store subscription, and the card says so. Please try it on a new account, not the demo account.
 ```
 <!-- asc-review-notes:end -->
 

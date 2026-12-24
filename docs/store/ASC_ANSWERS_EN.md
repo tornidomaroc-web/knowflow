@@ -1,6 +1,16 @@
-# App Store listing in English (en-US): agent drafts, NOT approved
+# App Store listing in English (en-US)
 
-**Status: draft by the agent, 2026-10-15. Not approved.** The `english`
+**Version 1.1.1 text, written 2026-12-24 as a DRAFT for the owner.** Whether
+it is approved is said by `ASC_ANSWERS_EN.approved` alone: while that flag does
+not hold this file's SHA-256, the text is a draft and the `english` mode refuses
+to send it. Approving it changes the flag, never this file.
+
+Changed since version 1.1, the live text:
+- the keywords: `homework` out, `scan` and `photo` in;
+- the last line of the description, the link to Apple's standard EULA. It is
+  on the live page already; without it here a run would delete it.
+
+The text before that was approved on 2026-10-15. The `english`
 mode of `.github/workflows/asc-store-setup.yml` refuses to send anything from
 this file unless `docs/store/ASC_ANSWERS_EN.approved` exists and holds the
 SHA-256 of this file exactly as approved, so an edit after the approval
@@ -43,16 +53,18 @@ Ask, summarize, test yourself
 ```
 <!-- asc-en:subtitle:end -->
 
-## Keywords (98 of 100)
+## Keywords (100 of 100)
 
 Arabic: studying, test, summary, exam, revision, lecture, student, homework,
 lessons, learning, university, secondary school, baccalaureate, PDF. "Study"
 and "test" are in the name and the subtitle; "lessons" is left out for the
-limit.
+limit. Changed in 1.1.1: "homework" is out, because KnowFlow solves no
+exercises; "scan" and "photo" are in, because the iPhone app reads pages the
+student photographs, under a button named "Scan pages".
 
 <!-- asc-en:keywords:begin -->
 ```
-quiz,summary,exam,revision,lecture,student,homework,learn,university,high school,baccalaureate,pdf
+quiz,summary,exam,revision,lecture,student,learn,university,high school,baccalaureate,pdf,scan,photo
 ```
 <!-- asc-en:keywords:end -->
 
@@ -64,7 +76,7 @@ Upload your lecture or notes, then ask anything. Every answer comes from your ow
 ```
 <!-- asc-en:promotionalText:end -->
 
-## Description (1,643 of 4,000)
+## Description (1,730 of 4,000)
 
 <!-- asc-en:description:begin -->
 ```
@@ -92,6 +104,7 @@ AI can make mistakes. Check important answers against your files.
 
 Privacy policy: https://tryknowflow.com/en/privacy
 Terms of use: https://tryknowflow.com/en/terms
+Terms of Use (EULA): https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
 ```
 <!-- asc-en:description:end -->
 
