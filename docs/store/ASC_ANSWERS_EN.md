@@ -1,6 +1,17 @@
-# App Store listing in English (en-US): agent drafts, NOT approved
+# App Store listing in English (en-US)
 
-**Status: draft by the agent, 2026-10-15. Not approved.** The `english`
+**Version 1.1.1 text, approved by the owner on 2026-12-24** (record:
+`docs/copy-drafts/store_listing_1_1_1.md`). Sending it is a separate decision:
+while `ASC_ANSWERS_EN.approved` does not hold this file's SHA-256, the
+`english` mode refuses to send it.
+
+Changed since version 1.1, the live text:
+- the keywords: `homework` out, `scan` and `photo` in;
+- the camera line in the description, after the paragraph about uploading files;
+- the last line of the description, the link to Apple's standard EULA. It is
+  on the live page already; without it here a run would delete it.
+
+The text before that was approved on 2026-10-15. The `english`
 mode of `.github/workflows/asc-store-setup.yml` refuses to send anything from
 this file unless `docs/store/ASC_ANSWERS_EN.approved` exists and holds the
 SHA-256 of this file exactly as approved, so an edit after the approval
@@ -43,16 +54,18 @@ Ask, summarize, test yourself
 ```
 <!-- asc-en:subtitle:end -->
 
-## Keywords (98 of 100)
+## Keywords (100 of 100)
 
 Arabic: studying, test, summary, exam, revision, lecture, student, homework,
 lessons, learning, university, secondary school, baccalaureate, PDF. "Study"
 and "test" are in the name and the subtitle; "lessons" is left out for the
-limit.
+limit. Changed in 1.1.1: "homework" is out, because KnowFlow solves no
+exercises; "scan" and "photo" are in, because the iPhone app reads pages the
+student photographs, under a button named "Scan pages".
 
 <!-- asc-en:keywords:begin -->
 ```
-quiz,summary,exam,revision,lecture,student,homework,learn,university,high school,baccalaureate,pdf
+quiz,summary,exam,revision,lecture,student,learn,university,high school,baccalaureate,pdf,scan,photo
 ```
 <!-- asc-en:keywords:end -->
 
@@ -64,13 +77,15 @@ Upload your lecture or notes, then ask anything. Every answer comes from your ow
 ```
 <!-- asc-en:promotionalText:end -->
 
-## Description (1,643 of 4,000)
+## Description (1,813 of 4,000)
 
 <!-- asc-en:description:begin -->
 ```
 KnowFlow turns your study files into answers, summaries and quizzes.
 
 Add a subject, upload your lecture notes, slides or readings, then ask the way you would ask a classmate. Every answer is written from the files of that subject and names the file it came from, so you can check it yourself.
+
+On iPhone, photograph up to 10 pages of a book or notebook, and we read the text.
 
 WHAT YOU CAN DO
 • Organize your study by subject, with each subject's files inside it.
@@ -92,6 +107,7 @@ AI can make mistakes. Check important answers against your files.
 
 Privacy policy: https://tryknowflow.com/en/privacy
 Terms of use: https://tryknowflow.com/en/terms
+Terms of Use (EULA): https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
 ```
 <!-- asc-en:description:end -->
 

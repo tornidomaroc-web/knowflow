@@ -46,6 +46,9 @@ jobs:
   # file moved from src/ into docs/ as docs/ alone). Fail closed: the real
   # jobs run unless detect said `no`, so a detect that fails or never runs
   # cannot turn a required check into a skipped green.
+  # In this file only, docs/store/ASC_ANSWERS*.md is CODE too: verify_listing.py
+  # below holds the store listing to Apple's limits, and a listing change
+  # usually touches nothing else, so a docs skip would skip its own check.
   detect:
     name: Does this change touch the code
     runs-on: ubuntu-24.04
@@ -66,7 +69,7 @@ jobs:
           if [ -n "$BASE_SHA" ]; then git fetch --no-tags --depth=1 origin "$BASE_SHA"; range="$BASE_SHA...HEAD"; else range="HEAD~1..HEAD"; fi
           changed=$(git diff --name-only --no-renames "$range" || git diff --name-only --no-renames HEAD~1 HEAD)
           echo "$changed" | sed 's/^/  /'
-          if [ -z "$changed" ] || echo "$changed" | grep -vqE '^(docs/.+|[^/]+\.md|\.github/[^/]+\.md)$' || echo "$changed" | grep -qE '(^|/)\.\.(/|$)|^docs/copy/'; then echo "code=yes" >> "$GITHUB_OUTPUT"; echo "code changed: run"; else echo "code=no" >> "$GITHUB_OUTPUT"; echo "docs only: skip"; fi
+          if [ -z "$changed" ] || echo "$changed" | grep -vqE '^(docs/.+|[^/]+\.md|\.github/[^/]+\.md)$' || echo "$changed" | grep -qE '(^|/)\.\.(/|$)|^docs/copy/|^docs/store/ASC_ANSWERS[^/]*\.md$'; then echo "code=yes" >> "$GITHUB_OUTPUT"; echo "code changed: run"; else echo "code=no" >> "$GITHUB_OUTPUT"; echo "docs only: skip"; fi
 
   tsc:
     needs: detect
@@ -609,6 +612,13 @@ jobs:
       # size, missing or extra file, unknown display type, a full set).
       - name: Verify the App Store 1.1 screenshots upload plan and its refusals (offline, item 4i)
         run: python3 -I scripts/asc/verify_screens_1_1.py
+
+      # iOS 1.1.1: every store listing field and the review notes within Apple's
+      # limits, and the EULA line at the end of all four descriptions (a run or a paste
+      # from a file without it deletes the line from the live page). Each rule
+      # is then broken on a temporary copy and must fail there.
+      - name: Verify the store listing fits Apple's limits and keeps the EULA line (offline)
+        run: python3 -I scripts/asc/verify_listing.py
 
       # Register #123: the owner's approved Arabic microcopy batches (docs/copy/
       # ARABIC_STRINGS_*_v*.md) hold in ar.ts, and the key set, every placeholder
