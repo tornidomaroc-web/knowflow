@@ -1,12 +1,13 @@
 # App Store listing in Arabic (ar-SA), version 1.1.1: name, subtitle and keywords
 
-**Version 1.1.1 text, written 2026-12-24 as a DRAFT for the owner.** Whether
-it is approved is said by `ASC_ANSWERS_AR.approved` alone: while that flag does
-not hold this file's SHA-256, the text is a draft and the `arabic` mode refuses
-to send it. Approving it changes the flag, never this file.
+**Version 1.1.1 text, approved by the owner on 2026-12-24** (record:
+`docs/copy-drafts/store_listing_1_1_1.md`). Sending it is a separate decision:
+while `ASC_ANSWERS_AR.approved` does not hold this file's SHA-256, the
+`arabic` mode refuses to send it.
 
 Changed since version 1.1, the live text:
-- the name, the subtitle and the keywords.
+- the name, the subtitle and the keywords;
+- the camera line in the description, which is in `docs/store/ASC_ANSWERS.md`.
 
 **The name is typed by hand.** The `arabic` mode writes the subtitle and the
 keywords only; it never writes the name, the promotional text or the
@@ -23,9 +24,10 @@ this file, and refuses unless `ASC_ANSWERS_AR.approved` holds the SHA-256
 of this file with LF line ends. Any edit to this file blocks the write until
 it is approved again.
 
-The promotional text and the description stay as approved on 2026-10-10 and
-live since; they are in `docs/store/ASC_ANSWERS.md` section 4.2, with the EULA
-line the live description ends with. App Store Connect copies the description
+The promotional text and the description are in `docs/store/ASC_ANSWERS.md`
+section 4.2: the texts approved on 2026-10-10 and live since, plus the camera
+line in the description, with the EULA line the live one ends with. The owner
+pastes that description by hand too. App Store Connect copies the description
 into a new version, but it left the promotional text empty in 1.0.1, so check
 that field before submitting.
 
@@ -43,11 +45,11 @@ the workflow before the key is read):
 `check-locales` does not read the name; `scripts/asc/verify_listing.py` checks
 its length only.
 
-## Name (29 of 30)
+## Name (23 of 30)
 
 <!-- asc-ar:name:begin -->
 ```
-KnowFlow: مذاكرة تلخيص اختبار
+KnowFlow: مذاكرة وتلخيص
 ```
 <!-- asc-ar:name:end -->
 
@@ -63,6 +65,6 @@ KnowFlow: مذاكرة تلخيص اختبار
 
 <!-- asc-ar:keywords:begin -->
 ```
-ذكاء,اصطناعي,اسئلة,كويز,امتحان,مراجعة,دراسة,شرح,دروس,محاضرة,ملازم,جامعة,ثانوي,تصوير,بكالوريا,ملخصات
+ذكاء,اصطناعي,اسئلة,كويز,امتحان,مراجعة,دراسة,شرح,دروس,محاضرة,ملازم,جامعة,ثانوي,تصوير,بكالوريا,اختبار
 ```
 <!-- asc-ar:keywords:end -->

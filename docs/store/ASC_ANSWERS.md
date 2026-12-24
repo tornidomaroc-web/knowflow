@@ -214,17 +214,18 @@ Terms of use: https://tryknowflow.com/en/terms
 2026-10-28.** The new subtitle (the one below without its shadda, 22 of 30)
 and the new keywords (100 of 100) are live; their text is
 `docs/store/ASC_ANSWERS_AR.md` as of commit `04a0c3d`, because that file now
-holds the 1.1.1 draft. The Subtitle and Keywords blocks below are the 1.0 text, kept as it was
-approved; the name, the promotional text and the description stay current.
+holds the 1.1.1 text. The Subtitle and Keywords blocks below are the 1.0 text, kept as it was
+approved; the promotional text stays current.
 
-**Version 1.1.1 (draft, 2026-12-24, not approved): name, subtitle and keywords
-replaced** in `docs/store/ASC_ANSWERS_AR.md`. The Name block below is the live
-one until then. The description below gained its last line, the link to Apple's
-standard EULA: it is the live text, read from the public product page on
-2026-12-24 and equal byte for byte. No mode writes the promotional text or the
-description; the owner pastes them.
+**Version 1.1.1, approved by the owner on 2026-12-24: name, subtitle and
+keywords replaced** in `docs/store/ASC_ANSWERS_AR.md`. The Name block below is
+the live one until then. The description below is the 1.1.1 text: the live one,
+read from the public product page on 2026-12-24 (it ends with the link to
+Apple's standard EULA), plus the camera line after the paragraph about
+uploading files. No mode writes the promotional text or the description; the
+owner pastes them.
 
-**Name** (24 of 30), live; replaced in the 1.1.1 draft
+**Name** (24 of 30), live; replaced in 1.1.1
 
 ```
 KnowFlow: ذاكر من ملفاتك
@@ -250,13 +251,15 @@ KnowFlow: ذاكر من ملفاتك
 ```
 <!-- asc-ar:promotionalText:end -->
 
-**Description** (1,438 of 4,000)
+**Description** (1,503 of 4,000)
 
 <!-- asc-ar:description:begin -->
 ```
 يحوّل KnowFlow ملفات مذاكرتك إلى إجابات وملخصات واختبارات.
 
 أضف مادة، وارفع ملاحظات المحاضرات أو الشرائح أو القراءات، ثم اسأل كما تسأل زميلك. تُكتب كل إجابة من ملفات تلك المادة، وتذكر الملف الذي جاءت منه، لتتحقق منها بنفسك.
+
+على iPhone، صوّر حتى 10 صفحات من الكتاب أو الدفتر، ونقرأ نصّها.
 
 ما الذي يمكنك فعله
 • نظّم مذاكرتك حسب المادة، وضع ملفات كل مادة داخلها.

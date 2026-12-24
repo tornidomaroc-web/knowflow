@@ -1,12 +1,13 @@
 # App Store listing in English (en-GB), version 1.1.1
 
-**Version 1.1.1 text, written 2026-12-24 as a DRAFT for the owner.** Whether
-it is approved is said by `ASC_ANSWERS_GB.approved` alone: while that flag does
-not hold this file's SHA-256, the text is a draft and the `en-gb` mode refuses
-to send it. Approving it changes the flag, never this file.
+**Version 1.1.1 text, approved by the owner on 2026-12-24** (record:
+`docs/copy-drafts/store_listing_1_1_1.md`). Sending it is a separate decision:
+while `ASC_ANSWERS_GB.approved` does not hold this file's SHA-256, the
+`en-gb` mode refuses to send it.
 
 Changed since version 1.1, the live text:
 - the subtitle and the keywords;
+- the camera line in the description, after the paragraph about uploading files;
 - the last line of the description, the link to Apple's standard EULA. It is
   on the live page already; without it here a run would delete it.
 
@@ -49,15 +50,15 @@ KnowFlow: AI Notes & Quizzes
 
 <!-- asc-en-gb:subtitle:begin -->
 ```
-Scan book pages into summaries
+Scan book pages, get summaries
 ```
 <!-- asc-en-gb:subtitle:end -->
 
-## Keywords (99 of 100)
+## Keywords (98 of 100)
 
 <!-- asc-en-gb:keywords:begin -->
 ```
-exam,revision,study,student,photo,textbook,pdf,test,school,lecture,باك,جهوي,وطني,مذكرة,اختبارات,حفظ
+exam,revision,study,student,photo,notebook,textbook,pdf,test,school,lecture,باك,مذكرة,اختبارات,حفظ
 ```
 <!-- asc-en-gb:keywords:end -->
 
@@ -69,13 +70,15 @@ Upload your lecture or notes, then ask anything. Every answer comes from your ow
 ```
 <!-- asc-en-gb:promotionalText:end -->
 
-## Description (1,730 of 4,000)
+## Description (1,813 of 4,000)
 
 <!-- asc-en-gb:description:begin -->
 ```
 KnowFlow turns your study files into answers, summaries and quizzes.
 
 Add a subject, upload your lecture notes, slides or readings, then ask the way you would ask a classmate. Every answer is written from the files of that subject and names the file it came from, so you can check it yourself.
+
+On iPhone, photograph up to 10 pages of a book or notebook, and we read the text.
 
 WHAT YOU CAN DO
 • Organize your study by subject, with each subject's files inside it.

@@ -1,13 +1,14 @@
 # App Store listing in French (fr-FR), version 1.1.1
 
-**Version 1.1.1 text, written 2026-12-24 as a DRAFT for the owner.** Whether
-it is approved is said by `ASC_ANSWERS_FR.approved` alone: while that flag does
-not hold this file's SHA-256, the text is a draft and the `fr-fr` mode refuses
-to send it. Approving it changes the flag, never this file.
+**Version 1.1.1 text, approved by the owner on 2026-12-24** (record:
+`docs/copy-drafts/store_listing_1_1_1.md`). Sending it is a separate decision:
+while `ASC_ANSWERS_FR.approved` does not hold this file's SHA-256, the
+`fr-fr` mode refuses to send it.
 
 Changed since version 1.1, the live text:
 - the keywords: `devoirs` out, because KnowFlow solves no exercises; `photo`
   and `scan` in, because the iPhone app reads pages the student photographs;
+- the camera line in the description, after the paragraph about uploading files;
 - the last line of the description, the link to Apple's standard EULA. It is
   on the live page already; without it here a run would delete it.
 
@@ -73,13 +74,15 @@ Importe ton cours ou tes notes, puis pose ta question. Chaque réponse vient de 
 ```
 <!-- asc-fr:promotionalText:end -->
 
-## Description (2,151 of 4,000)
+## Description (2,249 of 4,000)
 
 <!-- asc-fr:description:begin -->
 ```
 KnowFlow transforme tes fichiers de cours en réponses, en résumés et en quiz.
 
 Ajoute une matière, importe tes notes de cours, tes diapositives ou tes lectures, puis pose tes questions comme tu le ferais à un camarade. Chaque réponse est rédigée à partir des fichiers de cette matière et indique le fichier d'où elle vient, pour que tu puisses vérifier toi-même.
+
+Sur iPhone, photographie jusqu'à 10 pages d'un livre ou d'un cahier, et nous en lisons le texte.
 
 L'application est en arabe et en anglais. Tu peux poser tes questions dans l'une ou l'autre langue.
 
