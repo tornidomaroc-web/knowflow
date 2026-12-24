@@ -33,9 +33,11 @@ name: ios-testflight
 #
 # BUILD NUMBER, AND WHY IT CANNOT COLLIDE. CFBundleVersion = this workflow's
 # run number, monotonic for the life of this file; CFBundleShortVersionString
-# = MARKETING_VERSION in the Xcode project (1.1 since item 4j; was 1.0, then
-# 1.0.1), changed only by a pull
-# request. Two guards make a collision impossible rather than unlikely: before
+# = MARKETING_VERSION in the Xcode project (1.1.1 for build 10; was 1.0, 1.0.1,
+# then 1.1), changed only by a pull request. The version guard, the second
+# step, stops the run unless both configurations agree and the version is above
+# the one live on the App Store (.github/scripts/ios-version-guard.py). For the
+# build number, two guards make a collision impossible rather than unlikely: before
 # the archive, with the key already here, the job asks App Store Connect for
 # the highest build number the app holds and refuses to archive unless the run
 # number is above it (a renamed workflow file restarts run numbers at 1, which
@@ -83,6 +85,12 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+
+      # Before anything is built and before the key exists: a version Apple has
+      # already closed would be archived, signed and refused at the upload. The
+      # live version is read from Apple's public lookup, so no secret is needed.
+      - name: Version guard (both configurations agree, above the live App Store version)
+        run: python3 .github/scripts/ios-version-guard.py
 
       # The `runner` context is not available in a job-level `env`; the key
       # directory is exported from a step (Scan & Action, first push of its file).

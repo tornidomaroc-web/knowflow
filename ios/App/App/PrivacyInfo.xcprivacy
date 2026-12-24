@@ -13,15 +13,22 @@
   declaration here or in that framework's own manifest.
 
   NSPrivacyCollectedDataTypes: what the account and the service collect, all
-  linked to the student, none for tracking. Six types, the same six the App
-  Privacy label declares (docs/store/ASC_ANSWERS.md section 1, 2026-10-10).
+  linked to the student, none for tracking. Eight types, the same eight, with
+  the same purposes, as the App Privacy label on the App Store
+  (docs/store/ASC_ANSWERS.md section 1, read there on 2026-12-24).
   Other User Content covers the uploaded files and the questions, which
   Anthropic and Voyage AI process for us only after the student's permission
   (5.1.2(i)). User ID and Product Interaction also carry the Analytics purpose:
   every `kf-usage` server log line holds the user id with the token counts,
   and the owner reads those lines to measure cost per question. Other
   Diagnostic Data is the server's request and error logs (Vercel, kept up to
-  a day), which carry the user id of a signed-in request.
+  a day), which carry the user id of a signed-in request, and the error kept
+  with the account when loading the offer, a purchase, a restore or saving the
+  AI permission fails (iap_events, ai_consent_events). Purchase History is the App Store's signed
+  record of a KnowFlow Pro subscription (apple_subscriptions), which gives the
+  account Pro, and how each try to subscribe or restore ended (iap_events).
+  Both carry the Analytics purpose too: those events are read to find where a
+  screen fails and to improve it.
 
   No Audio Data, by design (voice input in Ask, iOS 1.1 item 4e): the
   KnowFlowSpeech plugin feeds the microphone into Apple's SFSpeechRecognizer,
@@ -125,6 +132,20 @@
 			<key>NSPrivacyCollectedDataTypePurposes</key>
 			<array>
 				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
+				<string>NSPrivacyCollectedDataTypePurposeAnalytics</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSPrivacyCollectedDataType</key>
+			<string>NSPrivacyCollectedDataTypePurchaseHistory</string>
+			<key>NSPrivacyCollectedDataTypeLinked</key>
+			<true/>
+			<key>NSPrivacyCollectedDataTypeTracking</key>
+			<false/>
+			<key>NSPrivacyCollectedDataTypePurposes</key>
+			<array>
+				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
+				<string>NSPrivacyCollectedDataTypePurposeAnalytics</string>
 			</array>
 		</dict>
 	</array>

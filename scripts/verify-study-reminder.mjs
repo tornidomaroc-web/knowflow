@@ -20,7 +20,7 @@
  *    price, plan, upgrade or "free" word anywhere (3.1.3(f)), using the same
  *    word list as the in-app probe.
  * 6. The manifest: the file is in the app target's resources, declares no
- *    tracking, no required-reason API (the audit found none), and the six
+ *    tracking, no required-reason API (the audit found none), and the eight
  *    collected data types of the App Privacy label (docs/store/ASC_ANSWERS.md
  *    section 1); Info.plist has no purpose string for it (the camera's,
  *    added by the camera screen, is the only one, and is not this feature's).
@@ -125,11 +125,11 @@ check(/<key>NSPrivacyTracking<\/key>\s*<false\/>/.test(manifest), 'no tracking')
 check(/<key>NSPrivacyTrackingDomains<\/key>\s*<array\/>/.test(manifest), 'no tracking domain');
 check(/<key>NSPrivacyAccessedAPITypes<\/key>\s*<array\/>/.test(manifest), 'no required-reason API declared (the audit found none)');
 // PhotosorVideos since the camera screen (shell 2): photos of pages, read by Anthropic, then deleted.
-for (const t of ['PhotosorVideos', 'EmailAddress', 'Name', 'OtherUserContent', 'UserID', 'ProductInteraction', 'OtherDiagnosticData']) {
+for (const t of ['PhotosorVideos', 'EmailAddress', 'Name', 'OtherUserContent', 'UserID', 'ProductInteraction', 'OtherDiagnosticData', 'PurchaseHistory']) {
   check(manifest.includes(`<string>NSPrivacyCollectedDataType${t}</string>`), `collected: ${t}`);
 }
-check((manifest.match(/<key>NSPrivacyCollectedDataTypeTracking<\/key>\s*<false\/>/g) || []).length === 7, 'none of the seven is used for tracking');
-check((manifest.match(/<key>NSPrivacyCollectedDataTypeLinked<\/key>\s*<true\/>/g) || []).length === 7, 'all seven are linked to the student');
+check((manifest.match(/<key>NSPrivacyCollectedDataTypeTracking<\/key>\s*<false\/>/g) || []).length === 8, 'none of the eight is used for tracking');
+check((manifest.match(/<key>NSPrivacyCollectedDataTypeLinked<\/key>\s*<true\/>/g) || []).length === 8, 'all eight are linked to the student');
 check((read('ios/App/App/Info.plist').match(/<key>[A-Za-z]*UsageDescription<\/key>/g) || []).every((k) => ['<key>NSCameraUsageDescription</key>', '<key>NSMicrophoneUsageDescription</key>', '<key>NSSpeechRecognitionUsageDescription</key>'].includes(k)), 'Info.plist carries no purpose string for the reminder (local notifications need none; the only ones are the camera screen\'s and voice input\'s microphone and speech recognition)');
 
 if (failures.length === 0) {
