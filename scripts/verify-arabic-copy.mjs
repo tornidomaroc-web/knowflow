@@ -70,7 +70,8 @@
  *     in public v8: 58 with the page's table, then landing2.demo.summaryText
  *     and atpRespiration, drafted without the disputed ATP figure); 643 after
  *     the account page added dashboard.settings.now and twoSubscriptions,
- *     approved by the owner 2026-12-23 in app v24.
+ *     approved by the owner 2026-12-23 in app v24; 644 after the minimum age
+ *     added legal.minimumAge, approved by the owner 2026-12-24 in public v9.
  *  7. RETIRED KEYS. A key the app no longer has is listed in RETIRED with the
  *     ruling that removed it. Its rows stay in the batch files, which are the
  *     owner's approved record and are never edited; they are read and checked
@@ -214,7 +215,7 @@ console.error(`${approved.size} keys asserted, ${superseded} earlier rows supers
   const onlyEn = [...E.keys()].filter((k) => !A.has(k)).sort();
   check(onlyAr.join() === [...pluralOnly].sort().join(), `keys only in ar.ts: ${onlyAr.join(', ') || '(none)'}; expected the eight Arabic-only plural forms`);
   check(onlyEn.length === 0, `keys missing from ar.ts: ${onlyEn.join(', ')}`);
-  check(A.size === 643, `ar.ts has ${A.size} leaves, expected 643`);
+  check(A.size === 644, `ar.ts has ${A.size} leaves, expected 644`);
 }
 
 // 3. Placeholders on every key.

@@ -1,7 +1,7 @@
 # Every Arabic UI string, by screen
 
-Generated 2026-12-23 by `scripts/export-arabic-strings.mjs` from
-`src/lib/i18n/locales/ar.ts` and `en.ts`. **643 Arabic strings.**
+Generated 2026-12-24 by `scripts/export-arabic-strings.mjs` from
+`src/lib/i18n/locales/ar.ts` and `en.ts`. **644 Arabic strings.**
 
 How to use it: rewrite the Arabic column in a friendly voice for young
 students; keep every `{placeholder}` exactly as it is (it is filled by the
@@ -171,6 +171,12 @@ file is not read by the app.
 | `landing2.doors.webTitle` | على أندرويد والكمبيوتر | On Android and computers |
 | `landing2.doors.webText` | KnowFlow يعمل في المتصفح. لا يوجد تطبيق أندرويد حتى الآن. | KnowFlow works in the browser. There is no Android app yet. |
 | `landing2.credit` | Apple وشعار Apple وiPhone علامات تجارية لشركة Apple Inc.، مسجلة في الولايات المتحدة ودول أخرى. App Store علامة خدمة لشركة Apple Inc. | Apple, the Apple logo and iPhone are trademarks of Apple Inc., registered in the U.S. and other countries. App Store is a service mark of Apple Inc. |
+
+## Terms and Privacy (`legal`)
+
+| Key | العربية | English |
+|---|---|---|
+| `legal.minimumAge` | KnowFlow مخصص للطلاب الذين أتموا 13 سنة فأكثر. إن كان عمرك أقل من 18 سنة، فاستخدمه بإذن وليّ أمرك. | KnowFlow is for students aged 13 and over. If you are under 18, use it with the permission of your parent or guardian. |
 
 ## Footer (`footer`)
 

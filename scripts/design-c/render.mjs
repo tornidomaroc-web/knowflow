@@ -669,6 +669,16 @@ console.log(`check 22, released on purpose (the consent PR, new screens): ${CONS
 const SHELL_HELD = SCREENS.filter((s) => /KnowFlowApp\//.test(s.ua));
 for (const s of SHELL_HELD) s.same = true;
 console.log(`check 22, every app-shell screen held to main's picture (the web limit offer): ${SHELL_HELD.length} screen(s)`);
+// The minimum age (2026-12-24): one new line on /terms and one on /privacy, in the app as on the web, so exactly these
+// app-shell screens leave check 22, by key. /refund has no such line and stays held. Once this is on main, main's own
+// picture has the line and this release can go.
+const AGE_RELEASED = ['terms-app2', 'terms-app2-360', 'terms-app2-nostub', 'terms-app1', 'privacy-app2', 'privacy-app2-360', 'privacy-app2-nostub', 'privacy-app1', 'privacy-app1-360'];
+{
+  const drawn = SHELL_HELD.filter((s) => s.path === 'terms' || s.path === 'privacy').map((s) => s.key);
+  if (drawn.join() !== AGE_RELEASED.join()) throw new Error(`the minimum age releases ${AGE_RELEASED.join(', ')} from check 22, but the app's /terms and /privacy screens are ${drawn.join(', ')}`);
+}
+for (const s of SHELL_HELD) if (AGE_RELEASED.includes(s.key)) s.same = false;
+console.log(`check 22, released on purpose (the minimum age on /terms and /privacy): ${AGE_RELEASED.length} screen(s): ${AGE_RELEASED.join(', ')}`);
 // Check 45's refusal line, both locales, read from the dictionaries (askcited.mjs).
 const REFUSED45 = refusalLines(resolve('.'), readFileSync, join);
 // Check 45 (askcited.mjs): per fixture, the BEFORE renders it ran on and those where main failed it (it must, every one).

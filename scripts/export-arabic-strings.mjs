@@ -30,6 +30,7 @@ const SCREEN_NAMES = {
   answer: 'Landing (hero demo)',
   howItWorks: 'Landing (how it works)',
   cta: 'Landing (final call)',
+  legal: 'Terms and Privacy',
   footer: 'Footer',
   pricing: 'Pricing',
   auth: 'Login, signup, password pages',
