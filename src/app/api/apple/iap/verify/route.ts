@@ -10,8 +10,8 @@ import { parseSandboxUserIds } from '@/lib/apple-iap/rules';
  * it yet). Body: `{ "signedTransaction": "<StoreKit 2 jwsRepresentation>" }`.
  *
  * The signed-in student's own purchase or restore becomes Pro once the JWS
- * verifies to the PINNED Apple Root CA - G3 and names this account; every
- * rule is in src/lib/apple-iap/handlers.ts. The root is the module constant:
+ * verifies to the PINNED Apple Root CA - G3 and names this account, or names
+ * none and the subscription is nobody else's; every rule is in src/lib/apple-iap/handlers.ts. The root is the module constant:
  * this route has no way to accept another one.
  *
  * Answers carry codes, never sentences (the app's UI PR owns the copy), and

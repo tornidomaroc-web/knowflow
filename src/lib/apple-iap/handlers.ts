@@ -16,7 +16,7 @@ import {
   type AppleStatus,
   type AppleTransaction,
 } from './rules';
-import { readEntitlement } from '@/lib/entitlement';
+import { readEntitlement, sourcesFromRows, type EntitlementSources } from '@/lib/entitlement';
 
 /**
  * THE TWO APPLE ENDPOINTS' LOGIC, with every dependency passed in (iOS 1.1,
@@ -60,6 +60,30 @@ interface AppleRow {
 
 const iso = (ms: number | null) => (ms === null ? null : new Date(ms).toISOString());
 
+type DbError = { code?: string; message: string };
+
+/**
+ * Step 2 alone: one INSERT … ON CONFLICT (original_transaction_id) DO NOTHING.
+ * `inserted` is true for exactly ONE caller however many arrive at once: the
+ * UNIQUE constraint decides, not a read that came before.
+ */
+async function insertIfAbsent(
+  admin: SupabaseClient,
+  originalTransactionId: string,
+  row: AppleRow,
+  userId: string
+): Promise<{ inserted: boolean; error: DbError | null }> {
+  const { data, error } = await admin
+    .from(TABLE)
+    .upsert(
+      { user_id: userId, original_transaction_id: originalTransactionId, ...row },
+      { onConflict: 'original_transaction_id', ignoreDuplicates: true }
+    )
+    .select('id');
+  if (error) return { inserted: false, error };
+  return { inserted: !!(data && data.length > 0), error: null };
+}
+
 /**
  * WRITE ONLY IF NEWER, the #325 shape on Apple's clock. Apple does not
  * promise delivery order, and the app may send a cached transaction older
@@ -74,35 +98,36 @@ const iso = (ms: number | null) => (ms === null ? null : new Date(ms).toISOStrin
  * The same signedDate again (a redelivery, a resent JWS) is not older, so it
  * changes nothing: idempotent. user_id is never part of an UPDATE, so no
  * event can move a subscription to another account.
+ *
+ * `onlyOwner` (the verify route) also keeps the UPDATE off a row that became
+ * another account's after the caller read "nobody's": a student's request
+ * never writes on somebody else's subscription. Apple's notifications pass
+ * none, because they speak about the subscription, whoever owns it.
  */
 async function writeIfNewer(
   admin: SupabaseClient,
   originalTransactionId: string,
   row: AppleRow,
-  insertUserId: string | null
-): Promise<{ applied: boolean; error: { code?: string; message: string } | null }> {
-  const updateIfOlder = () =>
-    admin
+  insertUserId: string | null,
+  onlyOwner: string | null = null
+): Promise<{ applied: boolean; error: DbError | null }> {
+  const updateIfOlder = () => {
+    const older = admin
       .from(TABLE)
       .update(row)
       .eq('original_transaction_id', originalTransactionId)
-      .lt('last_signed_at', row.last_signed_at)
-      .select('id');
+      .lt('last_signed_at', row.last_signed_at);
+    return (onlyOwner ? older.eq('user_id', onlyOwner) : older).select('id');
+  };
 
   const first = await updateIfOlder();
   if (first.error) return { applied: false, error: first.error };
   if (first.data && first.data.length > 0) return { applied: true, error: null };
   if (!insertUserId) return { applied: false, error: null };
 
-  const inserted = await admin
-    .from(TABLE)
-    .upsert(
-      { user_id: insertUserId, original_transaction_id: originalTransactionId, ...row },
-      { onConflict: 'original_transaction_id', ignoreDuplicates: true }
-    )
-    .select('id');
-  if (inserted.error) return { applied: false, error: inserted.error };
-  if (inserted.data && inserted.data.length > 0) return { applied: true, error: null };
+  const added = await insertIfAbsent(admin, originalTransactionId, row, insertUserId);
+  if (added.error) return { applied: false, error: added.error };
+  if (added.inserted) return { applied: true, error: null };
 
   const second = await updateIfOlder();
   if (second.error) return { applied: false, error: second.error };
@@ -113,7 +138,7 @@ async function writeIfNewer(
 async function ownerOf(
   admin: SupabaseClient,
   originalTransactionId: string
-): Promise<{ userId: string | null; error: { code?: string; message: string } | null }> {
+): Promise<{ userId: string | null; error: DbError | null }> {
   const { data, error } = await admin
     .from(TABLE)
     .select('user_id')
@@ -144,11 +169,18 @@ function verifyOrNull(jws: unknown, deps: AppleDeps): { payload: Record<string, 
  * Granted only when, in this order: the JWS verifies to the pinned root; it
  * is the Pro product of this bundle, auto-renewable, PURCHASED; its
  * environment is Production (Sandbox only for an allowlisted account); its
- * appAccountToken is THIS account's id (the app sets it at purchase), so a
- * transaction bought by another account, or a JWS lifted from another
- * device, grants nothing; the subscription is not already another account's.
- * Then the transaction's own state is written if newer, and the answer is the
- * account's whole entitlement (Paddle or Apple), read back.
+ * appAccountToken, when it has one, is THIS account's id (the app sets it at
+ * purchase), so a transaction bought by another account grants nothing; the
+ * subscription is not already another account's. Then the transaction's own
+ * state is written if newer, and the answer is the account's whole
+ * entitlement (Paddle or Apple), read back.
+ *
+ * NO TOKEN AT ALL is not another account's token. The App Store sets none on
+ * a purchase our app did not start (an offer code, a win-back offer, a
+ * promoted purchase, the App Store's own page), and this used to answer
+ * "not this account" to the student who had paid. Such a transaction is
+ * applied when the subscription is already this account's, and bound to this
+ * account by `bindUnowned` when it is nobody's.
  */
 export async function verifyPurchase(
   input: { signedTransaction: unknown; userId: string },
@@ -173,37 +205,153 @@ export async function verifyPurchase(
     console.warn('Apple verify: environment not allowed for this account; nothing granted', { ...where, environment: tx.environment });
     return { status: 403, body: { error: 'environment-not-allowed' } };
   }
-  if (tx.appAccountToken !== userId) {
-    console.warn('Apple verify: appAccountToken is not this account; nothing granted', {
-      ...where,
-      hasToken: tx.appAccountToken !== null,
-    });
+  const noToken = tx.appAccountToken === null;
+  if (!noToken && tx.appAccountToken !== userId) {
+    console.warn('Apple verify: appAccountToken is not this account; nothing granted', { ...where, hasToken: true });
     return { status: 403, body: { error: 'not-this-account' } };
   }
 
   const owner = await ownerOf(deps.admin, tx.originalTransactionId);
   if (owner.error) {
-    console.error('Apple verify: owner read failed', { ...where, code: owner.error.code, message: owner.error.message });
+    if (noToken) logBind('kf-iap-bind-failed', { step: 'owner-read', code: owner.error.code ?? null });
+    else console.error('Apple verify: owner read failed', { ...where, code: owner.error.code, message: owner.error.message });
     return { status: 500, body: { error: 'write-failed' } };
   }
   if (owner.userId && owner.userId !== userId) {
-    console.warn('Apple verify: this subscription already belongs to another account; nothing granted', where);
+    if (noToken) logBind('kf-iap-bind-other-account', { race: false });
+    else console.warn('Apple verify: this subscription already belongs to another account; nothing granted', where);
     return { status: 409, body: { error: 'other-account' } };
   }
 
   const now = deps.now();
   const status = statusFromTransaction(tx, now);
-  const result = await writeIfNewer(deps.admin, tx.originalTransactionId, rowFor(tx, status, periodEndFor(status, tx, { gracePeriodExpiresDate: null }), null, now), userId);
+  const row = rowFor(tx, status, periodEndFor(status, tx, { gracePeriodExpiresDate: null }), null, now);
+  if (noToken && !owner.userId) return bindUnowned(tx, status, row, userId, deps);
+
+  const result = await writeIfNewer(deps.admin, tx.originalTransactionId, row, userId, userId);
   if (result.error) {
-    console.error('Apple verify: write failed', { ...where, code: result.error.code, message: result.error.message });
+    if (noToken) logBind('kf-iap-bind-failed', { step: 'write', code: result.error.code ?? null });
+    else console.error('Apple verify: write failed', { ...where, code: result.error.code, message: result.error.message });
     return { status: 500, body: { error: 'write-failed' } };
   }
 
+  if (!result.applied && !owner.userId) {
+    // Nobody's a moment ago, and nothing written: a purchase with no token may
+    // have been bound to another account in between (bindUnowned).
+    const after = await ownerOf(deps.admin, tx.originalTransactionId);
+    if (after.error) {
+      console.error('Apple verify: owner read failed', { ...where, code: after.error.code, message: after.error.message });
+      return { status: 500, body: { error: 'write-failed' } };
+    }
+    if (after.userId && after.userId !== userId) {
+      logBind('kf-iap-bind-other-account', { race: true });
+      return { status: 409, body: { error: 'other-account' } };
+    }
+  }
+  if (noToken) logBind('kf-iap-bind-own', { applied: result.applied });
+  return answerWithEntitlement(result.applied, userId, deps);
+}
+
+async function answerWithEntitlement(applied: boolean, userId: string, deps: AppleDeps): Promise<HandlerResult> {
   const entitlement = await readEntitlement(deps.admin, userId);
-  return {
-    status: 200,
-    body: { applied: result.applied, tier: entitlement.tier, expiresAt: entitlement.expiresAt },
+  return { status: 200, body: { applied, tier: entitlement.tier, expiresAt: entitlement.expiresAt } };
+}
+
+/**
+ * What became of a transaction with no appAccountToken, one line each. Codes
+ * only: never the account, the transaction, or a database message (which can
+ * quote a row).
+ */
+type BindTag =
+  | 'kf-iap-bind-done' // nobody's subscription, now this account's
+  | 'kf-iap-bind-own' // already this account's: applied as usual
+  | 'kf-iap-bind-not-live' // nobody's, but expired or revoked: left unowned
+  | 'kf-iap-bind-already-pro' // this account is Pro already: left unowned
+  | 'kf-iap-bind-other-account' // another account's (`race`: it became so a moment ago)
+  | 'kf-iap-bind-failed'; // the database did not answer: nothing decided, the app sends it again
+
+function logBind(tag: BindTag, codes: Record<string, string | boolean | null> = {}): void {
+  const line = JSON.stringify({ tag, ...codes });
+  if (tag === 'kf-iap-bind-failed') console.error(line);
+  else console.log(line);
+}
+
+/**
+ * Whether the account is Pro now, from either source, or that it could not be
+ * told. Not `readEntitlement`: that one answers `free` when a read fails,
+ * which here would hand a subscription to an account that may not need it,
+ * for good (user_id never moves).
+ */
+async function proNow(admin: SupabaseClient, userId: string): Promise<{ sources: EntitlementSources | null; error: DbError | null }> {
+  const [paddle, apple] = await Promise.all([
+    admin.from('subscriptions').select('status, current_period_end').eq('user_id', userId),
+    admin.from(TABLE).select('status, expires_at').eq('user_id', userId),
+  ]);
+  const error = paddle.error ?? apple.error;
+  return error ? { sources: null, error } : { sources: sourcesFromRows(paddle.data, apple.data), error: null };
+}
+
+/**
+ * A genuine Pro transaction that names no account, for a subscription no
+ * account owns: it becomes the signed-in account's, unless
+ *
+ *   - it gives nothing now (expired, revoked). A binding is for good, so an
+ *     old transaction left on a phone must not claim the subscription for
+ *     whoever signs in first: a student who subscribes again usually keeps
+ *     the originalTransactionId (Apple does not promise it). The answer is
+ *     the ordinary 200, not applied. A subscription in Apple's billing grace
+ *     period reads as expired here, since a transaction alone cannot show
+ *     grace; the renewal that ends it is a new transaction and binds;
+ *   - the account is Pro already (`already-pro`). On a shared phone the
+ *     subscription may be somebody else's, and here it would add nothing. The app
+ *     keeps the transaction unfinished, so it is sent again at each launch
+ *     and binds once a Free account sends it.
+ *
+ * ATOMIC: `insertIfAbsent` lets one account in. The one that lost reads the
+ * owner again and is told the truth, and has written nothing.
+ *
+ * Not atomic, and stated: one account sending two DIFFERENT subscriptions at
+ * the same instant may be given both. It takes two Apple Accounts, and both
+ * were paid for.
+ *
+ * KNOWN LIMIT: Apple's refund of a subscription nobody owned wrote nothing
+ * (handleNotification), so a transaction signed before the refund and sent by
+ * hand after it still gives Pro until its own end, one period at most. Only
+ * Apple's server API could tell, and this server has no key for it.
+ */
+async function bindUnowned(tx: AppleTransaction, status: AppleStatus, row: AppleRow, userId: string, deps: AppleDeps): Promise<HandlerResult> {
+  const failed = (step: string, code: string | undefined): HandlerResult => {
+    logBind('kf-iap-bind-failed', { step, code: code ?? null });
+    return { status: 500, body: { error: 'write-failed' } };
   };
+
+  if (status !== 'active') {
+    logBind('kf-iap-bind-not-live', { status });
+    return answerWithEntitlement(false, userId, deps);
+  }
+
+  const { sources, error } = await proNow(deps.admin, userId);
+  if (!sources) return failed('pro-read', error?.code);
+  if (sources.paddle || sources.apple) {
+    logBind('kf-iap-bind-already-pro', { paddle: sources.paddle, apple: sources.apple });
+    return { status: 409, body: { error: 'already-pro' } };
+  }
+
+  const added = await insertIfAbsent(deps.admin, tx.originalTransactionId, row, userId);
+  if (added.error) return failed('insert', added.error.code);
+  if (!added.inserted) {
+    const owner = await ownerOf(deps.admin, tx.originalTransactionId);
+    if (owner.error || !owner.userId) return failed('owner-reread', owner.error?.code);
+    if (owner.userId !== userId) {
+      logBind('kf-iap-bind-other-account', { race: true });
+      return { status: 409, body: { error: 'other-account' } };
+    }
+    // This account's own request, sent twice at once: the other one bound it.
+    logBind('kf-iap-bind-own', { applied: false });
+    return answerWithEntitlement(false, userId, deps);
+  }
+  logBind('kf-iap-bind-done', { environment: row.environment });
+  return answerWithEntitlement(true, userId, deps);
 }
 
 function rowFor(

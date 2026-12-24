@@ -16,8 +16,10 @@
  * transaction unfinished, as the owner's rule says. The cost, stated: such a
  * transaction is sent again at every launch, and each time a free account's app
  * comes back to the front (IapSync), and refused again (one POST each time,
- * nothing granted, no message shown by the background sync). The
- * alternative, finishing it, would make StoreKit stop reporting a purchase
+ * nothing granted, no message shown by the background sync). The same holds for
+ * 409 already-pro (a purchase that names no account, sent by an account that is
+ * Pro already): kept waiting, it turns Pro on by itself once that Pro has ended.
+ * The alternative, finishing it, would make StoreKit stop reporting a purchase
  * the student did pay for.
  */
 
@@ -144,7 +146,8 @@ export async function loadProduct(call: NativeCall, report?: IapReport): Promise
 /**
  * One transaction to the server, and `finish` only on 200. Returns the state
  * the answer means. A 200 whose tier is not Pro (an expired subscription
- * restored) is still finished: the server has recorded it.
+ * restored) is still finished: the server has recorded it, or it is an ended
+ * one that names no account and is nobody's, which gives nothing.
  */
 export async function verifyThenFinish(tx: NativeTransaction, deps: IapDeps): Promise<PaywallState> {
   const reply = await deps.verify(tx.jws);
@@ -157,13 +160,16 @@ export async function verifyThenFinish(tx: NativeTransaction, deps: IapDeps): Pr
     return reply.body?.tier === 'pro' ? 'success' : 'restore-none';
   }
   if (reply.status === 409 && reply.body?.error === 'other-account') return 'other-account';
+  // This account is Pro already, seen here only from a paywall drawn before it
+  // was: "Pro is active.", and no buying, whatever the source of that Pro.
+  if (reply.status === 409 && reply.body?.error === 'already-pro') return 'pro-web';
   if (reply.status === 403 && reply.body?.error === 'not-this-account') return 'not-this-account';
   // 0 (no network), 401, 403 environment-not-allowed, 400, 422, 500: the App
   // Store took the payment and Pro is not on yet. Unfinished, so it is retried.
   return 'verify-failed';
 }
 
-/** Subscribe. `userId` becomes the transaction's appAccountToken, which the server requires. */
+/** Subscribe. `userId` becomes the transaction's appAccountToken: the server refuses one that names another account. */
 export async function purchaseFlow(userId: string, deps: IapDeps): Promise<PaywallState> {
   say(deps.report, 'subscribe_pressed');
   let r: PurchaseOutcome;
@@ -219,18 +225,18 @@ export async function restoreFlow(deps: IapDeps): Promise<PaywallState> {
     return 'restore-failed';
   }
   const result = await restoreResult(txs, deps);
-  // The result is the state's own name: success, restore-none, other-account,
-  // not-this-account or verify-failed.
+  // The result is the state's own name: success, pro-web, restore-none,
+  // other-account, not-this-account or verify-failed.
   say(deps.report, 'restore_result', result);
   return result;
 }
 
 async function restoreResult(txs: NativeTransaction[], deps: IapDeps): Promise<PaywallState> {
   if (!txs.length) return 'restore-none';
-  // The most telling answer wins: Pro on, else the account mismatch, else none.
+  // The most telling answer wins: Pro on, else Pro already, else the account mismatch, else none.
   const results: PaywallState[] = [];
   for (const tx of txs) results.push(await verifyThenFinish(tx, deps));
-  for (const s of ['success', 'other-account', 'not-this-account', 'verify-failed'] as PaywallState[]) {
+  for (const s of ['success', 'pro-web', 'other-account', 'not-this-account', 'verify-failed'] as PaywallState[]) {
     if (results.includes(s)) return s;
   }
   return 'restore-none';
