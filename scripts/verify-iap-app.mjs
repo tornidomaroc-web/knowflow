@@ -116,6 +116,7 @@ if (flow) {
   for (const [name, reply, want] of [
     ['409 other-account', { status: 409, body: { error: 'other-account' } }, 'other-account'],
     ['403 not-this-account', { status: 403, body: { error: 'not-this-account' } }, 'not-this-account'],
+    ['409 already-pro', { status: 409, body: { error: 'already-pro' } }, 'pro-web'],
     ['403 environment-not-allowed', { status: 403, body: { error: 'environment-not-allowed' } }, 'verify-failed'],
     ['500 write-failed', { status: 500, body: { error: 'write-failed' } }, 'verify-failed'],
     ['401 signed out', { status: 401, body: { error: 'Unauthorized' } }, 'verify-failed'],
@@ -140,9 +141,19 @@ if (flow) {
     check(s === 'success' && JSON.stringify(g.finished()) === '["1003"]', `Restore of a live subscription: 'success', finished after its 200 (${s})`);
     const h = fake({ restore: [tx(4)], verify: { 'jws-4': ok('free') } });
     const s2 = await flow.restoreFlow(h.deps);
-    check(s2 === 'restore-none' && h.finished().length === 1, `Restore of an expired one (200, tier free): 'restore-none', finished because the server recorded it (${s2})`);
+    check(s2 === 'restore-none' && h.finished().length === 1, `Restore of an expired one (200, tier free): 'restore-none', finished because the server answered 200 (${s2})`);
     const k = fake({ restore: [tx(5)], verify: { 'jws-5': { status: 409, body: { error: 'other-account' } } } });
     check((await flow.restoreFlow(k.deps)) === 'other-account' && k.finished().length === 0, 'Restore of another account\'s subscription: \'other-account\', not finished');
+    // A purchase that names no account, restored by an account that is Pro already.
+    const already = { status: 409, body: { error: 'already-pro' } };
+    const y = fake({ restore: [tx(10)], verify: { 'jws-10': already } });
+    const sy = await flow.restoreFlow(y.deps);
+    check(sy === 'pro-web' && y.finished().length === 0, `Restore by an account that is Pro already: 'pro-web' ("Pro is active."), never "belongs to another account", not finished, so it is sent again later (${sy})`);
+    const z = fake({ restore: [tx(10), tx(11)], verify: { 'jws-10': already, 'jws-11': { status: 409, body: { error: 'other-account' } } } });
+    check((await flow.restoreFlow(z.deps)) === 'pro-web', 'Restore of that one beside another account\'s: Pro is active is said first');
+    const w = fake({ pending: [tx(10)], verify: { 'jws-10': already } });
+    check((await flow.syncPending(w.deps)) === false && w.finished().length === 0, 'the launch sync keeps it waiting too, and reports nothing');
+    check(/if \(next === 'success' \|\| next === 'pro-web'\) iap\?\.onPro\(\);/.test(read('src/components/iap/Paywall.tsx')), 'the paywall asks the layout to be drawn again on both answers that mean Pro');
     const x = fake({ restore: new Error('sync') });
     const sx = await flow.restoreFlow(x.deps);
     check(sx === 'restore-failed' && x.finished().length === 0 && !x.log.some((l) => l[0] === 'verify'), `a restore whose bridge call throws: 'restore-failed', nothing verified, nothing finished (${sx})`);

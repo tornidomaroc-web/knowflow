@@ -904,7 +904,7 @@ jobs:
       # iOS 1.1 item 4d, server half: the App Store JWS verifier (chain to a
       # pinned Apple Root CA - G3, ES256, marker OIDs, signedDate), the
       # purchase rules (bundle, the one product, Production or an allowlisted
-      # Sandbox account, PURCHASED, appAccountToken = the account), every
+      # Sandbox account, PURCHASED, appAccountToken = the account or none), every
       # notification type's state, Pro from Paddle OR Apple, and both routes
       # refusing a test-chain JWS because they can only use Apple's root. A
       # throwaway chain is made with openssl per run; no key is committed.
@@ -1123,7 +1123,10 @@ jobs:
   # foreign and Sandbox-off-list data, and stay idempotent and ordered under
   # replay and out-of-order delivery; Paddle and Apple coexist on one account
   # with the Paddle row byte-identical. Then the same proof with the migration
-  # left out must FAIL. Its own job, NOT required (a new check proves itself
+  # left out must FAIL. A purchase with no appAccountToken (offer code, App
+  # Store direct) is bound to the signed-in account by one of two accounts
+  # racing for it, and those checks run again on copies of the handler with
+  # one rule broken each. Its own job, NOT required (a new check proves itself
   # on main first, as public-grants did).
   apple-iap-db:
     needs: detect
