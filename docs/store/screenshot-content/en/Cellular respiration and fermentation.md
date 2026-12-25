@@ -9,7 +9,7 @@ Every cell needs energy to work: to contract a muscle, to move substances across
 3. **The respiratory chain** sits in the inner membrane of the mitochondria. It passes electrons to oxygen, the final acceptor, which forms water and produces most of the ATP.
 
 ## The energy yield
-Breaking down one glucose molecule completely gives between 36 and 38 ATP. Respiration is therefore a high-yield way to release energy.
+Breaking down one glucose molecule completely gives many times more ATP than fermentation does. Respiration is therefore a high-yield way to release energy.
 
 ## Fermentation
 Without oxygen, some cells turn to fermentation, which happens entirely in the cytoplasm:
@@ -24,4 +24,4 @@ Glucose is only partly broken down, so fermentation yields just two ATP per gluc
 | Oxygen | Needed | Not needed |
 | Where | Cytoplasm and mitochondria | Cytoplasm only |
 | Glucose breakdown | Complete | Partial |
-| ATP per glucose | 36 to 38 | 2 |
+| ATP per glucose | Many times more | 2 |

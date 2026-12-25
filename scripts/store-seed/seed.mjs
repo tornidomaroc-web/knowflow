@@ -11,15 +11,19 @@
  *                   content/plan.json[locale]: allow AI processing (Settings),
  *                   create the subjects, upload the files, one summary, one
  *                   quiz, one Ask question. Idempotent: what exists is skipped,
- *                   so a re-run after a failure spends nothing twice.
+ *                   so a re-run after a failure spends nothing twice. The
+ *                   summary and the quiz of the plan's file, new or stored,
+ *                   are printed to the log, to be read before a capture.
  *
  * Every POST to /api/ingest, /api/summarize, /api/quiz/generate and /api/agent
- * is counted and reported (the AI calls this run paid for). Writes are
+ * is counted and reported (the AI calls this run paid for; opening a stored
+ * quiz is counted apart, it calls no AI). Writes are
  * refused unless the signed-in e-mail is one of the two screenshot accounts.
  *
  * Usage: node scripts/store-seed/seed.mjs --locale ar|en --mode verify|seed
  * Env: KF_SHOTS_EMAIL, KF_SHOTS_PASSWORD, CHROME, PUPPETEER_DIR, BASE
  */
+import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { readFileSync, existsSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
@@ -48,6 +52,7 @@ const T = L === 'ar'
   : { summarize: 'Summarize this material', quiz: 'Quiz me on this material', ready: 'Ready', summaryReady: 'Summary ready', quizReady: 'Quiz ready' };
 
 const calls = { ingest: 0, summarize: 0, quiz: 0, agent: 0 };
+let storedQuiz = 0;
 const log = (s) => console.log(s);
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME || 'google-chrome', args: ['--no-sandbox'] });
 const page = await browser.newPage();
@@ -70,6 +75,14 @@ const settle = (ms) => new Promise((r) => setTimeout(r, ms));
 const tap = async (sel) => { await page.waitForSelector(sel, { timeout: 15000 }); await page.$eval(sel, (e) => e.click()); };
 let failed = false;
 const need = (ok, msg) => { log((ok ? 'ok   ' : 'FAIL ') + msg); if (!ok) failed = true; return ok; };
+// A stored text, whole, for the reviewer. The log is public and holds only what
+// the app made from this repo's own note. "| " starts every line, so no line of
+// AI text can read as a workflow command; the SHA-256 is of the text without it.
+const printText = (what, text) => {
+  log(`text of ${what}: ${[...text].length} characters, sha256 ${createHash('sha256').update(text, 'utf8').digest('hex')}`);
+  for (const line of text.split('\n')) log(`| ${line}`);
+  log(`end of ${what}`);
+};
 
 // The session the browser holds, read from its own cookie: only the user id
 // PREFIX and the consent record are reported, never a token.
@@ -143,11 +156,25 @@ const idOf = (name) => { const x = links.find((l) => l.text.includes(name)); ret
 async function cards() {
   return page.$$eval('article', (as) => as.map((a) => a.textContent || ''));
 }
+// Opens a subject and waits until its file cards are really there. The page
+// reads its rows in the browser, one request at a time, so networkidle2 is
+// reached while it still shows its loading screen; and a read that FAILS is
+// drawn as "no files yet". So a file may be called missing only after the read
+// of this subject's files answered 2xx and the page drew its cards or its empty
+// state. False: nothing may be decided, uploaded or pressed.
+async function openSubject(id) {
+  const read = page.waitForResponse((r) => r.request().method() === 'GET' && r.url().includes('/rest/v1/documents?') && r.url().includes(`kb_id=eq.${id}`), { timeout: 60000 }).catch(() => null);
+  await go(`/${L}/dashboard/knowledge/${id}`);
+  const r = await read;
+  const drawn = await page.waitForSelector('article[data-kf-material], [data-kf-files-empty]', { timeout: 30000 }).then(() => true, () => false);
+  if (r && r.ok() && drawn) return true;
+  return need(false, `the subject's files were read: HTTP ${r ? r.status() : 'no answer'}, ${drawn ? 'drawn' : 'not drawn'}`);
+}
 for (const subj of plan.subjects) {
   const id = idOf(subj.name);
   if (!need(!!id, `subject found: ${subj.name}`)) continue;
   for (const f of subj.files) {
-    await go(`/${L}/dashboard/knowledge/${id}`);
+    if (!(await openSubject(id))) continue;
     if ((await cards()).some((c) => c.includes(f.replace(/\.md$/, '')))) { log(`skip file (exists): ${f}`); continue; }
     const path = join(ROOT, 'docs', 'store', 'screenshot-content', L, f);
     if (!need(existsSync(path), `note on disk: ${L}/${f}`)) continue;
@@ -162,7 +189,7 @@ for (const subj of plan.subjects) {
 
 // ── 4. One summary and one quiz on the plan's file ──────────────────────────
 async function cardHandle(subjectId, file) {
-  await go(`/${L}/dashboard/knowledge/${subjectId}`);
+  if (!(await openSubject(subjectId))) return null;
   const arts = await page.$$('article');
   for (const a of arts) if ((await a.evaluate((e) => e.textContent || '')).includes(file.replace(/\.md$/, ''))) return a;
   return null;
@@ -184,16 +211,28 @@ async function clickIn(card, label) {
       const r = await res.catch(() => null);
       need(r && r.status() === 200, `summary written: HTTP ${r ? r.status() : 'no answer'}`);
     }
+    // Read back from a fresh page: what is stored is what the capture will show.
+    card = await cardHandle(id, plan.summary.file);
+    const stored = card ? await card.$eval('[data-kf-summary] p[dir=auto]', (e) => e.textContent || '').catch(() => '') : '';
+    if (need(!!stored, 'the stored summary is on its card')) printText(`the ${L} summary`, stored);
   }
   card = await cardHandle(id, plan.quiz.file);
-  if (card) {
-    const text = await card.evaluate((e) => e.textContent || '');
-    if (text.includes(T.quizReady)) log('skip quiz (exists)');
-    else {
-      const res = page.waitForResponse((r) => r.url().includes('/api/quiz/generate') && r.request().method() === 'POST', { timeout: 180000 });
-      need(await clickIn(card, T.quiz), 'quiz button pressed');
-      const r = await res.catch(() => null);
-      need(r && r.status() === 200, `quiz written: HTTP ${r ? r.status() : 'no answer'}`);
+  if (need(!!card, `card found for the quiz: ${plan.quiz.file}`)) {
+    // One button either way: the route makes the first quiz (one AI call) and
+    // afterwards answers with the stored one (`cached: true`, no AI call). It
+    // never sends the right answers, so the log cannot hold them.
+    const exists = (await card.evaluate((e) => e.textContent || '')).includes(T.quizReady);
+    if (exists) log('skip quiz (exists), opened to print it');
+    const res = page.waitForResponse((r) => r.url().includes('/api/quiz/generate') && r.request().method() === 'POST', { timeout: 180000 });
+    need(await clickIn(card, T.quiz), 'quiz button pressed');
+    const r = await res.catch(() => null);
+    need(r && r.status() === 200, `quiz ${exists ? 'opened' : 'written'}: HTTP ${r ? r.status() : 'no answer'}`);
+    const quiz = r && r.status() === 200 ? await r.json().catch(() => null) : null;
+    if (quiz?.cached === true) { calls.quiz--; storedQuiz++; }
+    if (exists) need(quiz?.cached === true, 'the quiz was the stored one (no AI call)');
+    const items = [...(quiz?.items ?? [])].sort((a, b) => a.position - b.position);
+    if (need(items.length > 0, `the quiz has questions (${items.length})`)) {
+      printText(`the ${L} quiz`, items.map((q, i) => [`${i + 1}. ${q.question}`, ...q.options.map((o) => `   - ${o}`)].join('\n')).join('\n'));
     }
   }
 }
@@ -227,7 +266,7 @@ const holds = [];
 for (const subj of plan.subjects) {
   const id = idOf(subj.name);
   if (!id) { holds.push(`${subj.name}: missing`); continue; }
-  await go(`/${L}/dashboard/knowledge/${id}`);
+  if (!(await openSubject(id))) { holds.push(`${subj.name}: not read`); continue; }
   const cs = await cards();
   const files = subj.files.filter((f) => cs.some((c) => c.includes(f.replace(/\.md$/, ''))));
   const ready = cs.filter((c) => c.includes(T.ready)).length;
@@ -236,6 +275,6 @@ for (const subj of plan.subjects) {
 }
 for (const h of holds) log(`holds: ${h}`);
 log(`consent: ${s?.consent ? `version ${s.consent.version}, at ${s.consent.at}` : 'not given'}`);
-log(`AI and upload calls this run: ingest ${calls.ingest}, summarize ${calls.summarize}, quiz ${calls.quiz}, agent ${calls.agent}`);
+log(`AI and upload calls this run: ingest ${calls.ingest}, summarize ${calls.summarize}, quiz ${calls.quiz}, agent ${calls.agent}; stored quiz opened ${storedQuiz}`);
 await browser.close();
 process.exit(failed ? 1 : 0);
