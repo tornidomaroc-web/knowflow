@@ -124,6 +124,35 @@ per language, no alpha.
 
 The offline proof of steps 4 and 5 is `scripts/asc/verify_screens_1_1.py` (typecheck). It runs on fixtures, never on Apple.
 
+**iOS 1.1.1 (2026-12-25): 02 and 05 retaken, everything else as in 1.1.** The
+subject page and Ask changed after the 1.1 capture, so those two were captured
+again (run 51858200851, live site at `6de725e`), with the same captions file and the
+same frame. The set is `docs/store/screenshots-designed/1.1.1/` (raw captures in
+`docs/store/screenshots-1.1.1/`); its other 16 framed pictures are the 1.1 files
+byte for byte, and `store-shots.yml` checks that. The 1.1 folder stays the record
+of what 1.1 shows.
+
+The same run captured the four kept screens too, compared by eye with the 1.1 raw
+files: 01, 04 and 06 show the same screen, 4 to 12 points higher (01 also has a later
+"last asked" date). In 03 the scan sheet is the same and only the dimmed subject
+header behind it is the older one. The owner's choice was 02 and 05 only.
+
+- `asc-store-setup` `mode=screenshots` now writes **version 1.1.1 only**, from
+  that folder (`SHOT_SETS` in `store_setup.py`). Every other version is refused
+  by name, before the key. A new version needs its own line there.
+- On 2026-12-25 version 1.1.1 held the 48 pictures of 1.1 (run 51819257365:
+  every checksum equal to the repository's file). The dry run from main must
+  therefore print **exactly 56 writes** (8 sets: 02 and 05 uploaded, the two old
+  ones deleted after the new ones are COMPLETE, the order set). Any other number:
+  stop.
+- Submit 1.1.1 only after the live run's read-back has passed.
+- Apple deprecated these screenshot endpoints in favour of the App Asset Library
+  (App Store Connect API 4.5.1 release notes, read 2026-12-25; no removal date).
+  Moving `store_setup.py` to it is owed after 1.1.1.
+- The capture's frame job (`ios-signed-in.yml`) still writes all 36 pictures to
+  the 1.1 folders on its own branch. Never merge that branch: take only the
+  pictures you want from it.
+
 ### 3.1 App Store (iPhone-only submission, §5 below), the 1.0 and 1.0.1 set: HISTORY
 
 *Kept as written for 1.0 and 1.0.1 (dark theme, five screens, 1320 × 2868

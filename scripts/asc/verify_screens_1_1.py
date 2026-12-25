@@ -1,21 +1,24 @@
 #!/usr/bin/env python3
 """
 Item 4i, PR 3: the offline proof of store_setup.py's screenshots mode for
-iOS 1.1. No network: every read comes from an in-memory fixture written to a
+iOS 1.1.1. No network: every read comes from an in-memory fixture written to a
 temporary file (store_setup.py --offline), every write is printed, none sent.
 
-  clean       version 1.1 as App Store Connect makes it from 1.0.1: ar-SA,
+  clean       a version 1.1.1 that still holds the 1.0.1 design: ar-SA,
               en-US, en-GB hold the five 1.0.1 images (COMPLETE) in the
               APP_IPHONE_67 set, fr-FR holds none, no APP_IPHONE_61 set. On the
               COMMITTED files the plan must be: 4 locales x 2 types x 6 files
               uploaded, the right folder per locale (fr-FR English), the medium
               type first, every 1.0.1 image deleted only after phase A's wait,
               the set put in order 01..06, the types Apple holds printed.
+  copied      version 1.1.1 as App Store Connect made it from 1.1 (read
+              2026-12-25): only 02 and 05 replaced, 56 writes.
   resume      a half-done en-US 6.9-inch set: kept, waited for, deleted now
               (FAILED), deleted later (old, on screen), uploaded (only what is
               missing).
   refusals    each on a planted case, each with NO write printed:
-              1.0.1 and 1.0 by name (before the auth file is opened),
+              1.0, 1.0.1, 1.1, 1.1.2 and 1.2 by name (before the auth
+              file is opened),
               READY_FOR_SALE (appStoreState), READY_FOR_DISTRIBUTION and
               WAITING_FOR_REVIEW (appVersionState), a wrong pixel size, a
               missing file, an extra file, an unknown display type, a full set
@@ -44,7 +47,7 @@ import store_setup as ss  # noqa: E402
 APP = '6820418649'
 LOCALES = ['ar-SA', 'en-US', 'en-GB', 'fr-FR']
 FOLDER = {'ar-SA': 'ar', 'en-US': 'en', 'en-GB': 'en', 'fr-FR': 'en'}
-OLD = {  # the 1.0.1 sets as App Store Connect copies them into 1.1
+OLD = {  # the 1.0.1 sets as App Store Connect copies them into a new version
     'ar-SA': ['01-subjects.png', '02-material.png', '03-summary.png', '04-ask.png', '05-settings.png'],
     'en-US': ['01-subjects.png', '02-material.png', '03-summary.png', '04-quiz.png', '05-settings.png'],
     'en-GB': ['01-subjects.png', '02-material.png', '03-summary.png', '04-quiz.png', '05-settings.png'],
@@ -64,9 +67,9 @@ def shot(sid, name, checksum, state='COMPLETE', errors=None):
 
 
 def fixtures(version_attrs=None, sets=None):
-    """A version 1.1 with four localizations; `sets` maps locale -> list of
+    """A version 1.1.1 with four localizations; `sets` maps locale -> list of
     (display, set id, [screenshot records])."""
-    va = {'versionString': '1.1', 'appVersionState': 'PREPARE_FOR_SUBMISSION', 'appStoreState': 'PREPARE_FOR_SUBMISSION', 'platform': 'IOS'}
+    va = {'versionString': '1.1.1', 'appVersionState': 'PREPARE_FOR_SUBMISSION', 'appStoreState': 'PREPARE_FOR_SUBMISSION', 'platform': 'IOS'}
     va.update(version_attrs or {})
     fx = {
         f'/v1/apps/{APP}/appStoreVersions': {'data': [
@@ -86,7 +89,7 @@ def fixtures(version_attrs=None, sets=None):
     return fx
 
 
-def run(fx, root=None, version='1.1', types=None):
+def run(fx, root=None, version='1.1.1', types=None):
     """store_setup.screenshots on an offline Api; returns (raised message or None, log lines, writes)."""
     tmp = tempfile.NamedTemporaryFile('w', suffix='.json', delete=False, encoding='utf-8')
     json.dump(fx, tmp)
@@ -147,7 +150,7 @@ def main():
     work = tempfile.mkdtemp(prefix='kf-asc-')
     try:
         # ---------------------------------------------------------- clean
-        print('== clean: version 1.1 as copied from 1.0.1, the committed files')
+        print('== clean: version 1.1.1 holding the 1.0.1 design, the committed files')
         err, log, writes = run(fixtures())
         ok(err is None, f'the plan runs: {err}')
         puts = [re.match(r'  WOULD PUT (\S+ \S+) (\S+): ', l) for l in log if l.startswith('  WOULD PUT ')]
@@ -157,7 +160,7 @@ def main():
         for l in LOCALES:
             for d, size, _ in ss.SHOT_TYPES:
                 line = next((x for x in log if x.startswith(f'{l} {d}: ')), '')
-                ok(f'/1.1/{size}/{FOLDER[l]};' in line, f'{l} {d} reads 1.1/{size}/{FOLDER[l]}: {line[:110]}')
+                ok(f'/1.1.1/{size}/{FOLDER[l]};' in line, f'{l} {d} reads 1.1.1/{size}/{FOLDER[l]}: {line[:110]}')
         first = [i for i, x in enumerate(log) if x.startswith('== APP_IPHONE_')]
         ok([log[i].split()[1] for i in first] == ['APP_IPHONE_61', 'APP_IPHONE_67'], f'the medium type first: {[log[i] for i in first]}')
         ok(sum(1 for x in log if 'sets Apple holds:' in x) == 4 and any('APP_IPHONE_67 (SET67-en-US)' in x for x in log) and any(x.startswith('fr-FR') and x.endswith('none') for x in log),
@@ -178,9 +181,17 @@ def main():
         ok(writes == expect, f'{writes} writes printed, {expect} expected (61: set + 6x2 + order per locale; 67: 6x2 + 5 deletes + order, fr-FR set + 6x2 + order)')
         ok(any(x.startswith(f'{expect} write(s) printed, none sent') for x in log), 'the run ends "none sent"')
 
+        # ---------------------------------------------------------- copied
+        print('== copied: version 1.1.1 holding the 1.1 sets')
+        old = lambda size, f: [shot(f'OLD-{size}-{f}-{n}', n, ss.md5(os.path.join(ss.SHOTS, '1.1', size, f, n))) for n in ss.SHOT_NAMES]
+        err, log, writes = run(fixtures(sets={l: [(d, f'SET-{d}-{l}', old(size, FOLDER[l])) for d, size, _ in ss.SHOT_TYPES] for l in LOCALES}))
+        ups = {x.split()[1] for x in log if x.startswith('  upload')}
+        ok(err is None and ups == {'02-material.png', '05-ask.png'} and writes == 56, f'only 02 and 05 replaced: {sorted(ups)}, {writes} writes, 56 expected (8 sets x (2x2 + 2 deletes + order))')
+        ok(order_ok(log) == [], 'every old 02 and 05 deleted after its phase A wait')
+
         # ---------------------------------------------------------- resume
         print('== resume: a half-done en-US 6.9-inch set')
-        real = {n: ss.md5(os.path.join(ss.SHOTS_11, '1320x2868', 'en', n)) for n in ss.SHOT_NAMES}
+        real = {n: ss.md5(os.path.join(ss.SHOTS, '1.1.1', '1320x2868', 'en', n)) for n in ss.SHOT_NAMES}
         half = fixtures()
         half['/v1/appScreenshotSets/SET67-en-US/appScreenshots'] = {'data': [
             shot('NEW-1', '01-subjects.png', real['01-subjects.png']),
@@ -204,7 +215,7 @@ def main():
         # ---------------------------------------------------------- refusals
         print('== refusals (each planted, each with no write)')
         cases = []
-        for v in ('1.0.1', '1.0'):
+        for v in ('1.0', '1.0.1', '1.1', '1.1.2', '1.2'):
             cases.append((f'version {v} by name', 'REFUSED: version ' + v, dict(fx=fixtures(), version=v)))
         cases.append(('appStoreState READY_FOR_SALE', 'appStoreState READY_FOR_SALE', dict(fx=fixtures({'appVersionState': None, 'appStoreState': 'READY_FOR_SALE'}))))
         cases.append(('appVersionState READY_FOR_DISTRIBUTION', 'appVersionState READY_FOR_DISTRIBUTION', dict(fx=fixtures({'appVersionState': 'READY_FOR_DISTRIBUTION', 'appStoreState': 'READY_FOR_SALE'}))))
@@ -238,9 +249,9 @@ def main():
         ok(r.returncode == 1 and 'REFUSED: version 1.0.1' in r.stdout and 'Traceback' not in r.stderr, f'CLI: 1.0.1 refused before the auth file is opened: {r.stdout.strip()[:120]}')
         r = subprocess.run([sys.executable, '-I', os.path.join(HERE, 'store_setup.py'), 'check-shots', '--version', '1.0.1'], capture_output=True, text=True, encoding='utf-8')
         ok(r.returncode == 1 and 'REFUSED' in r.stdout, 'CLI: check-shots refuses 1.0.1 (the workflow step before the key)')
-        r = subprocess.run([sys.executable, '-I', os.path.join(HERE, 'store_setup.py'), 'check-shots', '--version', '1.1'], capture_output=True, text=True, encoding='utf-8')
-        ok(r.returncode == 0 and r.stdout.count('ok   ') == 5, 'CLI: check-shots passes the committed 1.1 files at version 1.1')
-        r = subprocess.run([sys.executable, '-I', os.path.join(HERE, 'store_setup.py'), 'screenshots', '--version', '1.1', '--app', APP, '--shots-root', work,
+        r = subprocess.run([sys.executable, '-I', os.path.join(HERE, 'store_setup.py'), 'check-shots', '--version', '1.1.1'], capture_output=True, text=True, encoding='utf-8')
+        ok(r.returncode == 0 and r.stdout.count('ok   ') == 5, 'CLI: check-shots passes the committed 1.1.1 files at version 1.1.1')
+        r = subprocess.run([sys.executable, '-I', os.path.join(HERE, 'store_setup.py'), 'screenshots', '--version', '1.1.1', '--app', APP, '--shots-root', work,
                             '--auth', os.path.join(work, 'no-such-auth-file')], capture_output=True, text=True, encoding='utf-8')
         ok(r.returncode == 1 and '--shots-root is for the offline proof only' in r.stdout, 'CLI: a planted folder is refused outside the offline proof')
 

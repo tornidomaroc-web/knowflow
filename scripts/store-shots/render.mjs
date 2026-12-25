@@ -15,7 +15,7 @@
  *
  * Usage:
  *   node scripts/store-shots/render.mjs [--only en/04-quiz.png,ar/04-ask.png] [--out DIR]
- *   node scripts/store-shots/render.mjs --set 1.1 --size 1320x2868|1206x2622 --out DIR
+ *   node scripts/store-shots/render.mjs --set 1.1|1.1.1 --size 1320x2868|1206x2622 --out DIR
  *        [--layout-test] [--plants]
  * Env: CHROME = path to the Chrome or Chromium binary (default: google-chrome).
  * Tier 0: no network, no credential, no app server.
@@ -27,6 +27,8 @@
  * capture's own 1320 : 2868 shape (never stretched). The 1.0.1 set (no
  * --set, or --set 1.0.1) is drawn by the code below exactly as before, so its
  * committed PNGs still match their fresh renders.
+ * `--set 1.1.1` is the same frame and the same captions over the raw captures
+ * of docs/store/screenshots-1.1.1 (02 and 05 retaken, the rest copied from 1.1).
  *   --layout-test  the screen shows a STAND-IN: an old 1.0.1 raw capture
  *                  (frame-1.1.mjs STAND_IN). Only to test the frame; such a
  *                  render shows the old app and is never the 1.1 set, so it
@@ -53,12 +55,12 @@ const only = (opt('--only') || '').split(',').filter(Boolean);
 const outRoot = opt('--out') ? resolve(opt('--out')) : DESIGNED;
 const chrome = process.env.CHROME || 'google-chrome';
 
-if (opt('--set') === '1.1') {
+if (opt('--set') === '1.1' || opt('--set') === '1.1.1') {
   const { run11 } = await import('./frame-1.1.mjs');
   await run11({ args, opt, chrome });
   process.exit(0);
 }
-if (opt('--set') && opt('--set') !== '1.0.1') throw new Error(`unknown --set ${opt('--set')} (1.0.1 or 1.1)`);
+if (opt('--set') && opt('--set') !== '1.0.1') throw new Error(`unknown --set ${opt('--set')} (1.0.1, 1.1 or 1.1.1)`);
 if (opt('--size') && opt('--size') !== '1320x2868') throw new Error('the 1.0.1 set has one size, 1320x2868');
 
 const captions = JSON.parse(readFileSync(join(DESIGNED, 'captions.json'), 'utf8'));

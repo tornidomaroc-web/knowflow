@@ -364,7 +364,7 @@ created** (the first write of 2026-10-10 was refused with 409
 write; the owner sets it. On a later PATCH the field is sent only if the
 secret exists.
 
-**Notes for version 1.1.1: DRAFT for the owner, 2026-12-24, NOT approved.**
+**Notes for version 1.1.1: APPROVED by the owner, 2026-12-24 15:37.**
 English only; App Review works in English. 3,356 of Apple's 4,000 bytes. Every
 sentence was read in the code of main `04a0c3d` or in the signed-in run
 51421350923 (2026-12-23). They replace the 1.0 notes, which said the app has no
@@ -372,14 +372,19 @@ purchase, no Sign in with Apple and no camera. The two HTML comments around the
 block are the markers `asc-review-details.yml` and
 `scripts/asc/verify_listing.py` read the notes between; keep them.
 
-**Paste them by hand.** `asc-review-details.yml` is fixed to version 1.0
+**Pasted by hand.** `asc-review-details.yml` is fixed to version 1.0
 (`VERSION_STRING`) and cannot write them to 1.1.1.
 
-**Two things to check before pasting, because the notes promise them and the
-repository cannot prove them:**
+**Done by hand in App Store Connect on 2026-12-25 (the owner's record), version
+1.1.1:** the Arabic name, the Arabic description, What's New in the four
+locales, these review notes, and build 10 attached.
+
+**Two things the notes promise and the repository cannot prove:**
 1. The demo account's user id is in `APPLE_IAP_SANDBOX_USER_IDS` in Vercel
    (Production). Without it the server refuses the reviewer's test purchase
-   and Pro stays off (`src/lib/apple-iap/rules.ts`).
+   and Pro stays off (`src/lib/apple-iap/rules.ts`). **Decided: the production
+   value is the demo account's id only, set by the owner on vercel.com on
+   2026-12-24 at 17:12.** The value itself is never written in this repository.
 2. The demo account's AI permission is off and its plan is Free, as in that
    run. App Review has left the permission on before.
 
