@@ -17,13 +17,14 @@ MODES
                only what differs is written. Ends with a read-back that fails
                unless all three hold. Refused before any write, like the text
                modes, unless the version is in an editable state.
-  screenshots  iOS 1.1 (item 4i, PR 3): the six approved PNGs of each
-               language (docs/store/screenshots-designed/1.1/<size>/{ar,en}/
-               01..06) into two display types: APP_IPHONE_61 <- 1206x2622
+  screenshots  iOS 1.1.1 (item 4i, PR 3): the six approved PNGs of each
+               language (docs/store/screenshots-designed/<set>/<size>/{ar,en}/
+               01..06; SHOT_SETS names the set of each version) into two display types: APP_IPHONE_61 <- 1206x2622
                (the medium Dynamic Island slot Apple now requires; see
                SHOT_TYPES) and APP_IPHONE_67 <- 1320x2868, in that order, for
                the locales ar-SA (ar) and en-US, en-GB, fr-FR (en).
-               Refused by name before the key: 1.0 and 1.0.1. Refused after
+               Refused by name before the key: every version that
+               SHOT_SETS does not name (today only 1.1.1 is). Refused after
                the read: a version whose appVersionState or appStoreState is
                not in EDITABLE. Refused offline: a missing or extra file, or
                a PNG whose pixel size is not its type's (check-shots).
@@ -130,12 +131,12 @@ VERSION = None  # --version sets it; there is no default
 NO_CHINA = 'CHN'
 BASE_TERRITORY = 'USA'
 RIGHTS = 'DOES_NOT_USE_THIRD_PARTY_CONTENT'
-# iOS 1.1 screenshots (item 4i, PR 3). Version-localization locale -> folder
-# of the approved set (docs/store/screenshots-designed/1.1/<size>/<folder>).
+# App Store screenshots (item 4i, PR 3). Version-localization locale -> folder
+# of the approved set (docs/store/screenshots-designed/<set>/<size>/<folder>,
+# the set named by SHOT_SETS below).
 # fr-FR takes the English six: the app has no French, a French phone opens it
 # in English, and without a set of its own fr-FR would show the Arabic one.
 SHOT_TARGETS = [('ar-SA', 'ar'), ('en-US', 'en'), ('en-GB', 'en'), ('fr-FR', 'en')]
-SHOTS_11 = os.path.join(SHOTS, '1.1')
 SHOT_NAMES = ('01-subjects.png', '02-material.png', '03-camera.png', '04-summary.png', '05-ask.png', '06-quiz.png')
 # Display type -> (folder of its size, exact pixel size). The medium type
 # FIRST: it is the unproven one, so a refusal by Apple stops the run before
@@ -152,9 +153,10 @@ SHOT_TYPES = [('APP_IPHONE_61', '1206x2622', (1206, 2622)), ('APP_IPHONE_67', '1
 # 2026-11-23; a type outside it (APP_IPHONE_63, for one) is refused offline.
 APPLE_IPHONE_TYPES = ('APP_IPHONE_67', 'APP_IPHONE_65', 'APP_IPHONE_61', 'APP_IPHONE_58', 'APP_IPHONE_55', 'APP_IPHONE_47', 'APP_IPHONE_40', 'APP_IPHONE_35')
 SET_MAX = 10  # Apple: up to 10 screenshots per device size
-# Versions this mode never writes, by name, before the key is read: 1.0 is
-# live and 1.0.1 is approved; their sets are the 1.0.1 design.
-SHOT_REFUSED_VERSIONS = ('1.0', '1.0.1')
+# The only versions this mode writes, each with the folder of its approved set
+# under docs/store/screenshots-designed. Every other name is refused before
+# the key is read; a new version is a reviewed line here.
+SHOT_SETS = {'1.1.1': '1.1.1'}
 EN_FIELDS = {'name': 30, 'subtitle': 30, 'keywords': 100, 'promotionalText': 170, 'description': 4000, 'supportUrl': 255, 'privacyPolicyUrl': 255}
 APP_INFO_FIELDS = ('name', 'subtitle', 'privacyPolicyUrl')
 VERSION_FIELDS = ('description', 'keywords', 'promotionalText', 'supportUrl')
@@ -768,17 +770,17 @@ def png_size(path):
 
 
 def refuse_version_name(version):
-    """Before the key: the screenshots mode never names 1.0 or 1.0.1."""
-    if version in SHOT_REFUSED_VERSIONS:
-        raise Failed(f'REFUSED: version {version} is never written by the screenshots mode (1.0 is live, 1.0.1 approved); the 1.1 set goes to 1.1')
+    """Before the key: the screenshots mode writes only a version SHOT_SETS names."""
+    if version not in SHOT_SETS:
+        raise Failed(f'REFUSED: version {version} is not one the screenshots mode writes ({", ".join(SHOT_SETS)})')
 
 
-def shot_files(root=None):
+def shot_files(version, root=None):
     """Every display type's six files per folder, checked offline: present,
     nothing else in the folder, in order 01..06, each PNG exactly its type's
     pixel size. Returns {(display, folder): [paths]}; raises on the first
     refusal."""
-    root = root or SHOTS_11
+    root = root or os.path.join(SHOTS, SHOT_SETS[version])
     out = {}
     unknown = [d for d, _, _ in SHOT_TYPES if d not in APPLE_IPHONE_TYPES]
     if unknown:
@@ -807,11 +809,11 @@ def check_shots(version, root=None):
     """The screenshots mode's offline gate, run by the workflow before the key."""
     say('== check-shots')
     refuse_version_name(version)
-    files = shot_files(root)
+    files = shot_files(version, root)
     sizes = {d: s for d, s, _ in SHOT_TYPES}
     for (display, folder), fs in files.items():
         say(f'ok   {display} {folder}: {len(fs)} files {" ".join(os.path.basename(f)[:2] for f in fs)}, every one {sizes[display]}')
-    say(f'ok   version {version} is not {" or ".join(SHOT_REFUSED_VERSIONS)}')
+    say(f'ok   version {version} takes the set {SHOT_SETS[version]}')
     return files
 
 
@@ -854,7 +856,7 @@ def screenshots(api, app, root=None):
     order 01..06."""
     say('== screenshots')
     refuse_version_name(VERSION)
-    files = shot_files(root)
+    files = shot_files(VERSION, root)
     v = version_of(api, app)
     vs, ss = version_states(v)
     say(f'version {VERSION}: id {v["id"]}, appVersionState {vs}, appStoreState {ss}')
@@ -895,9 +897,12 @@ def screenshots(api, app, root=None):
             later = [(g, why) for g, why in delete if shot_state(g)[2] == 'COMPLETE']
             room = SET_MAX - (len(old) - len(now))
             first, second = upload[:max(0, room)], upload[max(0, room):]
-            if upload and not first:
+            # Full, and no approved image in it yet: nothing may go. With one in it
+            # (a run stopped after phase A: six old and four new), phase A only
+            # waits for it, then the old ones go and the rest is uploaded.
+            if upload and not first and not keep and not wait:
                 raise Failed(f'{label}: the set holds {len(old) - len(now)} images on screen, {SET_MAX} at most, and none may go before a new one is COMPLETE; nothing written')
-            say(f'{label}: {len(fs)} files from docs/store/screenshots-designed/1.1/{size}/{folder}; set {s["id"] if s else "none, created"} holds {len(old)}')
+            say(f'{label}: {len(fs)} files from docs/store/screenshots-designed/{SHOT_SETS[VERSION]}/{size}/{folder}; set {s["id"] if s else "none, created"} holds {len(old)}')
             for g, why in keep:
                 say(f'  keep    {shot_state(g)[0]}: {why}, checksum {shot_state(g)[1]}')
             for g, why in wait:

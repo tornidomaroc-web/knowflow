@@ -44,8 +44,8 @@ import { tmpdir } from 'node:os';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const DESIGNED = join(ROOT, 'docs', 'store', 'screenshots-designed');
 const OLD_RAW = join(ROOT, 'docs', 'store', 'screenshots');
-// Where PR 2's capture will put the 1.1 raw screens (1320 x 2868, Pro Max).
-const RAW_11 = join(ROOT, 'docs', 'store', 'screenshots-1.1');
+// The raw screens (1320 x 2868, Pro Max) of each set drawn with this frame.
+const RAW_SETS = { '1.1': join(ROOT, 'docs', 'store', 'screenshots-1.1'), '1.1.1': join(ROOT, 'docs', 'store', 'screenshots-1.1.1') };
 const FONT = join(DESIGNED, 'fonts', 'rubik', 'Rubik[wght].ttf');
 const BASE_W = 1320, CAP_W = 1320, CAP_H = 2868;
 export const SIZES = { '1320x2868': [1320, 2868], '1206x2622': [1206, 2622] };
@@ -339,7 +339,9 @@ export async function run11({ args, opt, chrome }) {
   const layoutTest = args.includes('--layout-test');
   const plants = args.includes('--plants');
   const outArg = opt('--out');
-  if (!outArg) throw new Error('--set 1.1 needs --out');
+  const rawRoot = RAW_SETS[opt('--set')];
+  if (!rawRoot) throw new Error(`no raw captures known for --set ${opt('--set')}`);
+  if (!outArg) throw new Error(`--set ${opt('--set')} needs --out`);
   const outRoot = resolve(outArg);
   // A stand-in render shows the old app: it must never land in the repository.
   if ((layoutTest || plants) && insideRepo(outRoot)) throw new Error(`--layout-test and --plants write outside the repository (got ${outRoot})`);
@@ -347,7 +349,7 @@ export async function run11({ args, opt, chrome }) {
   const keep = keepTogetherList();
   const only = (opt('--only') || '').split(',').filter(Boolean);
   const tmp = mkdtempSync(join(tmpdir(), 'kf-shots-11-'));
-  const rawOf = (locale, file) => (layoutTest || plants) ? join(OLD_RAW, locale, STAND_IN[locale][file]) : join(RAW_11, locale, file);
+  const rawOf = (locale, file) => (layoutTest || plants) ? join(OLD_RAW, locale, STAND_IN[locale][file]) : join(rawRoot, locale, file);
 
   if (plants) {
     let bad = 0;

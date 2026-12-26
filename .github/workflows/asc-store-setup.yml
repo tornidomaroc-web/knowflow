@@ -16,17 +16,18 @@ name: asc-store-setup
 #                mainland China (CHN), new territories on, content rights
 #                "does not use third-party content". Idempotent. Refused before
 #                any write unless the version is editable, as english is.
-#   screenshots  iOS 1.1 (item 4i, PR 3): the six approved PNGs per language
-#                (docs/store/screenshots-designed/1.1/<size>/{ar,en}/01..06)
+#   screenshots  iOS 1.1.1 (item 4i, PR 3): the six approved PNGs per language
+#                (docs/store/screenshots-designed/1.1.1/<size>/{ar,en}/01..06)
 #                into two display types, APP_IPHONE_61 <- 1206x2622 (the
 #                medium Dynamic Island slot Apple now requires) first, then
 #                APP_IPHONE_67 <- 1320x2868, for ar-SA (ar) and en-US, en-GB,
-#                fr-FR (en). Refused by name before the key: 1.0 and 1.0.1
-#                (check-shots, which also refuses a missing or extra file and
-#                a PNG of the wrong pixel size). Refused after the read: a
+#                fr-FR (en). Refused by name before the key: every version but
+#                1.1.1 (SHOT_SETS in store_setup.py, through check-shots,
+#                which also refuses a missing or extra file and a PNG of the
+#                wrong pixel size). Refused after the read: a
 #                version not in an editable state. The files are read only
 #                from main's own commit (the job runs on main only, and a step
-#                proves the checkout is that commit with the 1.1 folder
+#                proves the checkout is that commit with the 1.1.1 folder
 #                tracked and untouched). A set that differs RESUMES; an old
 #                image that is on screen is deleted only after the new ones
 #                that fit in the set (10 at most) are COMPLETE; then the rest
@@ -87,7 +88,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'read: the state, no write. builds: the builds of the version and the attached one, no write. settings: price Free, all territories but CHN, content rights. screenshots: the 1.1 PNGs into the medium (APP_IPHONE_61) and 6.9-inch (APP_IPHONE_67) sets of ar-SA, en-US, en-GB, fr-FR; never 1.0 or 1.0.1. english: the en-US localization. arabic: the ar-SA subtitle and keywords. en-gb, fr-fr: those localizations. The last four only with their approval flag.'
+        description: 'read: the state, no write. builds: the builds of the version and the attached one, no write. settings: price Free, all territories but CHN, content rights. screenshots: the 1.1.1 PNGs into the medium (APP_IPHONE_61) and 6.9-inch (APP_IPHONE_67) sets of ar-SA, en-US, en-GB, fr-FR; version 1.1.1 only. english: the en-US localization. arabic: the ar-SA subtitle and keywords. en-gb, fr-fr: those localizations. The last four only with their approval flag.'
         type: choice
         options: [read, builds, settings, screenshots, english, arabic, en-gb, fr-fr]
         default: read
@@ -131,16 +132,16 @@ jobs:
 
       # Item 4i, PR 3: the screenshots mode reads only main's own files. The
       # job runs only on refs/heads/main (the `if:` above); here the checkout
-      # must be exactly the dispatched commit, the 1.1 folder tracked by git
-      # and untouched, and check-shots refuses 1.0 and 1.0.1 by name, a
+      # must be exactly the dispatched commit, the 1.1.1 folder tracked by git
+      # and untouched, and check-shots refuses every version but 1.1.1, a
       # missing or extra file and a wrong pixel size. All before the key.
-      - name: The 1.1 screenshots come from main's commit, checked offline (screenshots mode, before the key)
+      - name: The 1.1.1 screenshots come from main's commit, checked offline (screenshots mode, before the key)
         if: ${{ inputs.mode == 'screenshots' }}
         run: |
           set -eu
           test "$GITHUB_REF" = refs/heads/main || { echo "FAIL: not main ($GITHUB_REF)"; exit 1; }
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA" || { echo "FAIL: the checkout is not the dispatched commit"; exit 1; }
-          dir=docs/store/screenshots-designed/1.1
+          dir=docs/store/screenshots-designed/1.1.1
           n=$(git ls-files -- "$dir" | grep -c '\.png$' || true)
           test "$n" -eq 24 || { echo "FAIL: $n tracked PNGs under $dir, 24 expected"; exit 1; }
           test -z "$(git status --porcelain --untracked-files=all -- "$dir")" || { echo "FAIL: $dir differs from the commit"; exit 1; }

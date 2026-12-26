@@ -124,6 +124,42 @@ per language, no alpha.
 
 The offline proof of steps 4 and 5 is `scripts/asc/verify_screens_1_1.py` (typecheck). It runs on fixtures, never on Apple.
 
+**iOS 1.1.1 (2026-12-26): all six retaken.** The subject page and Ask changed
+after the 1.1 capture, and several 1.1 pictures show "36 to 38 ATP", a disputed
+figure; the capture now uses the note on DNA instead (#418). One capture on the live site
+(run 51887956202, `97a9065`) took the six screens in both languages, with the
+same captions file and the same frame. The set is
+`docs/store/screenshots-designed/1.1.1/` (raw captures in
+`docs/store/screenshots-1.1.1/`), byte for byte that run's files. None of its
+pictures is a 1.1 file, and `store-shots.yml` checks that. The 1.1 folder stays
+the record of what 1.1 shows.
+
+The six are taken together because the counters must agree: 01, 02 and 03 show
+Biology with 2 materials, 2 summarised and 2 quizzed. Do not swap in one picture
+from another run.
+
+- `asc-store-setup` `mode=screenshots` now writes **version 1.1.1 only**, from
+  that folder (`SHOT_SETS` in `store_setup.py`). Every other version is refused
+  by name, before the key. A new version needs its own line there.
+- On 2026-12-25 version 1.1.1 held the 48 pictures of 1.1 (run 51819257365:
+  every checksum equal to the repository's file). The dry run from main must
+  therefore end with **exactly "152 write(s) printed, none sent"**: 8 sets x 19
+  (6 reserved, 6 committed, 6 old ones deleted, 1 order). Any other number: stop.
+  The number is the script's own output on that state
+  (`verify_screens_1_1.py`, case `live`).
+- Apple allows 10 pictures per set, and each set holds 6 old ones. So the script
+  uploads 01 to 04 (10 in the set), waits until they are COMPLETE, deletes the 6
+  old ones, uploads 05 and 06, then sets the order. A set never holds more than
+  10 pictures and never fewer than 4 finished ones. A run that stops halfway is
+  finished by running it again (case `cut`).
+- Submit 1.1.1 only after the live run's read-back has passed.
+- Apple deprecated these screenshot endpoints in favour of the App Asset Library
+  (App Store Connect API 4.5.1 release notes, read 2026-12-25; no removal date).
+  Moving `store_setup.py` to it is owed after 1.1.1.
+- The capture's frame job (`ios-signed-in.yml`) still writes all 36 pictures to
+  the 1.1 folders on its own branch. Never merge that branch: take only the
+  pictures you want from it.
+
 ### 3.1 App Store (iPhone-only submission, §5 below), the 1.0 and 1.0.1 set: HISTORY
 
 *Kept as written for 1.0 and 1.0.1 (dark theme, five screens, 1320 × 2868
