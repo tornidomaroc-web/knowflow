@@ -229,6 +229,19 @@ export interface EntitlementSources {
 
 const APPLE_MAY_BILL: ReadonlySet<string> = new Set(['active', 'grace_period', 'billing_retry']);
 
+/** The states Apple can no longer bill. Any other, one we do not know included, may. */
+const APPLE_OVER: ReadonlySet<string> = new Set(['expired', 'revoked', 'refunded']);
+
+/**
+ * Pure: is it CERTAIN that no App Store subscription exists or may bill? False
+ * when the table could not be read (null). Stricter than `appleBilling`, which
+ * words a sentence: this one lets a Paddle subscription start charging again
+ * (src/lib/subscription/state.ts, resumeTarget).
+ */
+export function appleIsClear(rows: AppleEntitlementRow[] | null): boolean {
+  return rows !== null && rows.every((row) => APPLE_OVER.has(row?.status ?? ''));
+}
+
 /** Pure: the sources, from the rows each read returned (null when that read failed). */
 export function sourcesFromRows(
   paddleRows: EntitlementRow[] | null,
@@ -250,7 +263,7 @@ export function sourcesFromRows(
 export async function readEntitlementDetail(
   supabase: SupabaseClient,
   userId: string
-): Promise<{ entitlement: Entitlement; sources: EntitlementSources }> {
+): Promise<{ entitlement: Entitlement; sources: EntitlementSources; appleClear: boolean }> {
   const [paddle, apple] = await Promise.all([
     supabase.from(TABLE).select('status, current_period_end').eq('user_id', userId),
     supabase.from(APPLE_TABLE).select('status, expires_at').eq('user_id', userId),
@@ -276,6 +289,7 @@ export async function readEntitlementDetail(
   const appleRows = appleRowsAsEntitlementRows(appleRaw);
   const paddleRaw = paddle.error ? null : ((paddle.data as EntitlementRow[] | null) ?? []);
   const sources = sourcesFromRows(paddleRaw, appleRaw);
+  const appleClear = appleIsClear(appleRaw);
 
   if (paddle.error) {
     console.error('entitlement read failed; resolving to free', {
@@ -283,10 +297,10 @@ export async function readEntitlementDetail(
       code: paddle.error.code,
       message: paddle.error.message,
     });
-    return { entitlement: appleRows.length > 0 ? entitlementFromRows(appleRows) : FREE, sources };
+    return { entitlement: appleRows.length > 0 ? entitlementFromRows(appleRows) : FREE, sources, appleClear };
   }
 
-  return { entitlement: entitlementFromRows([...(paddleRaw ?? []), ...appleRows]), sources };
+  return { entitlement: entitlementFromRows([...(paddleRaw ?? []), ...appleRows]), sources, appleClear };
 }
 
 /** `readEntitlementDetail` with the request's own client (RLS: own rows only). */

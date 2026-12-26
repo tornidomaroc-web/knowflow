@@ -170,7 +170,7 @@ export function verifiablyScheduledToCancel(sub: Subscription): boolean {
 }
 
 /** Paddle's own refusal (the SDK's ApiError), as opposed to no usable answer: a lost connection, a timeout, a body that is not Paddle's. */
-function paddleAnswered(e: unknown): boolean {
+export function paddleAnswered(e: unknown): boolean {
   const answer = e as { type?: unknown; code?: unknown; detail?: unknown } | null;
   return typeof answer?.type === 'string' && typeof answer.code === 'string' && typeof answer.detail === 'string';
 }

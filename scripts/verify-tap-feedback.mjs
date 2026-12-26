@@ -180,6 +180,7 @@ export const GUARDED = [
   ['src/components/ai-consent/AiConsentCard.tsx', 'onWithdraw', /onClick=\{onWithdraw\} disabled=\{busy\}/],
   ['src/components/ai-consent/AiConsentProvider.tsx', 'accept', /onClick=\{accept\} disabled=\{busy\}[\s\S]{0,60}labels\.saving/],
   ['src/components/dashboard/CancelSubscriptionCard.tsx', 'onConfirm', /onClick=\{onConfirm\} disabled=\{busy\}/],
+  ['src/components/dashboard/ResumeSubscription.tsx', 'onConfirm', /onClick=\{onConfirm\} disabled=\{busy\}/],
   ['src/components/dashboard/DeleteAccountCard.tsx', 'onConfirm', /onClick=\{onConfirm\} disabled=\{busy/],
   ['src/components/reminder/StudyReminderCard.tsx', 'turnOn', /disabled=\{busy\}/],
   ['src/components/reminder/StudyReminderCard.tsx', 'turnOff', /disabled=\{busy\}/],

@@ -606,6 +606,15 @@ export const ar: Translation = {
       // The account page (2026-12-23): APPROVED, docs/copy/ARABIC_STRINGS_app_v24.md.
       now: "الآن",
       twoSubscriptions: "لديك اشتراكان في الاحترافي، ويكفيك واحد منهما.",
+      // The web alone (2026-12-26): APPROVED, docs/copy/ARABIC_STRINGS_app_v26.md.
+      resumeSubscription: {
+        openButton: "استئناف الاشتراك",
+        confirmPrompt: "هل تستأنف اشتراكك؟ سيتجدد في {date}، وستدفع {price} شهريًا إلى أن تلغيه.",
+        confirmButton: "نعم، استأنف الاشتراك",
+        keepButton: "ليس الآن",
+        working: "نستأنف اشتراكك…",
+        done: "عاد اشتراكك، وسيتجدد تلقائيًا."
+      },
       cancelSubscription: {
         heading: "الاشتراك",
         description: "أوقف التجديد التلقائي لاشتراكك.",

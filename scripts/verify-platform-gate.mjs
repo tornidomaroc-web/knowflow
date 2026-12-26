@@ -48,6 +48,15 @@
  *      app. The first lock, the layout handing the offer to the web only, is
  *      read from the source. Each lock has a planted leak that must fail.
  *
+ *   5. THE WAY BACK FROM A CANCELLATION NEVER REACHES A SHELL (Apple 3.1.1: it
+ *      starts charges again). `[data-kf-resume]` is counted: 0 in shell 1, in
+ *      shell 2 and in the Android shell, with the page's offer handed to the
+ *      real card BY MISTAKE; 1 on the web. The real route, called from each of
+ *      the three, answers 403 before it reads a session. The page's own lock is
+ *      read from the source. One planted leak for each of the three locks.
+ *      (The wording rule of the app cannot see this one: the card around the
+ *      button may say "subscription".)
+ *
  * Tier 0: no network, no credential, no database, no app.
  *
  * Usage: node --experimental-strip-types scripts/verify-platform-gate.mjs
@@ -67,6 +76,9 @@ const load = async (p) => import(pathToFileURL(resolvePath(ROOT, p)).href);
 installTsxHooks(ROOT, {
   // `src/middleware.ts` imports the bare specifier; node's resolver wants the file.
   'next/server': `export * from 'next/server.js';`,
+  // The Resume route: nobody is signed in, and Paddle is not there to be asked.
+  '@/lib/supabase/server': `export async function createClient() { globalThis.__kfSessions = (globalThis.__kfSessions ?? 0) + 1; return { auth: { getUser: async () => ({ data: { user: null } }) } }; }`,
+  '@/lib/paddle': `export const paddleClient = null;`,
   '@/lib/supabase/client': `export function createClient() { return { auth: { signOut: async () => {}, signInWithPassword: async () => ({ error: null }), signUp: async () => ({ data: {}, error: null }), getUser: async () => ({ data: { user: null } }) } }; }`,
   // The middleware's session half is register #135's (verify-session-cookies);
   // here it is a pass-through so the platform redirect is what is under test.
@@ -79,6 +91,9 @@ const PLANTS = {
   'leak-shell-2': { file: 'src/components/iap/WebOffer.tsx', from: WEB_LOCK, to: 'if (shell === 1) return null;', want: 'shell 2 en, no store plugin: the web' },
   'leak-layout': { file: 'src/app/[locale]/dashboard/layout.tsx', from: 'web={purchaseLinksAllowed(platform) ?', to: 'web={platform ?', want: 'the dashboard hands' },
   'leak-return': { file: 'src/lib/auth/next-path.ts', from: "value === 'pricing' && purchaseLinksAllowed(platform)", to: "value === 'pricing'", want: 'a shell is given a way back to /pricing' },
+  'resume-page': { file: 'src/app/[locale]/dashboard/settings/page.tsx', from: 'const resume = purchaseLinksAllowed(platform) && plan.resumeAt', to: 'const resume = plan.resumeAt', want: 'the Settings page hands' },
+  'resume-card': { file: 'src/components/dashboard/CancelSubscriptionCard.tsx', from: '{resume && !native && <ResumeSubscription', to: '{resume && <ResumeSubscription', want: 'the way back is drawn' },
+  'resume-route': { file: 'src/app/api/account/subscription/resume/route.ts', from: "  if (!purchaseLinksAllowed(platformFromRequest(request))) return answer({ error: 'ResumeNotHere' }, 403);\n", to: '', want: 'the Resume route answers' },
 };
 if (process.argv.includes('--plants')) runPlants(fileURLToPath(import.meta.url), 'KF_PLATFORM_GATE_PLANT', PLANTS, /FAIL: \d+ problem/);
 const readPlanted = installPlant(ROOT, PLANTS, process.env.KF_PLATFORM_GATE_PLANT);
@@ -270,6 +285,38 @@ for (const locale of ['en', 'ar']) {
   check(/<WebOfferProvider web=\{purchaseLinksAllowed\(platform\) \? \{/.test(readPlanted('src/app/[locale]/dashboard/layout.tsx')), 'the dashboard hands the web offer on without asking purchaseLinksAllowed(platform)');
   const np = await load('src/lib/auth/next-path.ts');
   check(np.readNext('pricing', 'web') === 'pricing' && np.readNext('pricing', 'native') === null, 'a shell is given a way back to /pricing after signing in');
+}
+
+// ── 5. The way back from a cancellation never reaches a shell ──────────────────
+{
+  const { CancelSubscriptionCard } = await load('src/components/dashboard/CancelSubscriptionCard.tsx');
+  const { POST } = await load('src/app/api/account/subscription/resume/route.ts');
+  const ANDROID_UA = 'Mozilla/5.0 (Linux; Android 15; Pixel 7 Build/AP3A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/140.0.0.0 Mobile Safari/537.36 KnowFlowApp/2';
+  const SHELLS = [['shell 1', APP_UA], ['shell 2', `${IPHONE_UA} KnowFlowApp/2`], ['Android', ANDROID_UA]];
+  const ask = async (ua) => { const res = await POST(new Request(`${ORIGIN}/api/account/subscription/resume`, { method: 'POST', headers: { 'user-agent': ua } })); return `${res.status} ${(await res.json()).error}`; };
+  for (const [locale, dict] of [['en', en], ['ar', ar]]) {
+    const s = dict.dashboard.settings;
+    const resume = { labels: s.resumeSubscription, renewsOn: '1 Jan 2027', price: dict.pricing.pro.price };
+    for (const previewOpen of [false, true]) {
+      const count = (ua) => {
+        const get = hdr({ 'user-agent': ua });
+        const html = renderToStaticMarkup(React.createElement(PlatformProvider, { platform: platform.platformFromHeaders(get), shell: platform.shellVersionFromHeaders(get) },
+          React.createElement(CancelSubscriptionCard, { labels: s.cancelSubscription, accessUntil: '1 Jan 2027', alreadyScheduled: true, resume, previewOpen })));
+        check(html.includes('data-kf-cancel-card="scheduled"'), `section 5 drew no cancelled card (${locale}): it would prove nothing`);
+        return html.split('data-kf-resume=').length - 1;
+      };
+      check(count(IPHONE_UA) === 1, `the web ${locale} is not shown the way back: this section would prove nothing`);
+      for (const [name, ua] of SHELLS) check(count(ua) === 0, `${name} ${locale}: the way back is drawn inside the app`);
+    }
+  }
+  for (const [name, ua] of SHELLS) {
+    globalThis.__kfSessions = 0;
+    const said = await ask(ua);
+    check(said === '403 ResumeNotHere' && globalThis.__kfSessions === 0, `${name}: the Resume route answers "${said}" to the app, want 403 before anything is read`);
+  }
+  const web = await ask(IPHONE_UA);
+  check(web === '401 Unauthorized', `the Resume route refuses the web before the session: ${web}`);
+  check(/const resume = purchaseLinksAllowed\(platform\) && plan\.resumeAt\n/.test(readPlanted('src/app/[locale]/dashboard/settings/page.tsx')) && (readPlanted('src/app/[locale]/dashboard/settings/page.tsx').match(/resumeSubscription/g) || []).length === 1, 'the Settings page hands the way back on without asking purchaseLinksAllowed(platform)');
 }
 
 // ── 3. Nothing rots: the source scan ───────────────────────────────────────────
