@@ -648,7 +648,10 @@ export const en = {
         errorFailed: "That did not work and nothing was changed. You can try again.",
         errorPartial: "Only part of it worked. {scheduled} of {total} subscriptions are now set to end, but {failed} could not be cancelled and is still billing. Please try again to cancel the rest. If it fails again, email {email} with the reference below.",
         reference: "Reference:",
-        errorElsewhere: "Part of your subscription was purchased outside this app, so it cannot be cancelled here. Please cancel it where you bought it. Anything we could cancel here has already been set to end."
+        errorElsewhere: "Part of your subscription was purchased outside this app, so it cannot be cancelled here. Please cancel it where you bought it. Anything we could cancel here has already been set to end.",
+        unknownState: "We could not check your subscription just now. If you already cancelled it, it stays cancelled.",
+        oneEnding: "One of your two subscriptions ends on {date}. The other one still renews.",
+        errorUnconfirmed: "We could not confirm the change. Reload the page in a moment to see your subscription."
       },
       deleteAccount: {
         heading: "Delete account",

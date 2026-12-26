@@ -4,8 +4,9 @@
  * WHAT IS DRIVEN: preview/settings (the real SettingsPanel, PlanCard and
  * accountPlan), ar and en, at 360, 390, 390 dark and (the web) 1280:
  *   the web      Free, Pro from Paddle, Paddle set to end, Pro from the App
- *                Store, both at once
- *   shell 2      the same five
+ *                Store, both at once, Paddle that did not answer, one of two
+ *                Paddle subscriptions set to end
+ *   shell 2      the same seven
  *   build 8      Free and Pro
  *   Android      shell 2 with no StoreKit plugin (`?iap=live`), Free
  *
@@ -18,6 +19,8 @@
  *       them (src/lib/limits.ts, src/lib/rate-limit.ts), the date line of that
  *       state and no other, the two-subscriptions line for `both` alone, the
  *       price and /pricing on the web alone, /dashboard/pro in shell 2 alone;
+ *       and the subscription card its own line for `unknown` and `two` and for
+ *       no other, with the cancel button in every Paddle state but "ends";
  *   (d) the app: no purchase word outside data-kf-iap, no purchase address and
  *       no price anywhere (kfPurchase, the rule the app's own probe runs).
  *       Build 8's Pro status is management wording, allowed by the owner
@@ -29,7 +32,7 @@
  * card is drawn in all of them. Without the stub it is drawn in none.
  *
  * FORCED on AFTER, each on every case it fits, each of which must be flagged:
- *   wide, cut, moved, figure, date, word, price   check 62
+ *   wide, cut, moved, figure, date, note, word, price   check 62
  *   late   check 63: the card held back until React has hydrated, which is how
  *          it arrived before this change
  */
@@ -38,7 +41,7 @@ import { join } from 'node:path';
 import { KF_WORDING_SRC, KF_PURCHASE_SRC } from '../lib/app-wording.mjs';
 import { termsStubSrc } from './terms.mjs';
 
-export const AP_KINDS = ['wide', 'cut', 'moved', 'figure', 'date', 'word', 'price', 'late'];
+export const AP_KINDS = ['wide', 'cut', 'moved', 'figure', 'date', 'note', 'word', 'price', 'late'];
 const POOL = Number(process.env.KF_ACCOUNTPAGE_POOL || 4);
 const ANDROID2 = 'Mozilla/5.0 (Linux; Android 15; Pixel 7 Build/AP3A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/140.0.0.0 Mobile Safari/537.36 KnowFlowApp/2';
 const V = {
@@ -47,13 +50,15 @@ const V = {
   dark: { key: '390-dark', width: 390, height: 844, theme: 'dark' },
   desk: { key: '1280', width: 1280, height: 900, theme: 'light', desk: true },
 };
-/** What each state must show. `date`: the line's kind; the web's Free is the only one with a price. */
+/** What each state must show. `date`: the line's kind; `cancel`, `note`: the Paddle card and its extra line; the web's Free is the only one with a price. */
 const STATES = {
   free: { q: '', card: 'offer', date: null, two: false },
-  pro: { q: '&plan=pro', card: 'pro', date: 'renews', two: false },
-  cancelling: { q: '&plan=cancelling', card: 'pro', date: 'ends', two: false },
+  pro: { q: '&plan=pro', card: 'pro', date: 'renews', two: false, cancel: 'open' },
+  cancelling: { q: '&plan=cancelling', card: 'pro', date: 'ends', two: false, cancel: 'scheduled' },
   apple: { q: '&plan=apple', card: 'pro', date: null, two: false },
-  both: { q: '&plan=both', card: 'pro', date: null, two: true },
+  both: { q: '&plan=both', card: 'pro', date: null, two: true, cancel: 'open' },
+  unknown: { q: '&plan=unknown', card: 'pro', date: 'until', two: false, cancel: 'open', note: 'unknown' },
+  two: { q: '&plan=two', card: 'pro', date: 'renews', two: false, cancel: 'open', note: 'one-ending' },
 };
 
 function cases(ua) {
@@ -117,6 +122,9 @@ function read(shell) {
     above,
     now: digits('data-kf-plan-now'), pro: digits('data-kf-plan-pro'),
     dates, year: plan ? /20\d\d/.test(plan.textContent) : false,
+    cancel: [...panel.querySelectorAll('[data-kf-cancel-card]')].filter(seen).map((e) => e.getAttribute('data-kf-cancel-card')),
+    exits: [...panel.querySelectorAll('[data-kf-cancel-card] button')].filter(seen).length,
+    notes: [...panel.querySelectorAll('[data-kf-sub-note]')].filter(seen).map((e) => e.getAttribute('data-kf-sub-note')),
     two: plan ? plan.querySelectorAll('[data-kf-plan-two]').length : 0,
     freePill: [...panel.querySelectorAll('[data-kf-plan-free]')].filter(seen).length,
     prices: plan ? plan.querySelectorAll('[data-kf-plan-price]').length : 0,
@@ -144,6 +152,8 @@ export function judge(r, c, figures) {
   if (c.card) { figure(r.now, 'free', c.card === 'offer'); figure(r.pro, 'pro', !plain); }
   if (r.dates.join() !== (c.date ?? '') || r.year !== !!c.date) f.push(`date: the card shows [${r.dates}]${r.year ? ' and a year' : ''}, want [${c.date ?? ''}]`);
   if (r.two !== (c.two && !plain ? 1 : 0)) f.push(`date: ${r.two} two-subscriptions line(s), want ${c.two ? 1 : 0}`);
+  if (r.cancel.join() !== (c.cancel ?? '') || r.exits !== (c.cancel === 'open' ? 1 : 0)) f.push(`note: the subscription card is [${r.cancel}] with ${r.exits} button(s), want [${c.cancel ?? ''}]`);
+  if (r.notes.join() !== (c.note ?? '')) f.push(`note: the subscription card adds [${r.notes}], want [${c.note ?? ''}]`);
   const free = c.state === 'free';
   if (r.freePill !== (web && free ? 1 : 0)) f.push(`words: ${r.freePill} "Free" label(s), want ${web && free ? 1 : 0}`);
   if (r.prices !== (web && free ? 1 : 0)) f.push(`words: ${r.prices} price(s) in the card, want ${web && free ? 1 : 0}`);
@@ -245,6 +255,8 @@ const PLANT = {
   figure: { fits: (c) => c.card && c.surface !== 'app1', re: /^figures/, on: () => { const e = document.querySelector('[data-kf-plan-pro="questions"]'); const was = e.textContent; e.textContent = was.replace(/\d+/, '40'); window.__kfUndo = () => { e.textContent = was; }; } },
   // The date Paddle's line printed for a student whose Pro is Apple's, or both's.
   date: { fits: (c) => c.card === 'pro' && !c.date, re: /^date/, on: () => { const p = document.createElement('p'); p.setAttribute('data-kf-plan-date', 'renews'); p.textContent = 'Renews 1 Jan 2027'; document.querySelector('[data-kf-plan-card] p').after(p); window.__kfUndo = () => p.remove(); } },
+  // The line that says what is not known, or which one ends, gone; and on every other Paddle card, one it must not have.
+  note: { fits: (c) => c.cancel, re: /^note: the subscription card adds/, on: () => { const e = document.querySelector('[data-kf-sub-note]'); if (e) { const next = e.nextSibling; const parent = e.parentNode; e.remove(); window.__kfUndo = () => parent.insertBefore(e, next); } else { const p = document.createElement('p'); p.setAttribute('data-kf-sub-note', 'unknown'); p.textContent = 'x'; document.querySelector('[data-kf-cancel-card]').append(p); window.__kfUndo = () => p.remove(); } } },
   word: { fits: (c) => c.surface !== 'web' && !(c.surface === 'app1' && c.card), re: /^words/, on: () => { const p = document.createElement('p'); p.textContent = 'Upgrade to Pro'; document.querySelector('main header').append(p); window.__kfUndo = () => p.remove(); } },
   price: { fits: (c) => c.surface !== 'web' && c.card, re: /^words/, on: () => { const p = document.createElement('p'); p.textContent = '$9.99'; document.querySelector('[data-kf-plan-card]').append(p); window.__kfUndo = () => p.remove(); } },
 };

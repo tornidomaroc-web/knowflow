@@ -22,7 +22,7 @@
  *     is held by verify-apple-iap's own proof.
  *   - Supabase: the few reads these screens make, from memory (no container).
  *   - POST /api/account/subscription/cancel: the subscription is set to end.
- *     PADDLE ITSELF: the app's own read of it (readScheduledCancellation, the
+ *     PADDLE ITSELF: the app's own read of it (readPaddleLines, the
  *     real SDK) is sent to this file; a request to Paddle never leaves.
  *   - DELETE /api/subjects/[id] and /api/documents/[id]: the rows go away.
  *   - Paddle's overlay (`window.PaddleBillingV1`, what paddle-js looks for

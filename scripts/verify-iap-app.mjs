@@ -447,7 +447,7 @@ if (SP && DC && CC && PO && AM && i18n && site) {
 {
   const page = read('src/app/[locale]/dashboard/settings/page.tsx');
   check(/const \{ isPro, appleOnly \} = plan/.test(page) && /appleOnly \? \(\s*<AppStoreManageCard/.test(page), 'R1 on the live page: an Apple-only Pro gets the App Store card instead of the Paddle cancel card');
-  check(/const askPaddle = tier === 'pro' && !\(sources\.apple && !sources\.paddle\)/.test(page) && /askPaddle \? await readScheduledCancellation/.test(page), 'R1: no Paddle round trip for an Apple-only Pro (Paddle behaviour unchanged for every Paddle row)');
+  check(/const askPaddle = tier === 'pro' && !\(sources\.apple && !sources\.paddle\)/.test(page) && /askPaddle \? await readPaddleLines\(supabase, paddleClient, user\.id\) : \[\]/.test(page), 'R1: no Paddle round trip for an Apple-only Pro (Paddle behaviour unchanged for every Paddle row)');
   check(/appleNote=\{sources\.appleBilling \? <AppStoreDeleteNote/.test(page), 'R2 on the live page: the delete card\'s App Store line exactly while Apple may bill');
 }
 

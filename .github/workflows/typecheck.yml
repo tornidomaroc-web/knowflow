@@ -284,8 +284,9 @@ jobs:
 
       # The account page (2026-12-23): the plan first under the email in every
       # state, whose date it prints, no purchase word or price in the app, the
-      # approved strings. Twelve planted faults come first and each MUST be
-      # caught by the check it names.
+      # approved strings; and what the page and the cancel route say when Paddle
+      # is down, slow or loses its answer (a stub server on this machine). The
+      # planted faults come first and each MUST be caught by the check it names.
       - name: Verify the account page proof fails on each planted fault
         run: KF_ACCOUNT_PAGE_PLANT=all node --experimental-strip-types scripts/verify-account-page.mjs
       - name: Verify the account page in every plan state

@@ -5,6 +5,7 @@ import {
   unaccountedReason,
   type BillingRow,
 } from './unaccounted';
+import { PADDLE_TIMEOUT_MS, withTimeout } from './state';
 
 /**
  * Cancelling a subscription WITHOUT destroying the account. Register #70,
@@ -69,7 +70,7 @@ import {
  * There is also no column for a scheduled cancellation (`20260414_subscriptions.sql`
  * has `status` and `current_period_end` and nothing else that could hold one),
  * and adding one was refused: Paddle already knows, the settings page asks it
- * directly, and a second copy is a second thing that can drift.
+ * directly (./state.ts), and a second copy is a second thing that can drift.
  *
  *
  * SERVICE ROLE, AND WHY THE READ IS PLURAL
@@ -108,11 +109,19 @@ export type CancelScheduleResult =
       /** How many WERE scheduled before/after the failures. May be > 0. */
       scheduled: number;
       /**
-       * How many ATTEMPTS failed. Zero on the two pre-flight refusals above
-       * (a bad userId, an unreadable table), where nothing was ever attempted
-       * -- those are total failures with nothing known about the list.
+       * How many ATTEMPTS are KNOWN to have failed: Paddle answered, and the
+       * subscription has no pending cancellation. Zero on the two pre-flight
+       * refusals above (a bad userId, an unreadable table), where nothing was
+       * ever attempted -- those are total failures with nothing known about the
+       * list.
        */
       failed: number;
+      /**
+       * How many we could not find out about: the answer was lost, or the state
+       * could not be read. Paddle may hold the cancellation, so these may be
+       * reported neither as done nor as "nothing was changed".
+       */
+      unconfirmed: number;
       /**
        * How many rows grant Pro but carry NO paddle_subscription_id -- billing
        * we cannot reach, let alone cancel. Non-zero here can NEVER be reported
@@ -160,9 +169,16 @@ export function verifiablyScheduledToCancel(sub: Subscription): boolean {
   return sub.scheduledChange?.action === 'cancel';
 }
 
+/** Paddle's own refusal (the SDK's ApiError), as opposed to no usable answer: a lost connection, a timeout, a body that is not Paddle's. */
+function paddleAnswered(e: unknown): boolean {
+  const answer = e as { type?: unknown; code?: unknown; detail?: unknown } | null;
+  return typeof answer?.type === 'string' && typeof answer.code === 'string' && typeof answer.detail === 'string';
+}
+
 /**
- * Schedule one cancellation and prove it. Returns the effective date on success,
- * or the reason it could not be proved.
+ * Schedule one cancellation and prove it. Returns the effective date on success
+ * (null when the subscription had already ended at Paddle: nothing is left to
+ * schedule and nothing will be charged), or the reason it could not be proved.
  *
  * ON FAILURE WE RE-READ, for the same reason the deletion module does: a
  * subscription that is ALREADY scheduled to cancel plausibly throws rather than
@@ -170,32 +186,42 @@ export function verifiablyScheduledToCancel(sub: Subscription): boolean {
  * cancellation failed when it is already in place. `get()` answers the only
  * question that matters -- is it scheduled to cancel now? -- and costs one
  * request on a path that is not the common case.
+ *
+ * `unconfirmed` SEPARATES "REFUSED" FROM "COULD NOT FIND OUT". Only Paddle's own
+ * answer AND a read that shows nothing pending prove that nothing was changed.
+ * After a lost answer a read that shows nothing is not proof: the request may
+ * still be on its way (withTimeout does not stop it).
  */
 async function scheduleAndVerify(
   paddle: Paddle,
-  subscriptionId: string
-): Promise<{ effectiveAt: string } | { reason: string }> {
+  subscriptionId: string,
+  ms: number
+): Promise<{ effectiveAt: string | null } | { reason: string; unconfirmed: boolean }> {
   let result: Subscription;
 
   try {
-    result = await paddle.subscriptions.cancel(subscriptionId, {
-      effectiveFrom: 'next_billing_period',
-    });
+    result = await withTimeout(
+      paddle.subscriptions.cancel(subscriptionId, { effectiveFrom: 'next_billing_period' }),
+      ms
+    );
   } catch (cancelError) {
     const first = cancelError instanceof Error ? cancelError.message : String(cancelError);
 
     try {
-      const current = await paddle.subscriptions.get(subscriptionId);
+      const current = await withTimeout(paddle.subscriptions.get(subscriptionId), ms);
       if (verifiablyScheduledToCancel(current)) {
         return { effectiveAt: current.scheduledChange!.effectiveAt };
       }
+      if (current.status === 'canceled') return { effectiveAt: null };
       return {
         reason: `cancel failed (${first}); ${subscriptionId} has no pending cancellation`,
+        unconfirmed: !paddleAnswered(cancelError),
       };
     } catch (readError) {
       const second = readError instanceof Error ? readError.message : String(readError);
       return {
         reason: `cancel failed (${first}) and state could not be re-read (${second}) for ${subscriptionId}`,
+        unconfirmed: true,
       };
     }
   }
@@ -206,6 +232,7 @@ async function scheduleAndVerify(
       : ' (no scheduled change was attached)';
     return {
       reason: `cancel returned success but ${subscriptionId} is not scheduled to cancel${attached}`,
+      unconfirmed: false,
     };
   }
 
@@ -237,6 +264,11 @@ async function scheduleAndVerify(
  * third was never touched, kept billing, and the UI told them nothing had
  * changed.
  *
+ * A ROW ALREADY `canceled` IS SKIPPED. It ended (Paddle's `canceled` is final),
+ * Paddle refuses a cancel for it, and that refusal told a customer who had left
+ * and come back that their OLD subscription "could not be cancelled and is still
+ * billing", on every try.
+ *
  * The counts are returned on BOTH arms: with two subscriptions, a failure on the
  * second must not be reported as if neither had been scheduled. `scheduled`,
  * `failed` and `total` exist so the caller can tell "nothing worked" apart from
@@ -245,7 +277,8 @@ async function scheduleAndVerify(
 export async function scheduleSubscriptionCancellation(
   admin: SupabaseClient,
   paddle: Paddle,
-  userId: string
+  userId: string,
+  ms = PADDLE_TIMEOUT_MS
 ): Promise<CancelScheduleResult> {
   if (!UUID_RE.test(userId)) {
     // Nothing was attempted, so nothing failed and nothing is known about how
@@ -256,6 +289,7 @@ export async function scheduleSubscriptionCancellation(
       reason: 'refusing to cancel: userId is not a UUID, so a zero-row result would prove nothing',
       scheduled: 0,
       failed: 0,
+      unconfirmed: 0,
       total: 0,
       unverifiable: 0,
       effectiveAt: null,
@@ -279,6 +313,7 @@ export async function scheduleSubscriptionCancellation(
       reason: `subscription read failed: ${error.message}`,
       scheduled: 0,
       failed: 0,
+      unconfirmed: 0,
       total: 0,
       unverifiable: 0,
       effectiveAt: null,
@@ -292,6 +327,7 @@ export async function scheduleSubscriptionCancellation(
   const unverifiable = countUnaccountedBillingRows(rows);
 
   const subscriptionIds = rows
+    .filter((row) => row.status !== 'canceled')
     .map((row) => row.paddle_subscription_id)
     .filter((id): id is string => typeof id === 'string' && id.length > 0);
 
@@ -304,21 +340,23 @@ export async function scheduleSubscriptionCancellation(
   }
 
   let scheduled = 0;
+  let unconfirmed = 0;
   let effectiveAt: string | null = null;
   const reasons: string[] = [];
 
   for (const subscriptionId of subscriptionIds) {
-    const attempt = await scheduleAndVerify(paddle, subscriptionId);
+    const attempt = await scheduleAndVerify(paddle, subscriptionId, ms);
     if ('reason' in attempt) {
       // CONTINUE, do not return. See the note above: stopping here leaves the
       // customer's remaining subscriptions billing after they asked to stop.
       reasons.push(attempt.reason);
+      if (attempt.unconfirmed) unconfirmed += 1;
       continue;
     }
     scheduled += 1;
     // The soonest date is the one the customer cares about: it is when their
     // access actually starts lapsing.
-    if (!effectiveAt || attempt.effectiveAt < effectiveAt) effectiveAt = attempt.effectiveAt;
+    if (attempt.effectiveAt && (!effectiveAt || attempt.effectiveAt < effectiveAt)) effectiveAt = attempt.effectiveAt;
   }
 
   if (reasons.length > 0 || unverifiable > 0) {
@@ -329,7 +367,8 @@ export async function scheduleSubscriptionCancellation(
       // is NEVER returned to the browser -- it carries Paddle subscription ids.
       reason: all.join(' | '),
       scheduled,
-      failed: reasons.length,
+      failed: reasons.length - unconfirmed,
+      unconfirmed,
       // Everything that is billing, reachable or not. A customer with one Paddle
       // subscription and one we cannot see owns TWO, and saying "1 of 1" would
       // understate what is still charging them.
@@ -340,59 +379,4 @@ export async function scheduleSubscriptionCancellation(
   }
 
   return { ok: true, outcome: 'scheduled', scheduled, effectiveAt };
-}
-
-/**
- * Ask PADDLE -- not our table -- whether this user's subscription is scheduled
- * to cancel, so the settings page can say "cancels on" instead of "renews on".
- *
- * WHY PADDLE AND NOT A COLUMN. There is no column, and adding one was refused:
- * it would mean a migration applied to production by hand before merge under
- * the standing rule, plus a manifest entry and regenerated types, for one field
- * whose value Paddle already holds -- and it would create a second source of
- * truth that can disagree with the first.
- *
- * NEVER THROWS, AND THE DEGRADATION RULE IS WRITTEN HERE RATHER THAN LEFT TO BE
- * DISCOVERED: if Paddle is unreachable, slow, or answers with anything
- * unexpected, this returns `null` and the page shows the plain entitlement with
- * no scheduled-cancellation line. It must never turn the settings page into an
- * error page. A billing display that fails closed on a read is worth less than
- * a settings page that still shows the customer their email address.
- *
- * Takes the RLS-bound server client: the user may read their own subscription
- * rows and no one else's, so no service role is needed to render a page.
- */
-export async function readScheduledCancellation(
-  supabase: SupabaseClient,
-  paddle: Paddle,
-  userId: string
-): Promise<string | null> {
-  if (!UUID_RE.test(userId)) return null;
-
-  try {
-    const { data, error } = await supabase
-      .from(TABLE)
-      .select('paddle_subscription_id')
-      .eq('user_id', userId);
-
-    if (error) return null;
-
-    const subscriptionIds = (data ?? [])
-      .map((row) => row.paddle_subscription_id)
-      .filter((id): id is string => typeof id === 'string' && id.length > 0);
-
-    let soonest: string | null = null;
-
-    for (const subscriptionId of subscriptionIds) {
-      const sub = await paddle.subscriptions.get(subscriptionId);
-      if (!verifiablyScheduledToCancel(sub)) continue;
-      const at = sub.scheduledChange!.effectiveAt;
-      if (!soonest || at < soonest) soonest = at;
-    }
-
-    return soonest;
-  } catch {
-    // Deliberately silent to the page. See the degradation rule above.
-    return null;
-  }
 }
