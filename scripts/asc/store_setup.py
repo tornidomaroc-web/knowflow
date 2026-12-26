@@ -897,7 +897,10 @@ def screenshots(api, app, root=None):
             later = [(g, why) for g, why in delete if shot_state(g)[2] == 'COMPLETE']
             room = SET_MAX - (len(old) - len(now))
             first, second = upload[:max(0, room)], upload[max(0, room):]
-            if upload and not first:
+            # Full, and no approved image in it yet: nothing may go. With one in it
+            # (a run stopped after phase A: six old and four new), phase A only
+            # waits for it, then the old ones go and the rest is uploaded.
+            if upload and not first and not keep and not wait:
                 raise Failed(f'{label}: the set holds {len(old) - len(now)} images on screen, {SET_MAX} at most, and none may go before a new one is COMPLETE; nothing written')
             say(f'{label}: {len(fs)} files from docs/store/screenshots-designed/{SHOT_SETS[VERSION]}/{size}/{folder}; set {s["id"] if s else "none, created"} holds {len(old)}')
             for g, why in keep:
