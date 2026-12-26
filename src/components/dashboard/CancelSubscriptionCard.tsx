@@ -1,12 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button, Card } from '@/components/ui';
 import { ClaySectionTitle } from '@/components/clay/ClaySectionTitle';
 import { ClayClock } from '@/components/clay/ClayIcons';
 import { useRedraw } from '@/lib/use-redraw';
 import { useSingleFlight } from '@/lib/use-single-flight';
 import { usePlatform } from '@/components/platform/PlatformProvider';
+import { ResumeSubscription, type ResumeOffer } from './ResumeSubscription';
 
 export interface CancelSubscriptionLabels {
   heading: string;
@@ -53,6 +54,10 @@ export interface CancelSubscriptionCardProps {
   unknown?: boolean;
   /** Formatted: the other of two subscriptions ends on this day, and the button is for the one that renews. */
   oneEndsOn?: string | null;
+  /** The web, and only where the cancellation may be taken back (src/lib/subscription/state.ts, resumeTarget). */
+  resume?: ResumeOffer | null;
+  /** Design previews only: the way back drawn at its second step. */
+  previewOpen?: boolean;
 }
 
 /**
@@ -85,11 +90,15 @@ export function CancelSubscriptionCard({
   alreadyScheduled,
   unknown = false,
   oneEndsOn = null,
+  resume = null,
+  previewOpen = false,
 }: CancelSubscriptionCardProps) {
   const native = usePlatform() === 'native';
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
+  /** What it renews with again, from the moment the route has said so. */
+  const [resumed, setResumed] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reference, setReference] = useState<string | null>(null);
   const redraw = useRedraw();
@@ -123,6 +132,7 @@ export function CancelSubscriptionCard({
       // page would read "scheduled" from Paddle and take away this card's
       // error and its way to try the rest again.
       setDone(true);
+      setResumed(null);
       setOpen(false);
       setBusy(false);
       redraw();
@@ -163,20 +173,45 @@ export function CancelSubscriptionCard({
     setBusy(false);
   }
 
-  const scheduled = alreadyScheduled || done;
+  // The card says so at once and has its cancel button again; the page is asked
+  // for again so that the plan card above stops saying "Ends on".
+  function onResumed() {
+    setResumed(resume?.labels.done ?? null);
+    setDone(false);
+    redraw();
+  }
+
+  // Set to end again since (another tab, another device): the page's word counts.
+  const wasScheduled = useRef(alreadyScheduled);
+  useEffect(() => {
+    if (alreadyScheduled && !wasScheduled.current) setResumed(null);
+    wasScheduled.current = alreadyScheduled;
+  }, [alreadyScheduled]);
+  // The button that was pressed is gone: a screen reader is taken to what it did.
+  const back = useRef<HTMLParagraphElement>(null);
+  useEffect(() => { if (resumed) back.current?.focus({ preventScroll: true }); }, [resumed]);
+
+  const scheduled = done || (alreadyScheduled && !resumed);
 
   return (
     <Card data-kf-cancel-card={scheduled ? 'scheduled' : 'open'} className="p-5">
       <ClaySectionTitle icon={<ClayClock width={36} height={36} />} className="mb-3">{labels.heading}</ClaySectionTitle>
 
       {scheduled ? (
-        <p className="text-sm text-foreground">
-          {labels.done}
-          {accessUntil ? ` ${accessUntil}` : ''}
-        </p>
+        <>
+          <p className="text-sm text-foreground">
+            {labels.done}
+            {accessUntil ? ` ${accessUntil}` : ''}
+          </p>
+          {/* Apple 3.1.1: never in the app, whatever the page handed over. */}
+          {resume && !native && <ResumeSubscription offer={resume} messages={labels} onResumed={onResumed} previewOpen={previewOpen} />}
+        </>
       ) : (
         <>
-          {unknown && <p data-kf-sub-note="unknown" className="mb-2 text-sm font-medium text-foreground">{labels.unknownState}</p>}
+          {/* Not once a new cancellation is under way: its answer may be lost. */}
+          {resumed && !open && !error && <p ref={back} tabIndex={-1} data-kf-sub-note="resumed" className="mb-2 text-sm font-medium text-foreground focus:outline-none">{resumed}</p>}
+          {/* Not beside the line above: the route has just read the subscription, and it renews. */}
+          {unknown && !resumed && <p data-kf-sub-note="unknown" className="mb-2 text-sm font-medium text-foreground">{labels.unknownState}</p>}
           {oneEndsOn && (
             <p data-kf-sub-note="one-ending" className="mb-2 text-sm font-medium text-foreground">
               {labels.oneEnding.split('{date}')[0]}

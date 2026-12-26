@@ -633,6 +633,15 @@ export const en = {
       // The account page (2026-12-23): APPROVED, docs/copy/ARABIC_STRINGS_app_v24.md.
       now: "Now",
       twoSubscriptions: "You have two Pro subscriptions. You only need one.",
+      // The web alone (2026-12-26): APPROVED, docs/copy/ARABIC_STRINGS_app_v26.md.
+      resumeSubscription: {
+        openButton: "Resume subscription",
+        confirmPrompt: "Resume your subscription? It will renew on {date}, and you will pay {price} a month until you cancel it.",
+        confirmButton: "Yes, resume it",
+        keepButton: "Not now",
+        working: "Resuming…",
+        done: "Your subscription is back. It will renew automatically."
+      },
       cancelSubscription: {
         heading: "Subscription",
         description: "Stop your subscription from renewing.",

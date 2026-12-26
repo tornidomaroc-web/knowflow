@@ -1,5 +1,5 @@
 import type { Tier } from '@/types';
-import type { PaddleLine, PaddleState } from '@/lib/subscription/state';
+import { resumeTarget, type PaddleLine, type PaddleState } from '@/lib/subscription/state';
 
 /**
  * WHAT THE ACCOUNT PAGE SAYS ABOUT THE PLAN, AND WHOSE DATE IT PRINTS. Pure.
@@ -43,20 +43,24 @@ export interface AccountPlan {
   paddleState: PaddleState | null;
   /** Of exactly two subscriptions, the day the one that is ending ends. */
   oneEndsAt: string | null;
+  /** The day it would renew if its cancellation were taken back; null when that may not be offered (resumeTarget). Only the web draws it. */
+  resumeAt: string | null;
 }
 
 const last = (lines: PaddleLine[]): string | null =>
   lines.map((l) => l.paidUntil).sort((a, b) => Date.parse(b) - Date.parse(a))[0] ?? null;
 
-export function accountPlan({ tier, sources, paddle }: {
+export function accountPlan({ tier, sources, paddle, appleClear = false }: {
   tier: Tier;
   sources: { paddle: boolean; apple: boolean; paddleEndsAt: string | null };
   /** Each Paddle subscription (readPaddleLines); empty when they could not be read. */
   paddle: PaddleLine[];
+  /** readEntitlementDetail's. Left out, it is not known, and no way back is offered. */
+  appleClear?: boolean;
 }): AccountPlan {
   const isPro = tier === 'pro';
   const appleOnly = isPro && sources.apple && !sources.paddle;
-  const none: AccountPlan = { isPro, appleOnly, twoSubscriptions: false, renewsAt: null, endsAt: null, untilAt: null, paddleUntil: null, paddleState: null, oneEndsAt: null };
+  const none: AccountPlan = { isPro, appleOnly, twoSubscriptions: false, renewsAt: null, endsAt: null, untilAt: null, paddleUntil: null, paddleState: null, oneEndsAt: null, resumeAt: null };
   if (!isPro || appleOnly) return none;
 
   const live = paddle.filter((l) => !l.lapsed);
@@ -66,7 +70,9 @@ export function accountPlan({ tier, sources, paddle }: {
   // Over, and Paddle may still charge it: it takes "ends" away, and with it the claim that nothing is left to cancel.
   const owed = paddle.filter((l) => l.lapsed && l.state !== 'ends');
   const paddleState: PaddleState = known !== 'ends' || !owed.length ? known : owed.some((l) => l.state === 'unknown') ? 'unknown' : 'renews';
-  const base = { ...none, paddleState, paddleUntil: paddleState === 'ends' ? last(ending) : sources.paddleEndsAt };
+  const back = resumeTarget(paddle, appleClear);
+  const resumeAt = paddleState === 'ends' && 'renews' in back && !back.renews ? back.renewsAt ?? null : null;
+  const base = { ...none, resumeAt, paddleState, paddleUntil: paddleState === 'ends' ? last(ending) : sources.paddleEndsAt };
 
   if (paddleState === 'renews' && renewing.length + (sources.apple ? 1 : 0) > 1) return { ...base, twoSubscriptions: true };
   if (sources.apple) return base;

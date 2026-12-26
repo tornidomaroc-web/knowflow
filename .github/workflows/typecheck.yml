@@ -1478,10 +1478,10 @@ jobs:
             echo "KF_REDRAW_PLANT=faults PASSED: the proof is blind to it"; cat plant.log; exit 1
           fi
           # A crash is NOT a caught plant: the run must reach its summary, and
-          # each of the four faults must fail its own check.
+          # each of the six faults must fail its own check.
           grep -qE ' passed, [1-9][0-9]* failed' plant.log || { echo "the planted run did not reach its summary"; cat plant.log; exit 1; }
           if grep -q 'DID NOT RUN' plant.log; then echo "a planted scenario did not run: nothing was caught"; cat plant.log; exit 1; fi
-          for want in '(buy-home, ' '(approved-front, ' '(zone-soft, ' '(cancel, '; do
+          for want in '(buy-home, ' '(approved-front, ' '(zone-soft, ' '(cancel, ' '(resume, ' '(resume-unsure, '; do
             grep -F 'FAIL' plant.log | grep -qF "$want" || { echo "planted, and not caught: $want"; cat plant.log; exit 1; }
           done
           grep -E 'FAIL|passed,' plant.log
