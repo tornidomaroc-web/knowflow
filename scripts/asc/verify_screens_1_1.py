@@ -18,8 +18,8 @@ temporary file (store_setup.py --offline), every write is printed, none sent.
               real dry run must print.
   cut         the live transport against a stand-in for Apple that keeps state
               and answers 409 to an 11th image: the whole run, then a run cut
-              before each of its writes and started again, always ends with the
-              approved six and never empties or overfills a set.
+              before each of its writes, out of time, or stopped by a FAILED
+              picture, and started again, always ends with the approved six and never empties or overfills a set.
   resume      a half-done en-US 6.9-inch set: kept, waited for, deleted now
               (FAILED), deleted later (old, on screen), uploaded (only what is
               missing).
@@ -207,11 +207,12 @@ class FakeApple(ss.Api):
     """A stand-in for Apple that keeps state: the LIVE sets, the 10-image limit
     (409), an image COMPLETE only when polled after its commit. No network:
     call() never leaves this class. `cut` stops the run before that write;
-    `stuck`: Apple never finishes an image, so the script's own wait runs out."""
+    `stuck`: Apple never finishes an image, so the script's own wait runs out;
+    `refuse`: Apple ends that file name as FAILED."""
 
     def __init__(self):
         super().__init__('offline')
-        self.transport, self.cut, self.n, self.stuck = 'live', None, 0, False
+        self.transport, self.cut, self.n, self.stuck, self.refuse = 'live', None, 0, False, None
         self.fx = json.loads(json.dumps(fixtures(sets=live_sets())))
         self.most, self.fewest = {}, {}
 
@@ -226,7 +227,8 @@ class FakeApple(ss.Api):
                 return 200, json.loads(json.dumps(self.fx[path]))
             g = next(g for gs in lists.values() for g in gs if g['id'] == sid)
             if g['attributes']['assetDeliveryState']['state'] == 'UPLOAD_COMPLETE' and not self.stuck:
-                g['attributes']['assetDeliveryState']['state'] = 'COMPLETE'
+                bad = g['attributes']['fileName'] == self.refuse
+                g['attributes']['assetDeliveryState'] = {'state': 'FAILED', 'errors': [{'code': 'PLANTED'}]} if bad else {'state': 'COMPLETE', 'errors': []}
             return 200, {'data': json.loads(json.dumps(g))}
         if self.writes == self.cut:
             raise Cut()
@@ -244,6 +246,7 @@ class FakeApple(ss.Api):
             assert sorted(order) == sorted(g['id'] for g in lists[sid]), 'the order names other images than the set holds'
             lists[sid].sort(key=lambda g: order.index(g['id']))
         elif method == 'PATCH':
+            assert body['data']['attributes']['uploaded'] is True, 'a commit without uploaded: true'
             g = next(g for gs in lists.values() for g in gs if g['id'] == sid)
             g['attributes'].update(sourceFileChecksum=body['data']['attributes']['sourceFileChecksum'], assetDeliveryState={'state': 'UPLOAD_COMPLETE', 'errors': []})
         elif method == 'DELETE':
@@ -356,6 +359,13 @@ def main():
             again = live_run(api)
             ok('still processing after' in (first or '') and again is None and {i: ss.held(v) for i, v in api.lists().items()} == final and max(api.most.values()) == 10,
                f'the 15-minute wait runs out in phase A (sets of 10), the next run finishes: {again}')
+            api = FakeApple()
+            api.refuse = '01-subjects.png'
+            first, few = live_run(api), min(api.fewest.values())
+            api.refuse = None
+            again = live_run(api)
+            ok('delivery state FAILED' in (first or '') and few == 6 and again is None and {i: ss.held(v) for i, v in api.lists().items()} == final and max(api.most.values()) == 10,
+               f'Apple refuses a new picture in phase A: the run stops, all six old ones still there ({few}), the next run finishes: {again}')
         finally:
             ss.md5 = md5
 
