@@ -18,7 +18,14 @@
  *      landing2.css; every rule is the landing's own.
  *   9. /app's hero demo (HeroDemo.tsx) keeps its start states behind
  *      `prefers-reduced-motion: no-preference` in globals.css.
- * Forced: each rule of 2 to 8 is run on a broken copy and must refuse it.
+ *  10. The page's own head and share picture (2026-12-26): the title, the
+ *      description, the picture and its words are the landing's in both
+ *      languages; /app's stay as frozen in scripts/app-page/head-app.json;
+ *      each picture is the recorded file, 1200 x 630, under WhatsApp's 600 KB,
+ *      its words are today's dictionary words; and in the Arabic one the file
+ *      name's ".pdf" is isolated, read from the picture's own pixels.
+ *      scripts/app-page/check.mjs holds the same heads as a server sends them.
+ * Forced: each rule of 2 to 8 and 10 is run on a broken copy and must refuse it.
  *
  * Tier 0: no network, no credential, no database, no app.
  *
@@ -33,7 +40,11 @@ import { installTsxHooks } from './lib/tsx-hooks.mjs';
 
 const ROOT = resolvePath(dirname(fileURLToPath(import.meta.url)), '..');
 // The daily caps sit in a module that also talks to the database; nothing here calls it.
-installTsxHooks(ROOT, { '@/lib/supabase/server': `export async function createClient() { throw new Error('no database in this proof'); }` });
+installTsxHooks(ROOT, {
+  '@/lib/supabase/server': `export async function createClient() { throw new Error('no database in this proof'); }`,
+  // The layout names its font as it loads; only its metadata is read here.
+  'next/font/google': `export const Rubik = () => ({ variable: 'font' });`,
+});
 const failures = [];
 const check = (ok, msg) => { if (!ok) failures.push(msg); };
 /** A rule returns what is wrong: it must pass the real thing and refuse the planted one. */
@@ -148,6 +159,67 @@ check(/import '@\/components\/landing2\/landing2\.css'/.test(read('src/app/[loca
   const guards = [...g.matchAll(/@media \(prefers-reduced-motion: no-preference\) \{[\s\S]*?\n\}/g)].map((m) => m[0]).join('\n');
   for (const k of ['@keyframes hero-type', '@keyframes hero-type-rtl', '@keyframes hero-pop', '[dir="rtl"] .hero-type']) check(guards.includes(k), `${k} is not inside the no-preference guard`);
   check(/prefers-reduced-motion: reduce\) \{[\s\S]*landing-sweep/.test(g), "#49's sweep lost its reduce rule");
+}
+
+// 10. The head and the share picture.
+{
+  const { decodePng, pillMarks, arabicPillFindings } = await load('scripts/share-card/pixels.mjs');
+  const layout = await load('src/app/[locale]/layout.tsx');
+  const landing = await load('src/app/[locale]/(site)/page.tsx');
+  const appPage = await load('src/app/[locale]/(site)/app/page.tsx');
+  const dicts = { ar, en };
+  const site = {};
+  const own = {};
+  for (const locale of ['ar', 'en']) {
+    const params = Promise.resolve({ locale });
+    site[locale] = await layout.generateMetadata({ params });
+    own[locale] = await landing.generateMetadata({ params }, Promise.resolve(site[locale]));
+  }
+  const PICTURE = (locale) => `/_next/static/media/share-card-${locale}.png`;
+  const headFindings = (metas) => ['ar', 'en'].flatMap((locale) => {
+    const m = metas[locale];
+    const { meta, hero } = dicts[locale].landing2;
+    const f = [];
+    if (m.title !== meta.title || m.title === site[locale].title) f.push(`the title is ${JSON.stringify(m.title)}`);
+    if (m.description !== hero.text) f.push('the description is not the hero\'s text');
+    for (const k of ['openGraph', 'twitter']) {
+      const s = m[k] ?? {};
+      if (s.title !== meta.title || s.description !== hero.text) f.push(`${k}: another title or description`);
+      const [i, ...more] = [s.images ?? []].flat();
+      if (!i || more.length || i.url !== PICTURE(locale) || i.width !== 1200 || i.height !== 630 || i.alt !== meta.imageAlt || i.type !== 'image/png') f.push(`${k}: the picture is ${JSON.stringify(i?.url ?? null)}, not the landing's own`);
+    }
+    if (m.twitter?.card !== 'summary_large_image' || m.openGraph?.url !== site[locale].openGraph.url || m.openGraph?.siteName !== 'KnowFlow') f.push('the layout\'s card type, address or site name was lost');
+    return f.map((x) => `${locale}: ${x}`);
+  });
+  hold('10 the landing has its own title and picture', headFindings, own, { ...own, ar: { ...own.ar, title: site.ar.title } });
+  hold('10 the same, no picture of its own', headFindings, own, { ...own, en: { ...own.en, openGraph: { ...own.en.openGraph, images: undefined } } });
+  hold("10 the same, the other language's picture", headFindings, own, { ...own, ar: { ...own.ar, twitter: { ...own.ar.twitter, images: own.en.twitter.images } } });
+
+  // /app: what its own code sets, against the tags frozen from main.
+  const frozen = JSON.parse(read('scripts/app-page/head-app.json'));
+  const decode = (s) => s.replaceAll('&quot;', '"').replaceAll('&#x27;', "'").replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&');
+  const tag = (list, key) => decode(list.map((t) => (key === 'title' ? /^<title>([^<]*)<\/title>$/ : new RegExp(`^<meta (?:name|property)="${key}" content="([^"]*)"/>$`)).exec(t)?.[1]).find((x) => x !== undefined) ?? '');
+  const app = {};
+  // The picture comes from [locale]/opengraph-image.tsx, which Next resolves into the parent: a mark that must pass through untouched.
+  for (const [path, locale] of [['/app', 'ar'], ['/en/app', 'en']]) app[path] = await appPage.generateMetadata({ params: Promise.resolve({ locale }) }, Promise.resolve({ ...site[locale], openGraph: { ...site[locale].openGraph, images: ['site card'] }, twitter: { ...site[locale].twitter, images: ['site card'] } }));
+  hold('10 /app keeps its title, description and picture', (metas) => Object.entries(metas).flatMap(([path, m]) => [
+    [m.title, 'title'], [m.description, 'description'], [m.openGraph.title, 'og:title'], [m.openGraph.description, 'og:description'], [m.twitter.title, 'twitter:title'], [m.twitter.description, 'twitter:description'],
+  ].filter(([got, key]) => got !== tag(frozen[path], key)).map(([got, key]) => `${path}: ${key} is ${JSON.stringify(got)}`).concat(`${m.openGraph.images}|${m.twitter.images}` === 'site card|site card' ? [] : [`${path}: the picture is not the site's`])), app, { ...app, '/app': { ...app['/app'], title: own.ar.title } });
+
+  // The pictures.
+  const cards = JSON.parse(read('src/components/landing2/share-cards.json'));
+  const png = Object.fromEntries(['ar', 'en'].map((l) => [l, readFileSync(resolvePath(ROOT, `src/components/landing2/share-card-${l}.png`))]));
+  hold('10 each picture is the recorded file, 1200 x 630, under 600 KB', (files) => Object.entries(files).flatMap(([l, b]) => [
+    ...(createHash('sha256').update(b).digest('hex') === cards[l].sha256 ? [] : [`${l}: its sha256 is not the one in share-cards.json`]),
+    ...(b.readUInt32BE(16) === 1200 && b.readUInt32BE(20) === 630 ? [] : [`${l}: ${b.readUInt32BE(16)} x ${b.readUInt32BE(20)}`]),
+    ...(b.length < 600 * 1024 ? [] : [`${l}: ${b.length} bytes`]),
+  ]), png, { ar: png.en, en: png.ar });
+  const at = (o, key) => key.split('.').reduce((x, k) => x?.[k], o);
+  hold("10 the pictures' words are today's (or run scripts/share-card/draw.mjs)", (record) => Object.entries(record).flatMap(([l, c]) => (Object.keys(c.words).length === 10 && c.brand === 'KnowFlow' ? [] : [`${l}: ${Object.keys(c.words).length} words`]).concat(Object.entries(c.words).filter(([k, v]) => at(dicts[l].landing2, k) !== v).map(([k]) => `${l}: ${k} is not what the picture says`))), cards, { ...cards, en: { ...cards.en, words: { ...cards.en.words, 'demo.quizAnswer': '36 to 38' } } });
+  const drawn = decodePng(png.ar);
+  const dot = pillMarks(drawn, cards.ar.chip)[0];
+  // Planted: the dot is painted over, so the first mark from the left is the "p", as in a name drawn "pdf.".
+  hold('10 the Arabic file name\'s ".pdf" is isolated in the picture', (img) => arabicPillFindings(pillMarks(img, cards.ar.chip)), drawn, { at: (x, y) => (x >= dot.x && x < dot.x + dot.width ? 240 : drawn.at(x, y)) });
 }
 
 if (failures.length === 0) {

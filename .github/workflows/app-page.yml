@@ -12,6 +12,13 @@ on:
     paths:
       - 'src/app/*/*site*/**'
       - 'src/app/*/layout.tsx'
+      - 'src/app/*/opengraph-image.tsx'
+      # What else writes a tag of /app's head (scripts/app-page/head-app.json).
+      - 'src/app/*icon*'
+      - 'src/lib/viewport.ts'
+      - 'src/lib/site.ts'
+      - 'package-lock.json'
+      - 'scripts/lib/tsx-hooks.mjs'
       - 'src/app/globals.css'
       - 'src/middleware.ts'
       - 'src/lib/app-store-link.ts'
@@ -90,7 +97,7 @@ jobs:
       - name: The response and the drawing
         env:
           PW_DIR: ${{ runner.temp }}/pw
-        run: node scripts/app-page/check.mjs --out "$RUNNER_TEMP/app-page"
+        run: node --experimental-strip-types scripts/app-page/check.mjs --out "$RUNNER_TEMP/app-page"
 
       - name: Keep the report and the screenshots
         if: always()

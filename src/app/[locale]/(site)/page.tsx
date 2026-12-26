@@ -1,7 +1,8 @@
 import '@/components/landing2/landing2.css';
 import type { CSSProperties, ReactNode } from 'react';
+import type { Metadata, ResolvingMetadata } from 'next';
 import Link from 'next/link';
-import { useTranslation, type Locale } from '@/lib/i18n';
+import { locales, useTranslation, type Locale } from '@/lib/i18n';
 import { APP_STORE_LANDING_URL } from '@/lib/app-store-link';
 import { planFigures } from '@/lib/plans/plan-figures';
 import { MAX_PAGE_PHOTOS } from '@/lib/page-reader';
@@ -21,6 +22,8 @@ import { LandingText as T } from '@/components/landing2/LandingText';
 import { QuizTry } from '@/components/landing2/QuizTry';
 import { StickBar } from '@/components/landing2/StickBar';
 import badge from '@/components/landing2/app-store-badge.svg';
+import shareCardAr from '@/components/landing2/share-card-ar.png';
+import shareCardEn from '@/components/landing2/share-card-en.png';
 
 /**
  * THE HOME PAGE, `/ar` AND `/en` (landing PR 1, 2026-12-23). One lesson, cell
@@ -43,7 +46,10 @@ import badge from '@/components/landing2/app-store-badge.svg';
  *
  * WEB ONLY. The app never shows this page: the middleware sends the app's
  * request for it to the dashboard (Apple 3.1.1(a)). `hero.title` is not used
- * here: it stays the headline of /app and the site's title.
+ * here: it stays the headline of /app and the site's default title.
+ *
+ * ITS OWN TITLE AND SHARE PICTURE (2026-12-26), set in generateMetadata below
+ * and nowhere else, so every other page keeps the layout's.
  *
  * iOS 15: landing2.css uses nothing newer (no :has, no nesting, no
  * individual transform properties).
@@ -57,6 +63,43 @@ const Lines = ({ n }: { n: number }) => (
 
 const fill = (text: string, values: Record<string, number>) =>
   text.replace(/\{(\w+)\}/g, (m, k: string) => (k in values ? String(values[k]) : m));
+
+const SHARE_CARD = { ar: shareCardAr, en: shareCardEn };
+
+/**
+ * The tab title, the search and share title, the description (the hero's own
+ * approved text) and the share picture, for this page alone.
+ *
+ * THE PICTURE IS A COMMITTED FILE, NOT A DRAWN ROUTE. The site's default card
+ * (`[locale]/opengraph-image.tsx`) reads a font from disk and leaves Arabic
+ * out; these two are finished PNGs of this page's own hero, drawn by
+ * scripts/share-card/draw.mjs in a browser, which shapes Arabic. Next names
+ * the file by its content, so a new picture has a new address, which is what
+ * makes a share app fetch it again.
+ *
+ * A page's `openGraph` and `twitter` replace the layout's, so the resolved
+ * ones are kept and only what differs is set (as on /app).
+ */
+export async function generateMetadata(
+  { params }: { params: Promise<{ locale: string }> },
+  parent: ResolvingMetadata,
+): Promise<Metadata> {
+  const { locale: raw } = await params;
+  if (!locales.includes(raw as Locale)) return {};
+  const locale = raw as Locale;
+  const L = useTranslation(locale).landing2;
+  const title = L.meta.title;
+  const description = L.hero.text;
+  const card = SHARE_CARD[locale];
+  const images = [{ url: card.src, width: card.width, height: card.height, alt: L.meta.imageAlt, type: 'image/png' }];
+  const { openGraph, twitter } = await parent;
+  return {
+    title,
+    description,
+    openGraph: { ...openGraph, title, description, images },
+    twitter: { ...twitter, title, description, images },
+  };
+}
 
 export default async function LandingPage({ params }: { params: Promise<{ locale: Locale }> }) {
   const { locale } = await params;

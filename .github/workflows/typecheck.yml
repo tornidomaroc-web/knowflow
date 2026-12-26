@@ -592,7 +592,8 @@ jobs:
 
       # The home page (landing PR 1): the real page in both locales, both doors
       # without a script, the device rule, Apple's badge and link byte for byte,
-      # every number read from the code, and no motion in its stylesheet.
+      # every number read from the code, and no motion in its stylesheet; its own
+      # title and share picture, and /app's title unchanged (2026-12-26).
       - name: Verify the home page stands without a script and says only the code's numbers
         run: node --experimental-strip-types scripts/verify-landing.mjs
 
