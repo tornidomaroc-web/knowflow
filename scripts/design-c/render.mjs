@@ -655,7 +655,12 @@ console.log(`check 22, released on purpose (the consent PR, new screens): ${CONS
   add('settings-web-desk', S, { platform: 'web' }, DESK, { view: DESKTOP, targets: false, same: true });
   add('settings-pro-web', S, { platform: 'web', plan: 'pro' }, SAFARI, { same: true });
   add('settings-pro-desk', S, { platform: 'web', plan: 'pro' }, DESK, { view: DESKTOP, targets: false, same: true });
-  add('settings-cancelling-web-360', S, { platform: 'web', plan: 'cancelling' }, SAFARI, { view: A360_VIEW, same: true });
+  // The way back from a cancellation (2026-12-26) is new on the web's cancelled card, so this one screen leaves check
+  // 22, by key, and its second step is a new screen. Once it is on main, main's own picture has it and the release can go.
+  add('settings-cancelling-web-360', S, { platform: 'web', plan: 'cancelling' }, SAFARI, { view: A360_VIEW });
+  add('settings-resume-web-360', S, { platform: 'web', plan: 'confirm' }, SAFARI, { view: A360_VIEW });
+  add('settings-resume-web-desk', S, { platform: 'web', plan: 'confirm' }, DESK, { view: DESKTOP, targets: false });
+  console.log('check 22, released on purpose (the way back from a cancellation): 3 screen(s): settings-cancelling-web-360, settings-resume-web-360, settings-resume-web-desk');
   add('settings-both-web', S, { platform: 'web', plan: 'both' }, SAFARI, { same: true });
   add('settings-pro-app2', S, { platform: 'native', plan: 'pro' }, APP2, { native: true, same: true, iap: { shell: 2 } });
   add('settings-both-app2-360', S, { platform: 'native', plan: 'both' }, APP2, { native: true, view: A360_VIEW, same: true, iap: { shell: 2, manage: true, deleteNote: true } });

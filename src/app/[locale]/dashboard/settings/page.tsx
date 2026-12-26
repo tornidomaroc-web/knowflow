@@ -46,7 +46,7 @@ export default async function SettingsPage({
   // that is Apple's alone is managed in the App Store, so it gets no Paddle
   // cancel card, no Paddle round trip, and no "Renews" date (the App Store
   // owns the renewal; this table does not know whether auto-renew is on).
-  const { entitlement: { tier }, sources } = await getEntitlementDetail(user.id)
+  const { entitlement: { tier }, sources, appleClear } = await getEntitlementDetail(user.id)
   const askPaddle = tier === 'pro' && !(sources.apple && !sources.paddle)
 
   // Asked of PADDLE, not of our table, because our table has no column for it
@@ -62,7 +62,7 @@ export default async function SettingsPage({
   // scheduled and should not cost a Paddle round trip on every render.
   const paddle = askPaddle ? await readPaddleLines(supabase, paddleClient, user.id) : []
   // Which date each line prints, and whose it is (src/lib/plans/account-plan.ts).
-  const plan = accountPlan({ tier, sources, paddle })
+  const plan = accountPlan({ tier, sources, paddle, appleClear })
   const { isPro, appleOnly } = plan
   const written = (iso: string | null) => (iso ? formatDate(iso, safeLocale) : null)
 
@@ -70,6 +70,11 @@ export default async function SettingsPage({
   // The study reminder is the app's alone (src/lib/study-reminder.ts); the
   // platform comes from this request, like the plan card's below.
   const platform = await currentPlatform()
+  // Taking a cancellation back starts charges again, so it is the web's alone
+  // (Apple 3.1.1): a shell is not even sent the words.
+  const resume = purchaseLinksAllowed(platform) && plan.resumeAt
+    ? { labels: s.resumeSubscription, renewsOn: written(plan.resumeAt), price: t.pricing.pro.price }
+    : null
   // In-app Pro's surfaces exist from shell 2 on (src/lib/platform.ts, iapAllowed).
   const iap = iapAllowed(await currentShellVersion())
   // Sign in with Apple (item 4f): an account with an Apple identity may
@@ -137,6 +142,7 @@ export default async function SettingsPage({
               alreadyScheduled={plan.paddleState === 'ends'}
               unknown={plan.paddleState === 'unknown'}
               oneEndsOn={written(plan.oneEndsAt)}
+              resume={resume}
             />
             {/* Pro from both sources: the Paddle card for Paddle's part, the
                 App Store's for Apple's. Paddle-only renders exactly as before. */}

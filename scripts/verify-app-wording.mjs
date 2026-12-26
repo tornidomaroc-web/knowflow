@@ -240,6 +240,7 @@ const GATED = {
   'dashboard.settings.activeSubscription': 'not drawn since the account page of 2026-12-23',
   'dashboard.settings.twoSubscriptions': 'Pro only: the plan card, on the web or inside data-kf-iap in shell 2; never in build 8 (PlanCard)',
   'dashboard.settings.cancelSubscription.': 'Pro only: the cancel card renders under isPro',
+  'dashboard.settings.resumeSubscription.': 'web only: the page hands it over, the card draws it and the route takes it only where purchaseLinksAllowed; proven by scripts/verify-platform-gate.mjs, section 5 (this rule cannot see it: the card around it is allowed to say "subscription")',
   'dashboard.settings.deleteAccount.billingNote': 'only with a cancellable subscription row (deletionWouldCancelBilling)',
   'dashboard.settings.deleteAccount.errorBillingCanceled': 'only after a deletion that cancelled a subscription (api/account, stage orphaned)',
   'dashboard.settings.deleteAccount.errorSubscriptionElsewhere': 'only when billing rows cannot be cancelled here (api/account, stage billing-unverifiable)',

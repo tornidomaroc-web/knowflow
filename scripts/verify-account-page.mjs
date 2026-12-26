@@ -10,7 +10,7 @@
  *   B. The real SettingsPanel rendered in every state on the web, in shell 2,
  *      in build 8 and in the Android shell: the plan first after the email, the
  *      figures of the code that enforces them, the words and the links.
- *   C. The seven approved strings, by code point (docs/copy/ARABIC_STRINGS_app_v24.md, v25).
+ *   C. The thirteen approved strings, by code point (docs/copy/ARABIC_STRINGS_app_v24.md to v26).
  *   D. What the source must keep: the iPhone's card in the server's markup and
  *      its CSS gate, the redraw after a full cancellation and after nothing else.
  *   E. PADDLE'S ANSWERS, one per subscription: the real reader, the real cancel
@@ -18,8 +18,12 @@
  *      Paddle down (F1), accepting and never answering (F1b), one of two
  *      cancelled (F2, also when the other one's period is over), an old subscription that has ended (F3), a cancellation
  *      whose answers are lost (F4).
+ *   F. TAKING A CANCELLATION BACK, on the web: the real route, session and all,
+ *      against the same small server, which knows PATCH: done, repeated, lost,
+ *      Paddle gone, over, locked, past due, another account's, another payer's.
  * NOT HERE: widths, clipping and movement (design-c checks 62 and 63), and the
- * redraw itself in a browser (verify-redraw.mjs, `cancel`).
+ * redraw itself in a browser (verify-redraw.mjs, `cancel` and `resume`). That
+ * the way back never reaches the app: verify-platform-gate.mjs, section 5.
  *
  * Tier 0: no network beyond this machine, no credential, no database.
  *
@@ -30,6 +34,7 @@
  * Usage: node --experimental-strip-types scripts/verify-account-page.mjs
  */
 import { spawn } from 'node:child_process';
+import { availableParallelism } from 'node:os';
 import { createServer } from 'node:http';
 import { createRequire, registerHooks } from 'node:module';
 import { readFileSync } from 'node:fs';
@@ -47,6 +52,9 @@ const CANCEL = 'src/components/dashboard/CancelSubscriptionCard.tsx';
 const STATE = 'src/lib/subscription/state.ts';
 const CANCEL_LIB = 'src/lib/subscription/cancel.ts';
 const ROUTE = 'src/app/api/account/subscription/cancel/route.ts';
+const BACK = 'src/components/dashboard/ResumeSubscription.tsx';
+const BACK_LIB = 'src/lib/subscription/resume.ts';
+const BACK_ROUTE = 'src/app/api/account/subscription/resume/route.ts';
 /** name: [file, from, to, a word of the check that must catch it] */
 const PLANTS = {
   'latest-date': ['src/lib/entitlement.ts', 'paddleEndsAt: paddle.expiresAt', 'paddleEndsAt: entitlementFromRows([...(paddleRows ?? []), ...(appleRows ?? []).map((r) => ({ status: r.status, current_period_end: r.expires_at }))]).expiresAt', "Paddle's own end"],
@@ -60,7 +68,7 @@ const PLANTS = {
   'android-shows-it': [STORE, 'data-kf-plan-offer-preview={iap.preview ? \'\' : undefined}', 'data-kf-plan-offer-preview=""', 'server markup'],
   'pricing-in-app': [STORE, 'href={paywallHref(locale)}', 'href={`/${locale}/pricing`}', 'paywall'],
   'old-arabic': ['src/lib/i18n/locales/ar.ts', 'renews: "\u064a', 'renews: "\u062a', 'code points'],
-  'no-redraw': [CANCEL, '      redraw();\n      return;', '      return;', 'asks for the page again'],
+  'no-redraw': [CANCEL, '      redraw();\n      return;', '      return;', 'ask for the page again'],
   // F1 to F4, each put back as it was on main (2026-12-26).
   'lost-renews': [STATE, '          return unknown;\n        }', "          return { ...unknown, state: 'renews' };\n        }", 'F1:'],
   'silent': [STATE, '          console.error(`[subscription-state-unknown] user=${userId} subscription=${id} reason=${message(e)}`);\n', '', 'F1: the failed ask is logged'],
@@ -76,7 +84,23 @@ const PLANTS = {
   'elsewhere-first': [ROUTE, 'result.unverifiable > 0 && result.failed === 0', 'result.unverifiable > 0', 'beside one Paddle refused'],
   'route-flat': [ROUTE, "result.unconfirmed > 0 ? ['CancelUnconfirmed', 'unconfirmed']", "result.unconfirmed < 0 ? ['CancelUnconfirmed', 'unconfirmed']", 'F4: the route'],
   'card-lost': [CANCEL, '      setError(labels.errorUnconfirmed);\n      setBusy(false);', '      setError(labels.errorFailed);\n      setBusy(false);', 'nothing was changed'],
-  'exit-gone': [CANCEL, "          {unknown && <p", "          {unknown && false && <p", 'could not check'],
+  // The way back.
+  'back-owner': [STATE, "?.user_id !== userId) return { bar: 'not-theirs' };", "?.user_id === '') return { bar: 'not-theirs' };", "another account's id"],
+  'back-second-payer': [STATE, "    return only && 'renews' in only && only.renews ? only : { bar: 'another-renews' };", "    const e = lines.find((l) => l.state === 'ends'); if (e?.resume) return e.resume;\n    return only && 'renews' in only && only.renews ? only : { bar: 'another-renews' };", 'another one still renews'],
+  'back-says-untouched': [BACK_LIB, "  'another-renews': 'unconfirmed',", "  'another-renews': 'refused',", 'and pressed again'],
+  'back-apple': [STATE, "  if (!appleClear) return { bar: 'app-store' };\n", '', 'Apple still retries'],
+  'back-apple-unread': ['src/lib/entitlement.ts', 'return rows !== null && rows.every(', 'return (rows ?? []).every(', 'could not be read'],
+  'back-past-due': [STATE, "  if (sub.status === 'past_due') return { bar: 'past-due' };\n  if (sub.status !== 'active' &&", "  if (sub.status !== 'past_due' && sub.status !== 'active' &&", 'past_due'],
+  'back-late': [STATE, 'RESUME_CUTOFF_MS = 35 * 60 * 1000', 'RESUME_CUTOFF_MS = 5 * 60 * 1000', '34 minutes'],
+  'back-price': [STATE, "  if (!proPriceId || proItemsProblem(sub.items, proPriceId)) return { bar: 'not-the-pro-price' };\n", '', 'another price'],
+  'back-lost': [BACK_LIB, "if (refused && now", "if (now", 'timed out may still arrive'],
+  'back-broke': [BACK_LIB, "paddleAnswered(e) && (e as { type?: string }).type === 'request_error'", 'paddleAnswered(e)', 'broke down'],
+  'back-believed': [BACK_LIB, "    if (verifiablyRenewing(answer)) return", "    return", 'the end state'],
+  'back-unread-after': [BACK_LIB, "return { outcome: 'unconfirmed', reason: `${id}: resume (${first}), and", "return { outcome: 'refused', reason: `${id}: resume (${first}), and", 'Paddle gone'],
+  'back-hammered': [BACK_ROUTE, "  if (tooSoon(user.id, Date.now())) return", "  if (false) return", 'within ten seconds'],
+  'back-says-nothing-changed': [BACK, 'let said = messages.errorUnconfirmed', 'let said = messages.errorFailed', 'claims no more'],
+  'back-silent-price': [BACK, "'{price}': offer.price", "'{price}': ''", 'names the day and the price'],
+  'exit-gone': [CANCEL, "          {unknown && !resumed && <p", "          {unknown && false && <p", 'could not check'],
 };
 const WHICH = process.env.KF_ACCOUNT_PAGE_PLANT || '';
 if (WHICH === 'all') {
@@ -93,7 +117,8 @@ if (WHICH === 'all') {
   });
   const names = Object.keys(PLANTS);
   const got = [];
-  await Promise.all(Array.from({ length: 4 }, async (_, k) => { for (let i = k; i < names.length; i += 4) got.push(await run(names[i])); }));
+  const lanes = Math.min(8, Math.max(4, availableParallelism() - 2));
+  await Promise.all(Array.from({ length: lanes }, async (_, k) => { for (let i = k; i < names.length; i += lanes) got.push(await run(names[i])); }));
   const all = got.length === names.length && got.every(Boolean);
   console.log(`${got.filter(Boolean).length} of ${names.length} planted faults caught by the check each names`);
   process.exit(all ? 0 : 1);
@@ -154,7 +179,7 @@ const plan = (p, a, ...lines) => {
 };
 const twoRows = [...paddle, { status: 'active', current_period_end: LATER }];
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-const NONE = { isPro: true, appleOnly: false, twoSubscriptions: false, renewsAt: null, endsAt: null, untilAt: null, paddleUntil: null, paddleState: null, oneEndsAt: null };
+const NONE = { isPro: true, appleOnly: false, twoSubscriptions: false, renewsAt: null, endsAt: null, untilAt: null, paddleUntil: null, paddleState: null, oneEndsAt: null, resumeAt: null };
 const S = {
   free: plan([], []), pro: plan(paddle, [], ['renews', PADDLE_END]), cancelling: plan(paddle, [], ['ends', PADDLE_END]),
   apple: plan([], apple), both: plan(paddle, apple, ['renews', PADDLE_END]), bothEnding: plan(paddle, apple, ['ends', PADDLE_END]),
@@ -277,6 +302,17 @@ console.log('\nC. The seven strings');
     oneEnding: ['One of your two subscriptions ends on {date}. The other one still renews.', 'e2e2ec8795c89d442960e25de54be5be'],
     errorUnconfirmed: ['We could not confirm the change. Reload the page in a moment to see your subscription.', 'db58058b53b9d895fbb5ab547e682389'],
   };
+  // Approved 2026-12-26 (docs/copy/ARABIC_STRINGS_app_v26.md), read the same way.
+  const WANT26 = {
+    openButton: ['Resume subscription', 'a5b2ce3216dc18ed0d7d64865659308d'],
+    confirmPrompt: ['Resume your subscription? It will renew on {date}, and you will pay {price} a month until you cancel it.', '35173f39729f17952488837c23edefd8'],
+    confirmButton: ['Yes, resume it', 'cbe2ff0d92a76aa1a7576f35a699b660'],
+    keepButton: ['Not now', '1a8972e5d9532881e6a60dbb2b2c05c2'],
+    working: ['Resuming\u2026', '9264e62cb3eec92a6268d35a5cd930f0'],
+    done: ['Your subscription is back. It will renew automatically.', '28c76e37dcdf7a3b3b3512ccd4fcdbc3'],
+  };
+  check(same(Object.keys(en.dashboard.settings.resumeSubscription), Object.keys(WANT26)), 'resumeSubscription holds the six approved keys and no other');
+  for (const [k, [e, a]] of Object.entries(WANT26)) check(en.dashboard.settings.resumeSubscription[k] === e && md5(ar.dashboard.settings.resumeSubscription[k]) === a, `dashboard.settings.resumeSubscription.${k}: the approved English, and the approved Arabic by code points`, md5(ar.dashboard.settings.resumeSubscription[k]));
   for (const [k, [e, a]] of Object.entries(WANT25)) check(en.dashboard.settings.cancelSubscription[k] === e && md5(ar.dashboard.settings.cancelSubscription[k]) === a, `dashboard.settings.cancelSubscription.${k}: the approved English, and the approved Arabic by code points`, md5(ar.dashboard.settings.cancelSubscription[k]));
   for (const [k, [e, a]] of Object.entries(WANT)) check(en.dashboard.settings[k] === e && hex(ar.dashboard.settings[k]) === a, `dashboard.settings.${k}: the approved English, and the approved Arabic by code points`, [en.dashboard.settings[k], hex(ar.dashboard.settings[k])]);
 }
@@ -290,9 +326,11 @@ console.log('\nD. The source');
   check(!/^'use client'/m.test(read(CARD)), 'the card itself is drawn on the server');
   const cancel = read(CANCEL);
   const ok = cancel.slice(cancel.indexOf('if (response.ok) {'), cancel.indexOf('// A PARTIAL CANCELLATION'));
-  check(/const redraw = useRedraw\(\);/.test(cancel) && (cancel.match(/\bredraw\(\)/g) || []).length === 1 && /setDone\(true\);[\s\S]*redraw\(\);\n      return;/.test(ok), 'a full cancellation asks for the page again (useRedraw), and nothing else does: a partial one keeps its error and its second try');
+  check(/const redraw = useRedraw\(\);/.test(cancel) && (cancel.match(/\bredraw\(\)/g) || []).length === 2 && /setDone\(true\);[\s\S]*redraw\(\);\n      return;/.test(ok) && /function onResumed\(\) \{[^}]*redraw\(\);\n  \}/.test(cancel), 'a full cancellation, and one taken back, ask for the page again (useRedraw), and nothing else does: a partial one keeps its error and its second try');
+  const back = read(BACK);
+  check((back.match(/messages\.errorFailed/g) || []).length === 1 && /let said = messages\.errorUnconfirmed;/.test(back) && /if \(body\.error === 'ResumeRefused' \|\| body\.error === 'ResumeNotHere' \|\| body\.error === 'Unauthorized'\) said = messages\.errorFailed;/.test(back), 'the way back claims no more than it knows: "nothing was changed" for a refusal alone, "could not confirm" for anything lost, unreadable or unnamed');
   const page = read('src/app/[locale]/dashboard/settings/page.tsx');
-  check(/const plan = accountPlan\(\{ tier, sources, paddle \}\)/.test(page) && /untilOn=\{written\(plan\.untilAt\)\}/.test(page) && /alreadyScheduled=\{plan\.paddleState === 'ends'\}\s+unknown=\{plan\.paddleState === 'unknown'\}\s+oneEndsOn=\{written\(plan\.oneEndsAt\)\}/.test(page) && /renewsOn=\{written\(plan\.renewsAt\)\}/.test(page) && /cancelsOn=\{written\(plan\.endsAt\)\}/.test(page) && /accessUntil=\{written\(plan\.paddleUntil\)\}/.test(page) && !/expiresAt/.test(page), "the page prints accountPlan's dates and never the entitlement's latest one");
+  check(/const plan = accountPlan\(\{ tier, sources, paddle, appleClear \}\)/.test(page) && /untilOn=\{written\(plan\.untilAt\)\}/.test(page) && /alreadyScheduled=\{plan\.paddleState === 'ends'\}\s+unknown=\{plan\.paddleState === 'unknown'\}\s+oneEndsOn=\{written\(plan\.oneEndsAt\)\}/.test(page) && /renewsOn=\{written\(plan\.renewsAt\)\}/.test(page) && /cancelsOn=\{written\(plan\.endsAt\)\}/.test(page) && /accessUntil=\{written\(plan\.paddleUntil\)\}/.test(page) && !/expiresAt/.test(page), "the page prints accountPlan's dates and never the entitlement's latest one");
   const said = cancel.slice(cancel.indexOf('async function confirmUnguarded'), cancel.indexOf('const scheduled ='));
   check((said.match(/labels\.errorFailed/g) || []).length === 1 && /body\.error === 'CancelFailed' \|\| body\.error === 'Unauthorized'\) \{[^}]*setError\(labels\.errorFailed\)/.test(said) && (said.match(/setError\(labels\.errorUnconfirmed\)/g) || []).length === 2, 'the card says "nothing was changed" only when the route says so: a lost or unreadable answer is "could not confirm"');
   check(/iapMarked=\{iap\}/.test(page) && /upgradeHref=\{purchaseLinksAllowed\(await currentPlatform\(\)\)/.test(page), 'the real page passes the shell and the gate the request names');
@@ -312,11 +350,16 @@ console.log("\nE. Paddle's answers, one per subscription");
   let subs = {};
   let fault = () => null;
   let asked = [];
-  const paddleServer = createServer((req, res) => {
+  const PRO = 'pri_pro_stub';
+  process.env.PADDLE_PRO_PRICE_ID = PRO;
+  let owner = UID;
+  const paddleServer = createServer(async (req, res) => {
+    let sent = '';
+    for await (const d of req) sent += d;
     const [, , id, action] = req.url.split('/');
-    const what = action === 'cancel' ? 'cancel' : 'get';
+    const what = action === 'cancel' ? 'cancel' : req.method === 'PATCH' ? 'patch' : 'get';
     asked.push(`${what} ${id}`);
-    const f = fault(id, what);
+    const f = fault(id, what, asked);
     const say = (status, body) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify({ ...body, meta: { request_id: 'stub' } })); };
     const refuse = (status, code) => say(status, { error: { type: 'request_error', code, detail: `stub: ${code}` } });
     if (f === 'hang') return;
@@ -329,8 +372,15 @@ console.log("\nE. Paddle's answers, one per subscription");
       if (s.locked) return refuse(400, 'subscription_locked_renewal');
       s.scheduled_change = { action: 'cancel', effective_at: s.end, resume_at: null };
     }
+    if (what === 'patch') {
+      if (sent !== '{"scheduled_change":null}') return refuse(400, `stub_unexpected_body ${sent}`);
+      if (s.status === 'canceled') return refuse(400, 'subscription_update_when_canceled');
+      if (s.locked) return refuse(409, 'subscription_locked_renewal');
+      if (f !== 'ignored' && f !== 'broke') { s.scheduled_change = null; s.next_billed_at = s.end; }
+      if (f === 'broke') return say(500, { error: { type: 'api_error', code: 'internal_error', detail: 'stub: broke down' } });
+    }
     if (f === 'lost') return req.socket.destroy();
-    say(200, { data: { id, items: [], billing_cycle: { interval: 'month', frequency: 1 }, ...s } });
+    say(200, { data: { id, custom_data: { user_id: owner }, next_billed_at: s.scheduled_change ? null : s.end, items: [{ status: 'active', quantity: 1, recurring: true, price: { id: PRO, unit_price: { amount: '999', currency_code: 'USD' }, quantity: { minimum: 1, maximum: 1 } }, product: { id: 'pro_stub', name: 'stub' } }], billing_cycle: { interval: 'month', frequency: 1 }, ...s } });
   });
   await new Promise((ok) => paddleServer.listen(0, '127.0.0.1', ok));
   const client = new Paddle('stub-key-not-real', { environment: `http://127.0.0.1:${paddleServer.address().port}`, logLevel: 'none' });
@@ -465,7 +515,155 @@ console.log("\nE. Paddle's answers, one per subscription");
   reset({ sub_a: sub(A, false, { locked: true }) });
   r = await press(mixed);
   check(r.error === 'CancelFailed', 'beside one Paddle refused: failed, not that it "has already been set to end"', r);
+
+  console.log('\nF. Taking a cancellation back');
+  const { POST: RESUME } = await load(BACK_ROUTE);
+  const { resumeSubscription } = await load(BACK_LIB);
+  const { RESUME_CUTOFF_MS } = await load(STATE);
+  const realLog = console.log;
+  const notes = [];
+  let n = 0;
+  let agent = '';
+  /** The route as a browser calls it: a new student each time (the limit is theirs), unless `again`. */
+  const back1 = async (rows, { apple: appleRows = [], appleError = null, again = false, signedIn = true, body } = {}) => {
+    if (!again) owner = `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`;
+    const mine = owner;
+    const seen = [];
+    globalThis.__kfAccount = {
+      session: { auth: { getUser: async () => ({ data: { user: signedIn ? { id: mine } : null } }) }, from: (t) => ({ select: () => ({ eq: (col, v) => { seen.push(`${t}.${col}=${v === mine}`); return Promise.resolve(t === 'subscriptions' ? { data: rows, error: null } : { data: appleError ? null : appleRows, error: appleError }); } }) }) },
+      get admin() { throw new Error('the way back must not use the service role'); },
+      paddle: client,
+    };
+    notes.length = 0;
+    console.log = (...a) => notes.push(a.join(' '));
+    const res = await RESUME(new Request('http://stub.invalid/api/account/subscription/resume', { method: 'POST', body, headers: agent ? { 'user-agent': agent } : {} })).finally(() => { console.log = realLog; });
+    return { status: res.status, ...(await res.json()), seen };
+  };
+  const patches = () => asked.filter((x) => x.startsWith('patch'));
+  const ending = () => ({ sub_a: sub(A, true) });
+  const refused = (x) => x.status === 409 && x.error === 'ResumeRefused' && /^KF-/.test(x.reference) && patches().length === 0 && !JSON.stringify(x).includes('sub_');
+  const offered = async (rows, appleRows, appleError) => {
+    const d = db(rows, appleRows);
+    const from = d.from;
+    d.from = (t) => (t === 'apple_subscriptions' && appleError ? { select: () => ({ eq: () => Promise.resolve({ data: null, error: appleError }) }) } : from(t));
+    const { entitlement: { tier }, sources, appleClear } = await readEntitlementDetail(d, owner);
+    return accountPlan({ tier, sources, appleClear, paddle: await readPaddleLines(d, client, owner, LIMIT) }).resumeAt;
+  };
+
+  reset(ending());
+  owner = UID;
+  check((await offered(one)) === A && patches().length === 0, 'one subscription, set to end: the page offers the way back, with the day it would renew', asked);
+  reset(ending());
+  r = await back1(one);
+  check(r.status === 200 && r.resumed === true && same(asked, ['get sub_a', 'patch sub_a']) && subs.sub_a.scheduled_change === null && notes.some((x) => x.startsWith('[subscription-resume-resumed]')), 'resume: Paddle is asked once to drop the scheduled change, and it renews', [r, asked, logs]);
+  check(r.seen.length === 3 && r.seen.every((x) => x.endsWith('user_id=true')), "only the session's own rows are read, with the student's own client", r.seen);
+  r = await back1(one, { again: true });
+  check(r.status === 429 && r.error === 'ResumeTooSoon' && asked.length === 2, 'the same student within ten seconds: refused, and Paddle is not asked', [r, asked]);
+  reset({ sub_a: sub(A) });
+  r = await back1(one);
+  check(r.status === 200 && r.resumed === true && patches().length === 0, 'a repeat, later or in a second tab: it renews already, nothing is sent', [r, asked]);
+  reset(ending());
+  r = await back1(one, { body: JSON.stringify({ subscriptionId: 'sub_other', user_id: 'x' }) });
+  check(r.status === 200 && same(patches(), ['patch sub_a']), 'an id in the body is not read', [r, asked]);
+
+  reset(ending(), (id, what) => (what === 'patch' ? 'lost' : null));
+  r = await back1(one);
+  check(r.status === 200 && r.resumed === true && same(asked, ['get sub_a', 'patch sub_a', 'get sub_a']), 'the answer is lost and Paddle took it: one read finds it, done, and no second change is sent', [r, asked]);
+  reset(ending(), (id, what, all) => (what === 'patch' ? 'lost' : all.length > 1 ? 'down' : null));
+  r = await back1(one);
+  check(r.status === 500 && r.error === 'ResumeUnconfirmed' && logs.length === 1 && logs[0].includes('[subscription-resume-unconfirmed]') && logs[0].includes(r.reference) && !JSON.stringify(r).includes('sub_a') && !logs[0].includes('stub-key'), 'the answer is lost and then Paddle gone: "could not confirm", with a reference, logged, no id in the answer', [r, logs]);
+  reset(ending(), (id, what) => (what === 'patch' ? 'hang' : null));
+  owner = UID;
+  r = await within(resumeSubscription(db(one), client, UID, true, LIMIT));
+  check(r.outcome === 'unconfirmed' && patches().length === 1, 'a change that timed out may still arrive: a read that shows the cancellation does not make it "nothing was changed"', r);
+  reset(ending(), (id, what) => (what === 'patch' ? 'broke' : null));
+  r = await back1(one);
+  check(r.error === 'ResumeUnconfirmed', 'Paddle itself broke down on it: "could not confirm"', r);
+  reset(ending(), (id, what) => (what === 'patch' ? 'ignored' : null));
+  r = await back1(one);
+  check(r.error === 'ResumeUnconfirmed', 'Paddle answers yes and the change is still there: the end state is the test, not the answer', r);
+
+  reset(ending(), () => 'down');
+  r = await back1(one);
+  check(r.status === 503 && r.error === 'ResumeUnread' && patches().length === 0 && (await offered(one)) === null, 'Paddle gone before anything was sent: "could not check", nothing sent, and not offered', [r, asked]);
+  reset({ sub_a: { ...sub(A), status: 'canceled' } });
+  r = await back1(one);
+  check(r.status === 409 && r.error === 'ResumeEnded' && patches().length === 0 && (await offered(one)) === null, 'already ended at Paddle: only a new subscription, nothing sent, not offered', [r, asked]);
+  reset(ending(), (id, what) => { if (what === 'patch') { subs.sub_a.status = 'canceled'; subs.sub_a.scheduled_change = null; } return null; });
+  r = await back1(one);
+  check(r.error === 'ResumeEnded', 'it ended between the read and the change: the same', r);
+  reset({ sub_a: sub(A, true, { locked: true }) });
+  r = await back1(one);
+  check(r.status === 409 && r.error === 'ResumeRefused' && patches().length === 1, 'locked by Paddle, and a read shows it still set to end: refused, nothing changed', r);
+
+  const minutes = (m) => new Date(Date.now() + m * 60e3).toISOString();
+  for (const [m, open] of [[34, false], [36, true]]) {
+    const end = minutes(m);
+    reset({ sub_a: sub(end, true) });
+    r = await back1([row('sub_a', end)]);
+    const page = (reset({ sub_a: sub(end, true) }), await offered([row('sub_a', end)]));
+    check(RESUME_CUTOFF_MS === 35 * 60e3 && (open ? r.resumed === true && page === end : r.error === 'ResumeRefused' && page === null), `${m} minutes before the end: ${open ? 'offered and taken' : 'neither offered nor taken'}`, [r, page]);
+  }
+  /** Refused by the route with nothing sent, and not offered by the page. */
+  const never = async (why, state, rows, opts = {}) => {
+    reset(state());
+    const x = await back1(rows, opts);
+    const ok = refused(x);
+    reset(state());
+    const page = await offered(rows, opts.apple, opts.appleError);
+    check(ok && page === null, `${why}: refused, nothing sent, not offered`, [x, page]);
+  };
+  await never('past_due', () => ({ sub_a: sub(A, true, { status: 'past_due' }) }), [row('sub_a', A, 'past_due')]);
+  await never("another account's id in Paddle's custom_data", () => ({ sub_a: sub(A, true, { custom_data: { user_id: '00000000-0000-4000-8000-0000000000ff' } }) }), one);
+  await never('no owner in custom_data', () => ({ sub_a: sub(A, true, { custom_data: null }) }), one);
+  reset({ sub_a: sub(A, true), sub_b: sub(B) });
+  r = await back1(two);
+  check(r.status === 500 && r.error === 'ResumeUnconfirmed' && patches().length === 0 && (await offered(two)) === null, 'another one still renews: nothing sent, not offered, and not "nothing was changed"', [r, asked]);
+  reset({ sub_a: sub(A, true), sub_b: sub(B, true) }, (id, what, all) => (what === 'patch' ? 'lost' : all.some((x) => x.startsWith('patch')) ? 'down' : null));
+  r = await back1(two);
+  reset({ sub_a: sub(A, true), sub_b: subs.sub_b });
+  const again = await back1(two);
+  check(r.error === 'ResumeUnconfirmed' && again.error === 'ResumeUnconfirmed' && patches().length === 0, 'two set to end, the answer lost though Paddle took it, and pressed again: never "nothing was changed"', [r, again, asked]);
+  await never('another one is past_due, its period over, and set to end', () => ({ sub_a: sub(A, true), sub_b: sub(at(-2), true, { status: 'past_due' }) }), [row('sub_a', A), row('sub_b', at(-2), 'past_due')]);
+  await never('an App Store subscription is live', ending, one, { apple: [{ status: 'active', expires_at: at(40) }] });
+  await never('its period is over and Apple still retries the charge', ending, one, { apple: [{ status: 'billing_retry', expires_at: at(-3) }] });
+  await never('an App Store status this code does not know', ending, one, { apple: [{ status: 'paused', expires_at: at(-3) }] });
+  await never('the App Store table could not be read', ending, one, { appleError: { code: 'X', message: 'stub: unreadable' } });
+  await never('a subscription at another price', () => ({ sub_a: sub(A, true, { items: [{ status: 'active', quantity: 1, recurring: true, price: { id: 'pri_old', unit_price: { amount: '499', currency_code: 'USD' }, quantity: { minimum: 1, maximum: 1 } }, product: { id: 'pro_stub', name: 'stub' } }] }) }), one);
+  const paused = () => ({ sub_a: sub(A, true, { scheduled_change: { action: 'pause', effective_at: A, resume_at: null } }) });
+  reset(paused());
+  r = await back1(one);
+  check(r.status === 503 && r.error === 'ResumeUnread' && patches().length === 0 && (await offered(one)) === null, 'a pause is scheduled, not an end: not known, nothing sent, not offered', [r, asked]);
+
+  reset(ending());
+  r = await back1(one, { apple: [{ status: 'expired', expires_at: at(-3) }, { status: 'refunded', expires_at: at(3) }] });
+  check(r.resumed === true, 'App Store subscriptions that are over do not stand in the way', r);
+  reset({ sub_a: sub(A, true), sub_b: sub(B, true) });
+  r = await back1(two);
+  check(r.resumed === true && same(patches(), ['patch sub_b']), 'two set to end: only the one that ends last', [r, asked]);
+  reset({ sub_a: sub(A, true), sub_b: sub(B) }, (id) => (id === 'sub_b' ? 'down' : null));
+  r = await back1(two);
+  check(r.error === 'ResumeUnread' && patches().length === 0, 'another one Paddle could not tell us about: nothing sent', [r, asked]);
+  reset(ending());
+  r = await back1(one, { signedIn: false });
+  check(r.status === 401 && asked.length === 0 && r.seen.length === 0, 'no session: 401, nothing read, nothing asked', r);
+  agent = 'Mozilla/5.0 (iPhone) KnowFlowApp/2';
+  r = await back1(one);
+  check(r.status === 403 && asked.length === 0 && r.seen.length === 0, 'from the app: 403, nothing read, nothing asked', r);
   console.error = realError;
+
+  // The card's second step, and what it hands over.
+  const { ResumeSubscription } = await load(BACK);
+  const all = await load('src/lib/i18n/index.ts');
+  for (const loc of ['en', 'ar']) {
+    const t = all.useTranslation(loc);
+    const s = t.dashboard.settings;
+    const offer = { labels: s.resumeSubscription, renewsOn: DAY, price: t.pricing.pro.price };
+    const draw = (previewOpen) => renderToStaticMarkup(h(ResumeSubscription, { offer, messages: s.cancelSubscription, onResumed() {}, previewOpen }));
+    check(tight(text(draw(false))) === tight(s.resumeSubscription.openButton), `${loc}: the first step is one button and no more`, text(draw(false)));
+    const said = draw(true);
+    check(tight(text(said)).includes(tight(s.resumeSubscription.confirmPrompt.replace('{date}', DAY).replace('{price}', t.pricing.pro.price))) && said.includes(`<bdi dir="ltr" class="whitespace-nowrap">${t.pricing.pro.price}</bdi>`), `${loc}: the second step names the day and the price, the pricing page's own`, text(said));
+  }
 }
 
 console.log(`\n${pass} passed, ${failures.length} failed${WHICH ? `  PLANT=${WHICH}` : ''}`);

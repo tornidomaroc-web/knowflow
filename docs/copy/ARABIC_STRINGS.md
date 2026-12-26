@@ -1,7 +1,7 @@
 # Every Arabic UI string, by screen
 
 Generated 2026-12-26 by `scripts/export-arabic-strings.mjs` from
-`src/lib/i18n/locales/ar.ts` and `en.ts`. **647 Arabic strings.**
+`src/lib/i18n/locales/ar.ts` and `en.ts`. **653 Arabic strings.**
 
 How to use it: rewrite the Arabic column in a friendly voice for young
 students; keep every `{placeholder}` exactly as it is (it is filled by the
@@ -615,6 +615,12 @@ file is not read by the app.
 | `dashboard.settings.cancels` | ينتهي في | Ends on |
 | `dashboard.settings.now` | الآن | Now |
 | `dashboard.settings.twoSubscriptions` | لديك اشتراكان في الاحترافي، ويكفيك واحد منهما. | You have two Pro subscriptions. You only need one. |
+| `dashboard.settings.resumeSubscription.openButton` | استئناف الاشتراك | Resume subscription |
+| `dashboard.settings.resumeSubscription.confirmPrompt` | هل تستأنف اشتراكك؟ سيتجدد في {date}، وستدفع {price} شهريًا إلى أن تلغيه. | Resume your subscription? It will renew on {date}, and you will pay {price} a month until you cancel it. |
+| `dashboard.settings.resumeSubscription.confirmButton` | نعم، استأنف الاشتراك | Yes, resume it |
+| `dashboard.settings.resumeSubscription.keepButton` | ليس الآن | Not now |
+| `dashboard.settings.resumeSubscription.working` | نستأنف اشتراكك… | Resuming… |
+| `dashboard.settings.resumeSubscription.done` | عاد اشتراكك، وسيتجدد تلقائيًا. | Your subscription is back. It will renew automatically. |
 | `dashboard.settings.cancelSubscription.heading` | الاشتراك | Subscription |
 | `dashboard.settings.cancelSubscription.description` | أوقف التجديد التلقائي لاشتراكك. | Stop your subscription from renewing. |
 | `dashboard.settings.cancelSubscription.keepsAccess` | تحتفظ بالباقة الاحترافية حتى | You keep Pro until |
