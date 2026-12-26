@@ -71,17 +71,23 @@ export async function POST() {
     // (#110): a STABLE CODE to the browser, the DETAIL to the log, and a short
     // reference the customer can quote to support. This was the last
     // undifferentiated Paddle failure in the codebase.
-    // Ordered deliberately: billing we cannot reach outranks a partial, because
-    // it is the only one of the three the customer must act on somewhere else.
-    const elsewhere = result.unverifiable > 0;
-    const partial = result.scheduled > 0;
-    const code = elsewhere ? 'CancelElsewhere' : partial ? 'CancelPartial' : 'CancelFailed';
+    // Ordered deliberately, by what each sentence claims. A lost answer first:
+    // `CancelPartial` says the rest "is still billing", `CancelFailed` that
+    // "nothing was changed" and `CancelElsewhere` that what could be cancelled
+    // here is already set to end, and none may be said while Paddle may or may
+    // not hold the cancellation. For the same reason billing we cannot reach is
+    // named only once nothing of ours failed: a second try gets there.
+    const [code, kind] =
+      result.unconfirmed > 0 ? ['CancelUnconfirmed', 'unconfirmed']
+      : result.unverifiable > 0 && result.failed === 0 ? ['CancelElsewhere', 'elsewhere']
+      : result.scheduled > 0 ? ['CancelPartial', 'partial']
+      : ['CancelFailed', 'failed'];
     const reference = 'KF-' + Math.random().toString(16).slice(2, 10);
 
     console.error(
-      `[subscription-cancel-${elsewhere ? 'elsewhere' : partial ? 'partial' : 'failed'}] ` +
+      `[subscription-cancel-${kind}] ` +
         `ref=${reference} user=${user.id} scheduled=${result.scheduled} ` +
-        `failed=${result.failed} unverifiable=${result.unverifiable} ` +
+        `failed=${result.failed} unconfirmed=${result.unconfirmed} unverifiable=${result.unverifiable} ` +
         `total=${result.total} reason=${result.reason}`
     );
 
@@ -96,7 +102,7 @@ export async function POST() {
       },
       // 409 for the unreachable case: it is a state the customer resolves
       // elsewhere, not a fault to retry.
-      { status: elsewhere ? 409 : 500, headers: { 'Cache-Control': 'no-store' } }
+      { status: kind === 'elsewhere' ? 409 : 500, headers: { 'Cache-Control': 'no-store' } }
     );
   }
 

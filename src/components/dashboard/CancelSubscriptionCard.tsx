@@ -33,6 +33,12 @@ export interface CancelSubscriptionLabels {
    * cancelled: it is not, and only they can end it, where they bought it.
    */
   errorElsewhere: string;
+  /** Paddle could not be asked: true whether the subscription renews or ends. */
+  unknownState: string;
+  /** Of two subscriptions, one is set to end. Carries {date}. */
+  oneEnding: string;
+  /** The cancellation may or may not have been taken. Never "nothing was changed". */
+  errorUnconfirmed: string;
 }
 
 export interface CancelSubscriptionCardProps {
@@ -42,6 +48,11 @@ export interface CancelSubscriptionCardProps {
   /** True when a cancellation is already scheduled; the card then explains
    *  rather than offers, so a second click cannot read as a second cancellation. */
   alreadyScheduled: boolean;
+  /** Paddle could not say whether it renews or ends. The button stays: a failed
+   *  read must never take the exit away. */
+  unknown?: boolean;
+  /** Formatted: the other of two subscriptions ends on this day, and the button is for the one that renews. */
+  oneEndsOn?: string | null;
 }
 
 /**
@@ -72,6 +83,8 @@ export function CancelSubscriptionCard({
   labels,
   accessUntil,
   alreadyScheduled,
+  unknown = false,
+  oneEndsOn = null,
 }: CancelSubscriptionCardProps) {
   const native = usePlatform() === 'native';
   const [open, setOpen] = useState(false);
@@ -93,7 +106,9 @@ export function CancelSubscriptionCard({
     try {
       response = await fetch('/api/account/subscription/cancel', { method: 'POST' });
     } catch {
-      setError(labels.errorFailed);
+      // The answer was lost, not the request: it may have been taken.
+      setReference(null);
+      setError(labels.errorUnconfirmed);
       setBusy(false);
       return;
     }
@@ -123,12 +138,12 @@ export function CancelSubscriptionCard({
     try {
       body = await response.json();
     } catch {
-      // Fall through to the generic message: an unreadable body is a total
-      // failure as far as anything we can honestly claim goes.
+      // Fall through: a body that is not the route's own (a gateway's page, a
+      // cut connection) says nothing about what Paddle did.
     }
 
     if (body.error === 'CancelElsewhere') {
-      // Checked FIRST. This is the only one of the three the customer has to act
+      // Checked FIRST. This is the only one the customer has to act
       // on somewhere else, and it must not be flattened into "try again".
       setError(labels.errorElsewhere);
     } else if (body.error === 'CancelPartial') {
@@ -138,8 +153,11 @@ export function CancelSubscriptionCard({
           .replace('{failed}', String(body.failed ?? 0))
           .replace('{total}', String(body.total ?? 0))
       );
-    } else {
+    } else if (body.error === 'CancelFailed' || body.error === 'Unauthorized') {
+      // The only two that prove nothing was changed.
       setError(labels.errorFailed);
+    } else {
+      setError(labels.errorUnconfirmed);
     }
     setReference(body.reference ?? null);
     setBusy(false);
@@ -158,6 +176,14 @@ export function CancelSubscriptionCard({
         </p>
       ) : (
         <>
+          {unknown && <p data-kf-sub-note="unknown" className="mb-2 text-sm font-medium text-foreground">{labels.unknownState}</p>}
+          {oneEndsOn && (
+            <p data-kf-sub-note="one-ending" className="mb-2 text-sm font-medium text-foreground">
+              {labels.oneEnding.split('{date}')[0]}
+              <bdi className="whitespace-nowrap">{oneEndsOn}</bdi>
+              {labels.oneEnding.split('{date}')[1]}
+            </p>
+          )}
           <p className="mb-2 text-sm text-foreground">{labels.description}</p>
           <p className="mb-1 text-xs text-muted-foreground">
             {labels.keepsAccess}

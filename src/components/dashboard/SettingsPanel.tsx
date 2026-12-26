@@ -29,6 +29,8 @@ export interface SettingsPanelProps {
   isPro: boolean;
   renewsOn: string | null;
   cancelsOn: string | null;
+  /** Paddle could not say whether it renews or ends: the day Pro is paid to. */
+  untilOn?: string | null;
   /** Pro from Paddle and from the App Store at once, neither set to end (src/lib/plans/account-plan.ts). */
   twoSubscriptions?: boolean;
   /** /pricing on the web; null inside the app. */
@@ -80,6 +82,7 @@ export function SettingsPanel({
   isPro,
   renewsOn,
   cancelsOn,
+  untilOn = null,
   twoSubscriptions = false,
   upgradeHref,
   locale,
@@ -128,6 +131,7 @@ export function SettingsPanel({
           isPro={isPro}
           renewsOn={renewsOn}
           cancelsOn={cancelsOn}
+          untilOn={untilOn}
           twoSubscriptions={twoSubscriptions}
           upgradeHref={upgradeHref}
         />

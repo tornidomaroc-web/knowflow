@@ -9,7 +9,7 @@ import { StudyReminderCard } from '@/components/reminder/StudyReminderCard'
 import { SignOutButton } from '@/components/layout/SignOutButton'
 import { studyReminderAllowed } from '@/lib/study-reminder'
 import { CancelSubscriptionCard } from '@/components/dashboard/CancelSubscriptionCard'
-import { readScheduledCancellation } from '@/lib/subscription/cancel'
+import { readPaddleLines } from '@/lib/subscription/state'
 import { deletionWouldCancelBilling } from '@/lib/subscription/billing-note'
 import { paddleClient } from '@/lib/paddle'
 import { Locale, useTranslation, resolveLocale } from '@/lib/i18n'
@@ -54,15 +54,15 @@ export default async function SettingsPage({
   // second thing that can drift. Register #70.
   //
   // THE DEGRADATION RULE IS PART OF THE DESIGN, not an accident of error
-  // handling: readScheduledCancellation never throws and returns null when
-  // Paddle is unreachable, so this page falls back to the plain entitlement and
-  // NEVER becomes an error page. A settings page that still shows a customer
-  // their email address is worth more than one that fails closed on a billing
-  // read. Only asked when the user is actually Pro; a free user has nothing
+  // handling: readPaddleLines never throws, waits 4 s at most, and answers
+  // `unknown` for a subscription Paddle could not tell it about, so this page
+  // says only what is true either way and NEVER becomes an error page. A
+  // settings page that still shows a customer their email address is worth more
+  // than one that fails closed on a billing read. Only asked when the user is actually Pro; a free user has nothing
   // scheduled and should not cost a Paddle round trip on every render.
-  const cancelsAt = askPaddle ? await readScheduledCancellation(supabase, paddleClient, user.id) : null
+  const paddle = askPaddle ? await readPaddleLines(supabase, paddleClient, user.id) : []
   // Which date each line prints, and whose it is (src/lib/plans/account-plan.ts).
-  const plan = accountPlan({ tier, sources, cancelsAt })
+  const plan = accountPlan({ tier, sources, paddle })
   const { isPro, appleOnly } = plan
   const written = (iso: string | null) => (iso ? formatDate(iso, safeLocale) : null)
 
@@ -87,6 +87,7 @@ export default async function SettingsPage({
       isPro={isPro}
       renewsOn={written(plan.renewsAt)}
       cancelsOn={written(plan.endsAt)}
+      untilOn={written(plan.untilAt)}
       twoSubscriptions={plan.twoSubscriptions}
       // Apple 3.1.1(a): inside the app the plan card is status only. The
       // platform is read from this request (src/lib/platform.ts), which also
@@ -133,7 +134,9 @@ export default async function SettingsPage({
             <CancelSubscriptionCard
               labels={withSupportEmail(s.cancelSubscription)}
               accessUntil={written(plan.paddleUntil)}
-              alreadyScheduled={Boolean(cancelsAt)}
+              alreadyScheduled={plan.paddleState === 'ends'}
+              unknown={plan.paddleState === 'unknown'}
+              oneEndsOn={written(plan.oneEndsAt)}
             />
             {/* Pro from both sources: the Paddle card for Paddle's part, the
                 App Store's for Apple's. Paddle-only renders exactly as before. */}

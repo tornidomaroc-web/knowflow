@@ -48,6 +48,8 @@ export interface PlanCardProps {
   /** Paddle's dates, already written out; at most one is set (src/lib/plans/account-plan.ts). */
   renewsOn: string | null;
   cancelsOn: string | null;
+  /** Paddle could not say whether it renews or ends. */
+  untilOn?: string | null;
   twoSubscriptions: boolean;
   /** /pricing, on the web only. */
   upgradeHref: string | null;
@@ -63,7 +65,7 @@ export interface PlanCardProps {
  * paywall's and the pricing page's own, read from the dictionaries here so
  * that no caller can hand in another one.
  */
-export function PlanCard({ locale, surface, isPro, renewsOn, cancelsOn, twoSubscriptions, upgradeHref }: PlanCardProps) {
+export function PlanCard({ locale, surface, isPro, renewsOn, cancelsOn, untilOn = null, twoSubscriptions, upgradeHref }: PlanCardProps) {
   const t = useTranslation(locale);
   const s = t.dashboard.settings;
   const iap = t.dashboard.iap;
@@ -79,6 +81,8 @@ export function PlanCard({ locale, surface, isPro, renewsOn, cancelsOn, twoSubsc
           <p data-kf-plan-date="ends" className="mt-0.5 text-sm font-semibold">{s.cancels} {cancelsOn}</p>
         ) : renewsOn ? (
           <p data-kf-plan-date="renews" className="mt-0.5 text-sm font-semibold">{s.renews} {renewsOn}</p>
+        ) : untilOn ? (
+          <p data-kf-plan-date="until" className="mt-0.5 text-sm font-semibold">{s.cancelSubscription.keepsAccess} {untilOn}</p>
         ) : null}
         {twoSubscriptions && !plain && <p data-kf-plan-two="" className="mt-0.5 text-sm font-semibold">{s.twoSubscriptions}</p>}
         <p className={cn('mt-1 text-sm font-medium', MUTED)}><LatinText text={s.proPlanDesc} /></p>

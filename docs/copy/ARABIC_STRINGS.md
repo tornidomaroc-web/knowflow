@@ -1,7 +1,7 @@
 # Every Arabic UI string, by screen
 
-Generated 2026-12-24 by `scripts/export-arabic-strings.mjs` from
-`src/lib/i18n/locales/ar.ts` and `en.ts`. **644 Arabic strings.**
+Generated 2026-12-26 by `scripts/export-arabic-strings.mjs` from
+`src/lib/i18n/locales/ar.ts` and `en.ts`. **647 Arabic strings.**
 
 How to use it: rewrite the Arabic column in a friendly voice for young
 students; keep every `{placeholder}` exactly as it is (it is filled by the
@@ -630,6 +630,9 @@ file is not read by the app.
 | `dashboard.settings.cancelSubscription.errorPartial` | نجح جزء من العملية فقط. {scheduled} من {total} اشتراكات ستنتهي، لكن {failed} لم يُلغَ وما زال يُحتسب عليك. جرّب مرة أخرى لإلغاء الباقي. وإن فشل مرة أخرى فراسلنا على {email} واذكر الرقم المرجعي أدناه. | Only part of it worked. {scheduled} of {total} subscriptions are now set to end, but {failed} could not be cancelled and is still billing. Please try again to cancel the rest. If it fails again, email {email} with the reference below. |
 | `dashboard.settings.cancelSubscription.reference` | الرقم المرجعي: | Reference: |
 | `dashboard.settings.cancelSubscription.errorElsewhere` | اشتريت جزءًا من اشتراكك خارج هذا التطبيق، فلا يمكن إلغاؤه من هنا. ألغِه من المكان الذي اشتريته منه. أما ما أمكننا إلغاؤه هنا فسينتهي. | Part of your subscription was purchased outside this app, so it cannot be cancelled here. Please cancel it where you bought it. Anything we could cancel here has already been set to end. |
+| `dashboard.settings.cancelSubscription.unknownState` | تعذّر علينا التحقق من اشتراكك الآن. إن كنت قد ألغيته من قبل فهو ما زال ملغى. | We could not check your subscription just now. If you already cancelled it, it stays cancelled. |
+| `dashboard.settings.cancelSubscription.oneEnding` | ينتهي أحد اشتراكيك في {date}، أما الآخر فما زال يتجدد. | One of your two subscriptions ends on {date}. The other one still renews. |
+| `dashboard.settings.cancelSubscription.errorUnconfirmed` | لم نتمكن من تأكيد التغيير. أعد تحميل الصفحة بعد قليل لترى حالة اشتراكك. | We could not confirm the change. Reload the page in a moment to see your subscription. |
 | `dashboard.settings.deleteAccount.heading` | حذف الحساب | Delete account |
 | `dashboard.settings.deleteAccount.description` | احذف حسابك وكل ما فيه نهائيًا. | Permanently delete your account and everything in it. |
 | `dashboard.settings.deleteAccount.permanentWarning` | لا يمكن التراجع عن هذا. لا توجد مهلة، ولا يمكن استرجاع أي شيء بعده. | This cannot be undone. There is no grace period, and nothing can be restored afterwards. |

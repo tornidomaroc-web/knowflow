@@ -19,6 +19,7 @@ import { AiConsentProvider } from '@/components/ai-consent/AiConsentProvider'
 import { AiConsentCard } from '@/components/ai-consent/AiConsentCard'
 import { consentSignIn } from '@/lib/consent-events'
 import { accountPlan } from '@/lib/plans/account-plan'
+import type { PaddleLine } from '@/lib/subscription/state'
 import { AppStoreDeleteNote, AppStoreManageCard } from '@/components/iap/AppStoreManage'
 
 /**
@@ -39,8 +40,10 @@ import { AppStoreDeleteNote, AppStoreManageCard } from '@/components/iap/AppStor
  * cancel card; R2: the delete card's App Store line), on every shell.
  *
  * The account page (2026-12-23): `?plan=cancelling` is Paddle Pro set to end,
- * `?plan=both` Pro from Paddle and the App Store at once; the plan goes through
- * the page's own accountPlan(). The AI permission card is drawn as given.
+ * `?plan=both` Pro from Paddle and the App Store at once; `unknown` is a Paddle
+ * that did not answer, `two` one of two Paddle subscriptions set to end, and the
+ * rest are in PADDLE below; the plan goes through the page's own accountPlan().
+ * The AI permission card is drawn as given.
  * `?iap=live` mounts shell 2's provider as the dashboard layout does, so the
  * offer follows the real plugin (design-c check 63).
  *
@@ -54,6 +57,20 @@ import { AppStoreDeleteNote, AppStoreManageCard } from '@/components/iap/AppStor
 export const metadata: Metadata = {
   title: 'Settings: design preview',
   robots: { index: false, follow: false },
+}
+
+const DAY = '2026-10-25T00:00:00Z'
+const EARLIER = '2026-10-10T00:00:00Z'
+/** What Paddle says of each subscription, by `?plan=`. Not here: no Paddle part. */
+const PADDLE: Record<string, PaddleLine[]> = {
+  pro: [{ state: 'renews', paidUntil: DAY }],
+  cancelling: [{ state: 'ends', paidUntil: DAY }],
+  both: [{ state: 'renews', paidUntil: DAY }],
+  unknown: [{ state: 'unknown', paidUntil: DAY }],
+  two: [{ state: 'ends', paidUntil: EARLIER }, { state: 'renews', paidUntil: DAY }],
+  'two-renew': [{ state: 'renews', paidUntil: EARLIER }, { state: 'renews', paidUntil: DAY }],
+  'two-end': [{ state: 'ends', paidUntil: EARLIER }, { state: 'ends', paidUntil: DAY }],
+  'both-unknown': [{ state: 'unknown', paidUntil: DAY }],
 }
 
 export function generateStaticParams() {
@@ -78,13 +95,13 @@ export default async function SettingsPreview({
   const { plan, platform, theme, reminder, account, delete: deleteView, iap: rawIap } = await searchParams
   const appleAccount = account === 'apple'
   const deleteState = deleteView === 'open' ? 'open' : deleteView === 'fallback' ? 'apple-fallback' : deleteView === 'done' ? 'apple-done' : undefined
-  const paddle = plan === 'pro' || plan === 'cancelling' || plan === 'both'
-  const apple = plan === 'apple' || plan === 'both'
-  const paddleEndsAt = '2026-10-25T00:00:00Z'
+  const lines = PADDLE[plan] ?? []
+  const paddle = lines.length > 0
+  const apple = plan === 'apple' || plan === 'both' || plan === 'both-unknown'
   const view = accountPlan({
     tier: paddle || apple ? 'pro' : 'free',
-    sources: { paddle, apple, paddleEndsAt: paddle ? paddleEndsAt : null },
-    cancelsAt: plan === 'cancelling' ? paddleEndsAt : null,
+    sources: { paddle, apple, paddleEndsAt: paddle ? DAY : null },
+    paddle: lines,
   })
   const { isPro } = view
   const written = (iso: string | null) => (iso ? formatDate(iso, safeLocale) : null)
@@ -133,6 +150,7 @@ export default async function SettingsPreview({
           isPro={isPro}
           renewsOn={written(view.renewsAt)}
           cancelsOn={written(view.endsAt)}
+          untilOn={written(view.untilAt)}
           twoSubscriptions={view.twoSubscriptions}
           upgradeHref={native ? null : `/${safeLocale}/pricing`}
           locale={safeLocale}
@@ -163,7 +181,7 @@ export default async function SettingsPreview({
           subscriptionCard={
             isPro ? (
               <>
-                {paddle ? <CancelSubscriptionCard labels={withSupportEmail(s.cancelSubscription)} accessUntil={written(view.paddleUntil)} alreadyScheduled={plan === 'cancelling'} /> : null}
+                {paddle ? <CancelSubscriptionCard labels={withSupportEmail(s.cancelSubscription)} accessUntil={written(view.paddleUntil)} alreadyScheduled={view.paddleState === 'ends'} unknown={view.paddleState === 'unknown'} oneEndsOn={written(view.oneEndsAt)} /> : null}
                 {apple ? <AppStoreManageCard labels={t.dashboard.iap} /> : null}
               </>
             ) : null
