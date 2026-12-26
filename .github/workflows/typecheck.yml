@@ -606,9 +606,10 @@ jobs:
 
       # Item 4i, PR 3: store_setup.py's screenshots mode for 1.1.1, offline (no
       # network, no key): the 48 planned uploads (4 locales x 2 display types
-      # x 6 files), only 02 and 05 replaced over the 1.1 set (56 writes),
-      # a resumed half-done set, old images deleted only after the
-      # new ones are COMPLETE, and every refusal on its planted case (1.0,
+      # x 6 files), all six replaced over what Apple held on 2026-12-25 (152
+      # writes, no set over 10 images after any write), a run cut before each
+      # write and finished by the next, a resumed half-done set, old images
+      # deleted only after the new ones are COMPLETE, and every refusal on its planted case (1.0,
       # 1.0.1, 1.1, 1.1.2 and 1.2 by name before the auth file, READY_FOR_SALE, wrong pixel
       # size, missing or extra file, unknown display type, a full set).
       - name: Verify the App Store 1.1.1 screenshots upload plan and its refusals (offline, item 4i)

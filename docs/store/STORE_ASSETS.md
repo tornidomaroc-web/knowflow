@@ -124,27 +124,34 @@ per language, no alpha.
 
 The offline proof of steps 4 and 5 is `scripts/asc/verify_screens_1_1.py` (typecheck). It runs on fixtures, never on Apple.
 
-**iOS 1.1.1 (2026-12-25): 02 and 05 retaken, everything else as in 1.1.** The
-subject page and Ask changed after the 1.1 capture, so those two were captured
-again (run 51858200851, live site at `6de725e`), with the same captions file and the
-same frame. The set is `docs/store/screenshots-designed/1.1.1/` (raw captures in
-`docs/store/screenshots-1.1.1/`); its other 16 framed pictures are the 1.1 files
-byte for byte, and `store-shots.yml` checks that. The 1.1 folder stays the record
-of what 1.1 shows.
+**iOS 1.1.1 (2026-12-26): all six retaken.** The subject page and Ask changed
+after the 1.1 capture, and several 1.1 pictures show "36 to 38 ATP", a disputed
+figure; the capture now uses the note on DNA instead (#418). One capture on the live site
+(run 51887956202, `97a9065`) took the six screens in both languages, with the
+same captions file and the same frame. The set is
+`docs/store/screenshots-designed/1.1.1/` (raw captures in
+`docs/store/screenshots-1.1.1/`), byte for byte that run's files. None of its
+pictures is a 1.1 file, and `store-shots.yml` checks that. The 1.1 folder stays
+the record of what 1.1 shows.
 
-The same run captured the four kept screens too, compared by eye with the 1.1 raw
-files: 01, 04 and 06 show the same screen, 4 to 12 points higher (01 also has a later
-"last asked" date). In 03 the scan sheet is the same and only the dimmed subject
-header behind it is the older one. The owner's choice was 02 and 05 only.
+The six are taken together because the counters must agree: 01, 02 and 03 show
+Biology with 2 materials, 2 summarised and 2 quizzed. Do not swap in one picture
+from another run.
 
 - `asc-store-setup` `mode=screenshots` now writes **version 1.1.1 only**, from
   that folder (`SHOT_SETS` in `store_setup.py`). Every other version is refused
   by name, before the key. A new version needs its own line there.
 - On 2026-12-25 version 1.1.1 held the 48 pictures of 1.1 (run 51819257365:
   every checksum equal to the repository's file). The dry run from main must
-  therefore print **exactly 56 writes** (8 sets: 02 and 05 uploaded, the two old
-  ones deleted after the new ones are COMPLETE, the order set). Any other number:
-  stop.
+  therefore end with **exactly "152 write(s) printed, none sent"**: 8 sets x 19
+  (6 reserved, 6 committed, 6 old ones deleted, 1 order). Any other number: stop.
+  The number is the script's own output on that state
+  (`verify_screens_1_1.py`, case `live`).
+- Apple allows 10 pictures per set, and each set holds 6 old ones. So the script
+  uploads 01 to 04 (10 in the set), waits until they are COMPLETE, deletes the 6
+  old ones, uploads 05 and 06, then sets the order. A set never holds more than
+  10 pictures and never fewer than 4 finished ones. A run that stops halfway is
+  finished by running it again (case `cut`).
 - Submit 1.1.1 only after the live run's read-back has passed.
 - Apple deprecated these screenshot endpoints in favour of the App Asset Library
   (App Store Connect API 4.5.1 release notes, read 2026-12-25; no removal date).

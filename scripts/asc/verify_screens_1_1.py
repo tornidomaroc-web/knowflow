@@ -11,8 +11,15 @@ temporary file (store_setup.py --offline), every write is printed, none sent.
               uploaded, the right folder per locale (fr-FR English), the medium
               type first, every 1.0.1 image deleted only after phase A's wait,
               the set put in order 01..06, the types Apple holds printed.
-  copied      version 1.1.1 as App Store Connect made it from 1.1 (read
-              2026-12-25): only 02 and 05 replaced, 56 writes.
+  live        version 1.1.1 exactly as Apple held it on 2026-12-25 (LIVE, the
+              48 checksums printed by run 51819257365: the 1.1 pictures): all
+              six replaced in all 8 sets, WRITES_1_1_1 writes, and no set over
+              Apple's 10 images after any single write. This is the number the
+              real dry run must print.
+  cut         the live transport against a stand-in for Apple that keeps state
+              and answers 409 to an 11th image: the whole run, then a run cut
+              before each of its writes and started again, always ends with the
+              approved six and never empties or overfills a set.
   resume      a half-done en-US 6.9-inch set: kept, waited for, deleted now
               (FAILED), deleted later (old, on screen), uploaded (only what is
               missing).
@@ -24,7 +31,8 @@ temporary file (store_setup.py --offline), every write is printed, none sent.
               missing file, an extra file, an unknown display type, a full set
               (10 on screen: nothing may go before a new one is COMPLETE).
   teeth       the ordering check itself fails on a log whose delete comes
-              before the wait.
+              before the wait; the 10-image count on a log that uploads all
+              six before the deletes.
 
 Usage: python3 scripts/asc/verify_screens_1_1.py   (exit 1 on any failure)
 Standard library only.
@@ -52,6 +60,22 @@ OLD = {  # the 1.0.1 sets as App Store Connect copies them into a new version
     'en-US': ['01-subjects.png', '02-material.png', '03-summary.png', '04-quiz.png', '05-settings.png'],
     'en-GB': ['01-subjects.png', '02-material.png', '03-summary.png', '04-quiz.png', '05-settings.png'],
 }
+# What Apple held for version 1.1.1 on 2026-12-25 (run 51819257365, its final
+# read): display type and language -> the checksums of 01..06, all COMPLETE.
+# en-US, en-GB and fr-FR held the same six.
+LIVE = {
+    ('APP_IPHONE_61', 'ar'): ['4f152c89d244b89f8a4535bea3fa7581', 'fb64eb76a36ada8ac6a88a974192c513', 'a2a73baac32813c303360e76a10e9eba',
+                              '998bd031c9a3442dc4a69096d12c75d7', '8bc6938b6df3b48d3849262f487b8d9c', '8eadff1ee175ab1694a1e3bf4c166f89'],
+    ('APP_IPHONE_67', 'ar'): ['81da500034c7469cf70f725260b07bcb', 'e3b8e272c21d5a94a8f8c812767a56fc', 'ccd32749857296ca8b3e4b2064ce0eca',
+                              '0760e8a38f5dd26a750007ff5d84b687', 'd68ef1d17bbdfadf438d16fe2b2153cf', '540e5277fffb852670d1cc1b3844a323'],
+    ('APP_IPHONE_61', 'en'): ['cef5edf98fa52904ba27ca749a92603a', '526f0aad9ba829a2272c57c57bc187ae', '99753ce170f4a5422ce6110ed6961d11',
+                              '179dc72e9c173098dc4e567c5e24622d', '9a54415bc57b31fa7375dd7ea8d50c78', '9268254f7e44ecbbdb076cbdd1049c06'],
+    ('APP_IPHONE_67', 'en'): ['521637db555b2df38f270639ea216eba', '152363f469de8a2279932a058d50c800', 'a47e61088e1fa1f607e206d8e89d7127',
+                              '1001bc0757deb5d310c06f5813572222', '3a3e96ad7ebe21943d3d92d5f76d3877', 'f2e050f1dd2fcc65c1b0c109db248fbc'],
+}
+# The writes the dry run on that state prints, read from the script's own
+# output: per set 6 uploads x 2 (reserve, commit) + 6 deletes + 1 order = 19.
+WRITES_1_1_1 = 152
 fails = 0
 
 
@@ -145,6 +169,115 @@ def order_ok(log):
     return problems
 
 
+def live_sets():
+    """LIVE as fixtures(): locale -> its sets."""
+    return {l: [(d, f'SET-{d}-{l}', [shot(f'OLD-{d}-{l}-{n}', n, c) for n, c in zip(ss.SHOT_NAMES, LIVE[(d, FOLDER[l])])])
+                for d, _, _ in ss.SHOT_TYPES] for l in LOCALES}
+
+
+def set_counts(log, start):
+    """Replays a printed plan write by write: {set id: (fewest, most)} images it
+    holds at any moment, a reserved image counted from its reservation."""
+    now, owner = {}, {}
+    for sid, ids in start.items():
+        now[sid] = len(ids)
+        owner.update({i: sid for i in ids})
+    seen = {sid: (n, n) for sid, n in now.items()}
+    for l in log:
+        m = re.match(r'WOULD POST /v1/appScreenshots (\{.*)', l)
+        d = re.match(r'WOULD DELETE /v1/appScreenshots/(\S+)', l)
+        if m:
+            sid = json.loads(m.group(1))['data']['relationships']['appScreenshotSet']['data']['id']
+            now[sid] = now.get(sid, 0) + 1
+        elif d:
+            sid = owner[d.group(1)]
+            now[sid] -= 1
+        else:
+            continue
+        lo, hi = seen.get(sid, (now[sid], now[sid]))
+        seen[sid] = (min(lo, now[sid]), max(hi, now[sid]))
+    return seen
+
+
+class Cut(Exception):
+    pass
+
+
+class FakeApple(ss.Api):
+    """A stand-in for Apple that keeps state: the LIVE sets, the 10-image limit
+    (409), an image COMPLETE only when polled after its commit. No network:
+    call() never leaves this class. `cut` stops the run before that write;
+    `stuck`: Apple never finishes an image, so the script's own wait runs out."""
+
+    def __init__(self):
+        super().__init__('offline')
+        self.transport, self.cut, self.n, self.stuck = 'live', None, 0, False
+        self.fx = json.loads(json.dumps(fixtures(sets=live_sets())))
+        self.most, self.fewest = {}, {}
+
+    def lists(self):
+        return {k.split('/')[3]: v['data'] for k, v in self.fx.items() if k.endswith('/appScreenshots')}
+
+    def call(self, method, path, body=None):
+        path = path.split('?', 1)[0]
+        lists, sid = self.lists(), (path.split('/') + [''])[3]
+        if method == 'GET':
+            if path in self.fx:
+                return 200, json.loads(json.dumps(self.fx[path]))
+            g = next(g for gs in lists.values() for g in gs if g['id'] == sid)
+            if g['attributes']['assetDeliveryState']['state'] == 'UPLOAD_COMPLETE' and not self.stuck:
+                g['attributes']['assetDeliveryState']['state'] = 'COMPLETE'
+            return 200, {'data': json.loads(json.dumps(g))}
+        if self.writes == self.cut:
+            raise Cut()
+        self.writes += 1
+        code, out = 200, {}
+        if method == 'POST' and path == '/v1/appScreenshots':
+            to = lists[body['data']['relationships']['appScreenshotSet']['data']['id']]
+            if len(to) >= 10:
+                return 409, {'errors': [{'status': '409', 'code': 'TOO_MANY', 'title': 'more than 10 images'}]}
+            self.n += 1
+            to.append(shot(f'NEW-{self.n}', body['data']['attributes']['fileName'], None, 'AWAITING_UPLOAD'))
+            code, out = 201, {'data': {'id': f'NEW-{self.n}', 'attributes': {}}}
+        elif method == 'PATCH' and path.endswith('/relationships/appScreenshots'):
+            order = [x['id'] for x in body['data']]
+            assert sorted(order) == sorted(g['id'] for g in lists[sid]), 'the order names other images than the set holds'
+            lists[sid].sort(key=lambda g: order.index(g['id']))
+        elif method == 'PATCH':
+            g = next(g for gs in lists.values() for g in gs if g['id'] == sid)
+            g['attributes'].update(sourceFileChecksum=body['data']['attributes']['sourceFileChecksum'], assetDeliveryState={'state': 'UPLOAD_COMPLETE', 'errors': []})
+        elif method == 'DELETE':
+            gs = next(gs for gs in lists.values() if any(g['id'] == sid for g in gs))
+            gs[:] = [g for g in gs if g['id'] != sid]
+            code = 204
+        else:
+            raise AssertionError(f'{method} {path}: not a write this mode makes on the LIVE sets')
+        for k, gs in lists.items():
+            self.most[k] = max(self.most.get(k, 0), len(gs))
+            done = sum(ss.shot_state(g)[2] == 'COMPLETE' for g in gs)
+            self.fewest[k] = min(self.fewest.get(k, 99), done)
+        return code, out
+
+
+def live_run(api, cut=None):
+    """The mode's live path on FakeApple: 'cut', None (passed) or the refusal."""
+    saved = (ss.VERSION, ss.put_parts, ss.SLEEP, ss.NOW)
+    clock = [0]
+    ss.VERSION, ss.put_parts, ss.NOW = '1.1.1', (lambda f, ops: 1), (lambda: clock[0])
+    ss.SLEEP = lambda s: clock.__setitem__(0, clock[0] + s)
+    api.cut, api.writes = cut, 0
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            ss.screenshots(api, APP)
+    except Cut:
+        return 'cut'
+    except ss.Failed as e:
+        return str(e)
+    finally:
+        ss.VERSION, ss.put_parts, ss.SLEEP, ss.NOW = saved
+    return None
+
+
 def main():
     sys.stdout.reconfigure(encoding='utf-8')
     work = tempfile.mkdtemp(prefix='kf-asc-')
@@ -181,13 +314,50 @@ def main():
         ok(writes == expect, f'{writes} writes printed, {expect} expected (61: set + 6x2 + order per locale; 67: 6x2 + 5 deletes + order, fr-FR set + 6x2 + order)')
         ok(any(x.startswith(f'{expect} write(s) printed, none sent') for x in log), 'the run ends "none sent"')
 
-        # ---------------------------------------------------------- copied
-        print('== copied: version 1.1.1 holding the 1.1 sets')
-        old = lambda size, f: [shot(f'OLD-{size}-{f}-{n}', n, ss.md5(os.path.join(ss.SHOTS, '1.1', size, f, n))) for n in ss.SHOT_NAMES]
-        err, log, writes = run(fixtures(sets={l: [(d, f'SET-{d}-{l}', old(size, FOLDER[l])) for d, size, _ in ss.SHOT_TYPES] for l in LOCALES}))
-        ups = {x.split()[1] for x in log if x.startswith('  upload')}
-        ok(err is None and ups == {'02-material.png', '05-ask.png'} and writes == 56, f'only 02 and 05 replaced: {sorted(ups)}, {writes} writes, 56 expected (8 sets x (2x2 + 2 deletes + order))')
-        ok(order_ok(log) == [], 'every old 02 and 05 deleted after its phase A wait')
+        # ---------------------------------------------------------- live
+        print('== live: version 1.1.1 as Apple held it on 2026-12-25 (run 51819257365)')
+        for d, size, _ in ss.SHOT_TYPES:
+            for f in ('ar', 'en'):
+                ok(LIVE[(d, f)] == [ss.md5(os.path.join(ss.SHOTS, '1.1', size, f, n)) for n in ss.SHOT_NAMES], f'Apple\'s {d} {f} checksums are the committed 1.1 pictures')
+        err, log, writes = run(fixtures(sets=live_sets()))
+        ups = [x.split()[1] for x in log if x.startswith('  upload')]
+        dels = [x for x in log if x.startswith('WOULD DELETE')]
+        ok(err is None and all(ups.count(n) == 8 for n in ss.SHOT_NAMES) and len(ups) == 48 and len(dels) == 48, f'all six replaced in all 8 sets: {len(ups)} uploads, {len(dels)} deletes ({err})')
+        ok(writes == WRITES_1_1_1, f'{writes} writes, {WRITES_1_1_1} expected')
+        ok(any(x.startswith(f'{WRITES_1_1_1} write(s) printed, none sent') for x in log), f'the dry run ends "{WRITES_1_1_1} write(s) printed, none sent"')
+        ok(order_ok(log) == [], f'every old image deleted after its phase A wait: {order_ok(log) or "yes"}')
+        counts = set_counts(log, {sid: [g['id'] for g in shots] for sets in live_sets().values() for _, sid, shots in sets})
+        ok(len(counts) == 8 and all(c == (4, 10) for c in counts.values()), 'images per set, after every single write: '
+           + ', '.join(f'{sid[4:]} {lo} to {hi}' for sid, (lo, hi) in sorted(counts.items())) + f' (Apple allows {ss.SET_MAX})')
+
+        # ---------------------------------------------------------- cut
+        print('== cut: the live path on a stand-in for Apple, whole, then stopped before each write and run again')
+        md5, memo = ss.md5, {}
+        ss.md5 = lambda p: memo.get(p) or memo.setdefault(p, md5(p))
+        final = {f'SET-{d}-{l}': [(n, ss.md5(os.path.join(ss.SHOTS, '1.1.1', size, FOLDER[l], n)), 'COMPLETE') for n in ss.SHOT_NAMES]
+                 for d, size, _ in ss.SHOT_TYPES for l in LOCALES}
+        try:
+            api = FakeApple()
+            err = live_run(api)
+            ok(err is None and api.writes == WRITES_1_1_1 and {k: ss.held(v) for k, v in api.lists().items()} == final, f'the whole run: {api.writes} writes, every set holds the approved six ({err})')
+            ok(max(api.most.values()) == 10 and min(api.fewest.values()) == 4, f'most images in a set {max(api.most.values())}, fewest finished ones on screen {min(api.fewest.values())}')
+            bad = []
+            for k in range(WRITES_1_1_1):
+                api = FakeApple()
+                first = live_run(api, cut=k)
+                again = live_run(api)
+                if first != 'cut' or again is not None or {i: ss.held(v) for i, v in api.lists().items()} != final or max(api.most.values()) > 10 or min(api.fewest.values()) < 1:
+                    bad.append(f'before write {k + 1}: {first}, then {again}')
+            ok(bad == [], f'{WRITES_1_1_1} cuts, each finished by one more run: {len(bad)} failed' + (f', first {bad[0]}' if bad else ''))
+            api = FakeApple()
+            api.stuck = True
+            first = live_run(api)
+            api.stuck = False
+            again = live_run(api)
+            ok('still processing after' in (first or '') and again is None and {i: ss.held(v) for i, v in api.lists().items()} == final and max(api.most.values()) == 10,
+               f'the 15-minute wait runs out in phase A (sets of 10), the next run finishes: {again}')
+        finally:
+            ss.md5 = md5
 
         # ---------------------------------------------------------- resume
         print('== resume: a half-done en-US 6.9-inch set')
@@ -260,6 +430,8 @@ def main():
         bad = ['== APP_IPHONE_61 (1206x2622)', 'WOULD wait up to 900 s together (APP_IPHONE_61 phase A) for: x',
                '== APP_IPHONE_67 (1320x2868)', 'WOULD DELETE /v1/appScreenshots/en-US-OLD-1', 'WOULD wait up to 900 s together (APP_IPHONE_67 phase A) for: y']
         ok(order_ok(bad) != [], f'a delete before the phase A wait is caught: {order_ok(bad)}')
+        post = 'WOULD POST /v1/appScreenshots ' + json.dumps({'data': {'relationships': {'appScreenshotSet': {'data': {'id': 'S'}}}}})
+        ok(set_counts([post] * 6, {'S': list('abcdef')}) == {'S': (6, 12)}, 'six uploads before the deletes are counted as 12, over the limit')
     finally:
         shutil.rmtree(work, ignore_errors=True)
     print(f'\n{fails} failure(s)')

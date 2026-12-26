@@ -28,7 +28,7 @@
  * --set, or --set 1.0.1) is drawn by the code below exactly as before, so its
  * committed PNGs still match their fresh renders.
  * `--set 1.1.1` is the same frame and the same captions over the raw captures
- * of docs/store/screenshots-1.1.1 (02 and 05 retaken, the rest copied from 1.1).
+ * of docs/store/screenshots-1.1.1 (all six retaken by run 51887956202).
  *   --layout-test  the screen shows a STAND-IN: an old 1.0.1 raw capture
  *                  (frame-1.1.mjs STAND_IN). Only to test the frame; such a
  *                  render shows the old app and is never the 1.1 set, so it

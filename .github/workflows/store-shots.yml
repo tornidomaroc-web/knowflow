@@ -198,10 +198,11 @@ jobs:
           done
           python3 scripts/store-shots/match_fresh.py "$framed" "$RUNNER_TEMP/v11-fresh" --expect 24
 
-      # iOS 1.1.1: the same frame and captions, with 02 and 05 retaken. The set
-      # is complete, every other picture is the 1.1 file byte for byte, 02 and
-      # 05 are not, and the 24 framed PNGs are the script's own output.
-      - name: 1.1.1 committed set, only 02 and 05 differ from 1.1, and it matches a fresh render at both sizes
+      # iOS 1.1.1: the same frame and captions, all six screens retaken (run
+      # 51887956202). The set is complete, no picture is a 1.1 file (one left
+      # behind would show other counters than the rest), and the 24 framed PNGs
+      # are the script's own output.
+      - name: 1.1.1 committed set, all six differ from 1.1, and it matches a fresh render at both sizes
         env:
           CHROME: google-chrome
         run: |
@@ -213,9 +214,9 @@ jobs:
           bad=0
           compare() {
             for f in $(cd "$1" && find . -name '*.png' | sort); do
-              same=no; if cmp -s "$1/$f" "$2/$f"; then same=yes; fi
-              case "$f" in */02-material.png|*/05-ask.png) want=no;; *) want=yes;; esac
-              if [ "$same" = "$want" ]; then echo "ok   $2/$f: identical to 1.1: $same"; else echo "FAIL $2/$f: identical to 1.1: $same, expected $want"; bad=1; fi
+              if [ ! -f "$2/$f" ]; then echo "FAIL $2/$f: missing"; bad=1
+              elif cmp -s "$1/$f" "$2/$f"; then echo "FAIL $2/$f: still the 1.1 picture"; bad=1
+              else echo "ok   $2/$f: retaken, not the 1.1 picture"; fi
             done
           }
           compare "$old" "$framed"; compare "$oldraw" "$raw"
