@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { LatinText } from '@/components/ui/LatinText';
 import { ClayStar } from '@/components/clay/ClayIcons';
 import { useTranslation, type Locale } from '@/lib/i18n';
+import { proFullFilesADay } from '@/lib/daily-caps';
 import { planFigures } from '@/lib/plans/plan-figures';
 import { UntilPaid } from '@/components/iap/WebOffer';
 import { cn } from '@/lib/utils';
@@ -16,17 +17,6 @@ import { SeeProLink, StoreOffer } from './PlanCardStore';
  *   plain  build 8: no offer, and a Pro student sees the status lines alone.
  */
 export type PlanSurface = 'web' | 'store' | 'plain';
-
-/**
- * The rows, in the paywall's order. Summaries and quizzes are not here: Pro
- * does not raise them (src/lib/rate-limit.ts, 5 a day on both plans).
- */
-const ROWS = [
-  ['subjects', 'rowSubjects'],
-  ['materials', 'rowMaterials'],
-  ['questions', 'rowQuestions'],
-  ['uploads', 'rowUploads'],
-] as const;
 
 const MUTED = 'text-[color:var(--clay-ask-muted)]';
 const GOLD = 'text-[color:var(--accent)]';
@@ -70,6 +60,15 @@ export function PlanCard({ locale, surface, isPro, renewsOn, cancelsOn, untilOn 
   const s = t.dashboard.settings;
   const iap = t.dashboard.iap;
   const pro = planFigures('pro');
+  // The paywall's rows, in its order.
+  const rows = [
+    ['subjects', iap.rowSubjects],
+    ['materials', iap.rowMaterials],
+    ['questions', iap.rowQuestions],
+    ['uploads', iap.rowUploads],
+    ['summaries', t.pricing.rowSummaries],
+    ['quizzes', t.pricing.rowQuizzes],
+  ] as const;
 
   if (isPro) {
     const plain = surface === 'plain';
@@ -87,11 +86,11 @@ export function PlanCard({ locale, surface, isPro, renewsOn, cancelsOn, untilOn 
         {twoSubscriptions && !plain && <p data-kf-plan-two="" className="mt-0.5 text-sm font-semibold">{s.twoSubscriptions}</p>}
         <p className={cn('mt-1 text-sm font-medium', MUTED)}><LatinText text={s.proPlanDesc} /></p>
         {!plain && (
-          <ul className="mt-5 grid grid-cols-2 gap-x-6 gap-y-4 md:grid-cols-4">
-            {ROWS.map(([row, label]) => (
+          <ul className="mt-5 grid grid-cols-2 gap-x-6 gap-y-4 md:grid-cols-3">
+            {rows.map(([row, label]) => (
               <li key={row} className="flex flex-col">
                 <span data-kf-plan-pro={row} className="text-xl font-extrabold tabular-nums">{iap.upTo.split('{n}').join(String(pro[row]))}</span>
-                <span className={cn('text-[0.8125rem] font-medium', MUTED)}>{iap[label]}</span>
+                <span className={cn('text-[0.8125rem] font-medium', MUTED)}>{label}</span>
               </li>
             ))}
           </ul>
@@ -110,7 +109,7 @@ export function PlanCard({ locale, surface, isPro, renewsOn, cancelsOn, untilOn 
     <section data-kf-plan-card="offer" className={cn(CARD, 'md:grid md:grid-cols-2 md:grid-rows-[1fr_1fr] md:gap-x-8')}>
       <div className="md:col-start-1 md:row-start-1 md:self-end">
         <Title text={iap.title} />
-        <p className={cn('mt-2 text-sm font-medium', MUTED)}>{iap.lead}</p>
+        <p className={cn('mt-2 text-sm font-medium', MUTED)}>{iap.lead.split('{n}').join(String(proFullFilesADay()))}</p>
       </div>
       <table className="mt-4 w-full border-separate border-spacing-0 text-sm md:col-start-2 md:row-span-2 md:row-start-1 md:mt-0">
         <thead>
@@ -121,11 +120,11 @@ export function PlanCard({ locale, surface, isPro, renewsOn, cancelsOn, untilOn 
           </tr>
         </thead>
         <tbody>
-          {ROWS.map(([row, label], i) => (
+          {rows.map(([row, label], i) => (
             <tr key={row} data-kf-plan-row={row}>
-              <th scope="row" className="py-2.5 pe-2 text-start font-medium">{iap[label]}</th>
+              <th scope="row" className="py-2.5 pe-2 text-start font-medium">{label}</th>
               <td data-kf-plan-now={row} className={cn('text-center font-semibold tabular-nums', MUTED)}>{free[row]}</td>
-              <td data-kf-plan-pro={row} className={cn('bg-accent-subtle text-center text-lg font-extrabold tabular-nums', i === ROWS.length - 1 && 'rounded-b-[1rem]')}>{pro[row]}</td>
+              <td data-kf-plan-pro={row} className={cn('bg-accent-subtle text-center text-lg font-extrabold tabular-nums', i === rows.length - 1 && 'rounded-b-[1rem]')}>{pro[row]}</td>
             </tr>
           ))}
         </tbody>

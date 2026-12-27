@@ -10,6 +10,7 @@
  * Per the standing rule, tier is resolved ONLY through getEntitlement — never a
  * raw subscriptions read.
  */
+import { DAILY_CAPS } from '@/lib/daily-caps';
 import { getEntitlement } from '@/lib/entitlement';
 import { createClient } from '@/lib/supabase/server';
 import type { Tier } from '@/types';
@@ -33,55 +34,9 @@ import { summaryVerdict, unsavedTryNotCounted } from '@/lib/summary-allowance';
 // added to one list and forgotten in the other. Re-exported: callers import it here.
 export type UsageKind = LimitKind;
 
-/**
- * Daily caps per tier. Pro is FINITE on purpose — we never allow
- * unbounded inference/ingestion cost, even for paying users (same principle as
- * PRO_LIMITS in limits.ts). Tunable with real usage.
- *
- * `summary` and `quiz` are each a DEDICATED counter (own column, own cap): both
- * send a whole document to Claude, so they must be bounded independently of the
- * query cap and of each other, and must never drain a user's question quota (see
- * Phase 3 / Phase 4 in docs/PROGRESS.md). Free is deliberately low because each is
- * expensive; `quiz` mirrors `summary`.
- */
-// EXPORTED so the student home can print the same ceilings this limiter
-// enforces. Restating the numbers in the UI is how copy and enforcement drift
-// apart — register #1 records that exact failure for the limit messages.
-//
-// THE PRICE THESE ARE SET AGAINST: Pro is 9.99 USD a month, one price for every
-// country (2026-11-13). Paddle keeps 5% + 0.50 USD of each payment, so a month
-// nets about 8.99 USD before any sales tax that comes out of the same 9.99.
-// Unit costs are the measured ones (#94, one 13,421-character Arabic document).
-//
-// `pro.query` (register #80(b)): 25 a day. At $0.005622 a question that is $4.22
-// per 30 days. It was 2,000 ($337). `enforceLimit` counts every question, so
-// keeping one conversation open does not get past it
-// (scripts/verify-pro-question-cap.mjs), and neither does opening many: there
-// is no monthly cap on conversations. A question that ended with no answer is
-// given back (src/lib/question-count-server.ts).
-//
-// `pro.summary` and `pro.quiz` (register #80(b)): 5 and 5, EQUAL to Free's.
-// A quiz is $0.014168 (measured). A summary was $0.015891 on Haiku 4.5 and is
-// about $0.0021 on claude-haiku-5-5, the model /api/summarize sends since big
-// item 7 PR 3 (the same measured document re-priced on that card at the study's
-// 1.3x token factor, not re-measured on production). So the two together are
-// about $2.44 per 30 days, down from $4.51 (they were 100 and 100, $90). With the
-// questions, a Pro month at every model limit is about $6.66 at that document's
-// size, against the 8.99 USD net (scripts/verify-pro-summary-quiz-caps.mjs).
-//
-// `pro.upload` (fix/ai-cost-caps): 20 a day, was 500. An upload's cost is its
-// Voyage AI embedding, which grows with the file's text: about $0.0013 for the
-// #94 document (estimated at 2 characters a token, not measured), about $0.18 for the largest text one file may hold
-// (MAX_CONVERTED_CHARS in services/ingestion/main.py: 4,194,304 characters,
-// measured on production as about a million Voyage tokens). At 20 a day that
-// is $0.78 to $108 per 30 days; at 500 it was $20 to $2,700. The attempt
-// ceiling is 20 + FAILED_UPLOAD_ALLOWANCE = 25 (src/lib/upload-allowance.ts).
-// The per-file cap bounds one file, not a month: the top of that range is still
-// over the price, and the monthly spend allowance is the PR that closes it.
-export const DAILY_CAPS: Record<Tier, Record<UsageKind, number>> = {
-  free: { query: 10, upload: 5, summary: 5, quiz: 5 },
-  pro: { query: 25, upload: 20, summary: 5, quiz: 5 },
-};
+// The caps themselves, with the reasons for each, are in src/lib/daily-caps.ts,
+// which the browser can read as well. Re-exported: server code imports them here.
+export { DAILY_CAPS };
 
 
 /**
@@ -213,6 +168,8 @@ export async function enforceLimit(
     // A refused question is not a question asked. Left on the counter it would
     // sit above the cap, and a place given back later would be eaten by it.
     if (kind === 'query') await giveBackQuestion(userId, day);
+    // Nor is a refused quiz a quiz made: Pro bought the same day must find its 20.
+    if (kind === 'quiz') await giveBackQuestion(userId, day, 'quiz_count');
     return dailyDenial();
   }
 

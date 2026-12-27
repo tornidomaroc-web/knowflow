@@ -1,6 +1,6 @@
 # Every Arabic UI string, by screen
 
-Generated 2026-12-26 by `scripts/export-arabic-strings.mjs` from
+Generated 2026-12-27 by `scripts/export-arabic-strings.mjs` from
 `src/lib/i18n/locales/ar.ts` and `en.ts`. **655 Arabic strings.**
 
 How to use it: rewrite the Arabic column in a friendly voice for young
@@ -165,7 +165,7 @@ file is not read by the app.
 | `landing2.mistakes.days[2]` | 7 أيام | 7 days |
 | `landing2.mistakes.days[3]` | 14 يومًا | 14 days |
 | `landing2.plans.title` | ابدأ مجانًا، وانتقل إلى الاحترافي حين تحتاج إلى أكثر | Start free, and go Pro when you need more |
-| `landing2.plans.note` | في الخطتين: حتى 5 ملخصات و5 اختبارات يوميًا، مع حد لاستخدام الذكاء الاصطناعي خلال أي 30 يومًا. | On both plans: up to 5 summaries and 5 quizzes a day, with a limit on AI use over any 30 days. |
+| `landing2.plans.note` | في الخطتين حدّ لاستخدام الذكاء الاصطناعي خلال أي 30 يومًا. | Both plans have a limit on AI use over any 30 days. |
 | `landing2.plans.link` | قارن الخطتين | Compare the plans |
 | `landing2.doors.title` | ابدأ بدرسك القادم | Start with your next lesson |
 | `landing2.doors.iphoneTitle` | على iPhone | On iPhone |
@@ -697,7 +697,7 @@ file is not read by the app.
 | Key | العربية | English |
 |---|---|---|
 | `dashboard.iap.title` | KnowFlow الاحترافي | KnowFlow Pro |
-| `dashboard.iap.lead` | مساحة أكبر لدراستك. | More room for your studies. |
+| `dashboard.iap.lead` | حتى {n} ملفًا يوميًا، لكل ملف ملخصه واختباره. | Up to {n} files a day, each with its summary and its quiz. |
 | `dashboard.iap.givesHeading` | مع الاحترافي | With Pro |
 | `dashboard.iap.rowSubjects` | المواد | Subjects |
 | `dashboard.iap.rowMaterials` | ملفات كل مادة | Files per subject |
@@ -725,7 +725,7 @@ file is not read by the app.
 | `dashboard.iap.active` | الاحترافي مفعّل. | Pro is active. |
 | `dashboard.iap.manage` | الإدارة في App Store | Manage in the App Store |
 | `dashboard.iap.manageFailed` | تعذّر فتح App Store. افتح إعدادات iPhone، ثم اسمك، ثم الاشتراكات. | The App Store could not be opened. Open iPhone Settings, then your name, then Subscriptions. |
-| `dashboard.iap.offerBody` | مواد وملفات وأسئلة أكثر كل يوم. | More subjects, files and questions every day. |
+| `dashboard.iap.offerBody` | أسئلة وملخصات واختبارات أكثر كل يوم. | More questions, summaries and quizzes every day. |
 | `dashboard.iap.offerButton` | اطّلع على الاحترافي | See Pro |
 | `dashboard.iap.manageHeading` | الاشتراك | Subscription |
 | `dashboard.iap.manageApp` | يُدفع اشتراكك عبر App Store، ومن هناك تديره أو تلغيه. | Your subscription is billed by the App Store. Manage or cancel it there. |

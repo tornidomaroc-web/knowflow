@@ -159,11 +159,15 @@ jobs:
         run: node --experimental-strip-types scripts/verify-pro-question-cap.mjs
 
       # Register #80(b), the summary and quiz half. Drives the REAL /api/summarize and
-      # /api/quiz/generate handlers and the REAL enforceLimit with a Pro entitlement,
-      # six fresh documents each on one day; fails unless the 6th of each is refused
-      # with a 429 before any model call. A Free control (5, then a 429) keeps a
-      # harness that refuses nothing, or everything, from passing.
-      - name: Verify Pro stops at 5 summaries and 5 quizzes a day (register #80(b))
+      # /api/quiz/generate handlers, the REAL enforceLimit and the REAL entitlement
+      # read, 21 fresh documents of each on one day: Pro from Paddle or from Apple
+      # makes 20 and the 21st is a 429 before any model call; Free, and a lapsed row
+      # of either store, makes 5. The AI allowance refuses first, and the paywall
+      # lead's {n} is computed and stays from 11 to 99. The planted faults come
+      # first and each MUST be caught by the finding it names.
+      - name: Verify the summary and quiz caps proof fails on each planted fault
+        run: node --experimental-strip-types scripts/verify-pro-summary-quiz-caps.mjs --plants
+      - name: Verify Pro stops at 20 summaries and 20 quizzes a day, Free at 5 (register #80(b))
         run: node --experimental-strip-types scripts/verify-pro-summary-quiz-caps.mjs
 
       # Register #83. Drives the REAL middleware and the REAL i18n module: one
@@ -267,8 +271,9 @@ jobs:
         run: node --experimental-strip-types scripts/verify-iap-app.mjs
 
       # Commercial gap, step 2: the way to Pro on the home (free, iOS app, store
-      # plugin; nobody else), what Pro holds under the two limits it raises, no
-      # offer under the day's summaries and quizzes, and the paywall's events
+      # plugin; nobody else), what Pro holds under the two limits it raises, the
+      # Pro card under the day's summaries and quizzes (20 against 5), for a Free
+      # student and for nobody whose Pro is Paddle's or Apple's, and the events
       # (closed lists equal to the table's checks, a detail with no email,
       # address or token, a flow that behaves the same with no reporter or a
       # broken one, a writer that never throws). The planted run (the entry

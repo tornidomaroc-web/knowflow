@@ -121,8 +121,9 @@ const figures = (dict) => (L) => [
   [L.quiz.text.startsWith(`${FIVE[dict][QUIZ]} `), true, 'questions in a quiz'],
   [nums(L.mistakes.days.join(' ')), MISTAKE_INTERVALS.slice(1).join(), 'days before a question returns'],
   [MISTAKE_INTERVALS[0], 1, 'the first return, tomorrow'],
-  [nums(L.plans.note), [pro.summaries, pro.quizzes, WINDOW].join(), 'summaries, quizzes and the allowance window'],
-  [`${free.summaries} ${free.quizzes}`, `${pro.summaries} ${pro.quizzes}`, 'the note says BOTH plans'],
+  [nums(L.plans.note), `${WINDOW}`, 'the allowance window'],
+  // The note names no count: the two plans' summaries and quizzes are rows of the table, and differ.
+  [pro.summaries > free.summaries && pro.quizzes > free.quizzes, true, 'Pro raises summaries and quizzes'],
 ].filter(([a, b]) => a !== b).map(([a, b, what]) => `${what}: the page says ${a}, the code ${b}`);
 for (const [k, d] of [['ar', ar], ['en', en]]) hold(`4 every number is the code's (${k})`, figures(k), d.landing2, { ...d.landing2, scan: { ...d.landing2.scan, iphone: d.landing2.scan.iphone.replace('10', '12') } });
 

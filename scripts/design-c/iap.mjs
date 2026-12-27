@@ -44,6 +44,8 @@
  *     camera, at shell 2 at 390 and 360: the route's 429 is answered in the
  *     page (refusalMock) and reached through the real controls (refusalAct);
  *     the camera's send is off in previews, so its refusal is a frozen view.
+ *     Under a day's summaries or quizzes it is the dark Pro card instead
+ *     (mark `limit-summary` / `limit-quiz`).
  *     Shell 1 and the web at 390 (no camera there) must be the same picture
  *     as main (check 22).
  *   - "من App Store" in KEEP_TOGETHER, so pr4.mjs's phrase check guards it.
@@ -84,17 +86,18 @@ const PRICE_STATES = STATES.filter((s) => !['loading', 'unavailable', 'success',
  * (aiAllowanceRefusalMessage) return; scripts/verify-iap-app.mjs compares
  * each one with those functions, so a change there fails that proof first.
  * `native` is what the routes send to the app (shell 1 and 2), `web` to a
- * browser. Since the web limit offer a day's summaries and quizzes name no plan
- * on the web either (5 a day on both), so those two are the app's sentence.
+ * browser: the same sentence, then that Pro has higher limits (all four kinds
+ * since Pro's summaries and quizzes went to 20 a day, 2026-12-27).
  */
 export const REFUSAL_SURFACES = ['ask', 'summary', 'quiz', 'upload', 'camera'];
 export const REFUSAL_CODES = [['daily', 'daily-limit'], ['allowance', 'ai-allowance-used']];
 /**
- * Commercial gap, step 2: summaries and quizzes are 5 a day on BOTH plans, so
- * their daily-limit refusal shows NO offer at shell 2 (an offer there would
- * sell what Pro does not give). Their AI-allowance refusal keeps it.
+ * The way to Pro under a refusal: the dark Pro card under a day's summaries or
+ * quizzes (its mark names the limit, `limit-summary`), the "See Pro" button
+ * (`offer`) under every other one.
  */
-export const refusalOffers = (surface, code) => !((surface === 'summary' || surface === 'quiz') && code === 'daily-limit');
+export const refusalLimit = (surface, code) => ((surface === 'summary' || surface === 'quiz') && code === 'daily-limit' ? surface : null);
+export const refusalMark = (surface, code) => (refusalLimit(surface, code) ? `limit-${surface}` : 'offer');
 const KIND = { ask: 'query', summary: 'summary', quiz: 'quiz', upload: 'upload', camera: 'upload' };
 export const REFUSALS = {
   ar: {
@@ -107,8 +110,8 @@ export const REFUSALS = {
     web: {
       query: 'بلغت حدك اليومي من الأسئلة: 10. يتجدد الحد بعد نحو 5 ساعات. الباقة الاحترافية تتيح حدودًا أعلى.',
       upload: 'بلغت حدك اليومي من الملفات المرفوعة: 5. يتجدد الحد بعد نحو 5 ساعات. الباقة الاحترافية تتيح حدودًا أعلى.',
-      summary: 'بلغت حدك اليومي من الملخصات: 5. يتجدد الحد بعد نحو 5 ساعات.',
-      quiz: 'بلغت حدك اليومي من الاختبارات: 5. يتجدد الحد بعد نحو 5 ساعات.',
+      summary: 'بلغت حدك اليومي من الملخصات: 5. يتجدد الحد بعد نحو 5 ساعات. الباقة الاحترافية تتيح حدودًا أعلى.',
+      quiz: 'بلغت حدك اليومي من الاختبارات: 5. يتجدد الحد بعد نحو 5 ساعات. الباقة الاحترافية تتيح حدودًا أعلى.',
     },
     allowance: 'وصلت إلى حد استخدام الذكاء الاصطناعي المتاح لحسابك خلال آخر 30 يومًا. لم يُرسَل شيء. يعود الرفع والأسئلة والملخصات والاختبارات تدريجيًا كلما مضى 30 يومًا على استخدامك السابق.',
   },
@@ -122,8 +125,8 @@ export const REFUSALS = {
     web: {
       query: "You've reached today's limit of 10 questions. It resets in about 5 hours. Pro has higher limits.",
       upload: "You've reached today's limit of 5 uploads. It resets in about 5 hours. Pro has higher limits.",
-      summary: "You've reached today's limit of 5 summaries. It resets in about 5 hours.",
-      quiz: "You've reached today's limit of 5 quizzes. It resets in about 5 hours.",
+      summary: "You've reached today's limit of 5 summaries. It resets in about 5 hours. Pro has higher limits.",
+      quiz: "You've reached today's limit of 5 quizzes. It resets in about 5 hours. Pro has higher limits.",
     },
     allowance: 'You have reached the AI use available to your account in the last 30 days. Nothing was sent. Uploading, asking, summaries and quizzes come back gradually as your earlier use passes 30 days.',
   },
@@ -190,8 +193,9 @@ export async function refusalAct(tab, job, side) {
   }
   const head = refusalText(job).slice(0, 14);
   await tab.waitForFunction((h) => document.body.textContent.replace(/ /g, ' ').includes(h), { timeout: 15000 }, head);
-  if (shellOf(job.s.ua) >= 2 && side === 'after' && refusalOffers(surface, job.s.refusal.code)) await tab.waitForSelector('[data-kf-iap="offer"] a', { timeout: 10000 });
-  if (shellOf(job.s.ua) === 0 && side === 'after' && refusalOffers(surface, job.s.refusal.code)) await tab.waitForSelector('[data-kf-web-offer="offer"] a', { timeout: 10000 });
+  const mark = refusalMark(surface, job.s.refusal.code);
+  if (shellOf(job.s.ua) >= 2 && side === 'after') await tab.waitForSelector(`[data-kf-iap="${mark}"] a`, { timeout: 10000 });
+  if (shellOf(job.s.ua) === 0 && side === 'after') await tab.waitForSelector(`[data-kf-web-offer="${mark}"] a`, { timeout: 10000 });
   return { act: `refusal-${surface}` };
 }
 
@@ -221,19 +225,20 @@ export function iapScreens(add, { APP, SAFARI, DESK, DESKTOP }, screens) {
   for (const [slug, price] of PRICE_SHAPES) c(`pro-ready-app2-price-${slug}`, 'preview/pro', { state: 'ready', price }, APP2, { iap: { shell: 2, state: 'ready', price } });
   // The "See Pro" button under a refusal Pro lifts (#338 review): five surfaces x two codes,
   // shell 2 at 390 and 360; shell 1 at 390, the same picture as main (check 22). THE WEB LIMIT OFFER: on the web the
-  // same button leads to /pricing (`webOffer`, check 24), and a day's summaries and quizzes lose a line that named
-  // Pro: new pictures, at 390, and light only at 360 and at a desk.
+  // same button leads to /pricing (`webOffer`, check 24): at 390, and light only at 360 and at a desk. A day's
+  // summaries and quizzes have the dark Pro card instead, with Pro's figure (`limit`).
   for (const surface of REFUSAL_SURFACES) for (const [c2, code] of REFUSAL_CODES) {
     const camera = surface === 'camera';
     const path = surface === 'ask' ? 'preview/ask' : camera ? 'preview/camera' : 'preview/subject';
     const q = (platform) => ({ platform, ...(surface === 'ask' ? { view: 'app' } : {}), ...(camera ? { view: `refused-${c2}` } : {}) });
     const shot = surface === 'summary' || surface === 'quiz' ? { shot: 'todo' } : {};
-    const offers = refusalOffers(surface, code) ? 1 : 0;
-    c(`refusal-${surface}-${c2}-app2`, path, q('native'), APP2, { ...shot, refusal: { surface, code }, iap: { shell: 2, refusal: surface, offers } });
-    c(`refusal-${surface}-${c2}-app2-360`, path, q('native'), APP2, { ...shot, view: A360, refusal: { surface, code }, iap: { shell: 2, refusal: surface, offers } });
+    const limit = refusalLimit(surface, code);
+    const app2 = { shell: 2, refusal: surface, offers: limit ? 0 : 1, ...(limit ? { limit, limitOn: true } : {}) };
+    c(`refusal-${surface}-${c2}-app2`, path, q('native'), APP2, { ...shot, refusal: { surface, code }, iap: app2 });
+    c(`refusal-${surface}-${c2}-app2-360`, path, q('native'), APP2, { ...shot, view: A360, refusal: { surface, code }, iap: app2 });
     if (camera) continue; // the camera is shell 2 only: build 8 and the web have none
     c(`refusal-${surface}-${c2}-app1`, path, q('native'), APP, { ...shot, same: true, refusal: { surface, code }, iap: { shell: 1, refusal: surface } });
-    webSizes(`refusal-${surface}-${c2}-web`, path, q('web'), { ...shot, refusal: { surface, code }, iap: { shell: 0, refusal: surface, webOffer: offers ? 'offer' : null } });
+    webSizes(`refusal-${surface}-${c2}-web`, path, q('web'), { ...shot, refusal: { surface, code }, iap: { shell: 0, refusal: surface, webOffer: refusalMark(surface, code) } });
   }
   // COMMERCIAL GAP, STEP 2 (the way to Pro from the home, and under the two limits Pro raises).
   // None held to main: main draws no entry, and its previews have no `plan=pro` and no `state=limit`.
@@ -292,9 +297,6 @@ export function iapScreens(add, { APP, SAFARI, DESK, DESKTOP }, screens) {
  * so far to main's picture; render.mjs releases these right after it, by this pattern.
  */
 export const PRO_ENTRY_KEYS = /^(home-entry-|limit-(subjects|files)-)/;
-
-/** Pro's ceilings the limit offers must show (src/lib/limits.ts PRO_LIMITS; scripts/verify-pro-entry.mjs compares). */
-export const PRO_LIMIT_FIGURES = { subjects: 50, files: 200 };
 
 /** Check 26's phrases, read from src/lib/keep-together.ts (KEEP_TOGETHER_PAYWALL). */
 export function keepPaywallList(root) {
@@ -382,7 +384,7 @@ export function iapCheck(expect) {
       else if (box.height < 44 || box.height > 48) f.push(`check 24: the web's offer button is ${box.height.toFixed(1)} px tall, want one line of at least 44`);
       const or = o.getBoundingClientRect();
       if (or.width < 60 || or.left < -0.5 || or.right > window.innerWidth + 0.5) f.push("check 24: the web's offer is off the screen or collapsed");
-      const figure = { 'limit-subjects': '50', 'limit-files': '200' }[expect.webOffer];
+      const figure = { 'limit-subjects': '50', 'limit-files': '200', 'limit-summary': '20', 'limit-quiz': '20' }[expect.webOffer];
       const fig = o.querySelector('[data-kf-limit-figure]');
       if (figure && !(fig && (fig.textContent || '').includes(figure))) f.push(`check 24: the web's ${expect.webOffer} offer does not show Pro's ${figure}`);
     }
@@ -408,7 +410,7 @@ export function iapCheck(expect) {
     if (legal.length !== 2) f.push(`check 24: ${legal.length} legal link(s), want Terms and Privacy`);
     for (const a of legal) if (a.getBoundingClientRect().height < 44) f.push(`check 24: the legal link "${a.textContent}" is ${a.getBoundingClientRect().height.toFixed(1)} pt tall`);
     const rows = q('[data-kf-paywall-figure]');
-    if (rows.length !== 4) f.push(`check 24: ${rows.length} figure row(s), want 4`);
+    if (rows.length !== 6) f.push(`check 24: ${rows.length} figure row(s), want 6`);
   }
   if (expect.offer && !document.querySelector('[data-kf-iap="plan"] a[href$="/dashboard/pro"]')) f.push('check 24: shell 2 free Settings has no offer card linking to the paywall');
   // #338 review: the "See Pro" button under a refusal Pro lifts, at shell 2 only (shell 1 and the web: no data-kf-iap, above).
@@ -473,7 +475,7 @@ export function iapCheck(expect) {
     if (q('[data-kf-iap^="limit-"]').length !== want) f.push('check 24: a limit offer of another kind is on screen');
     const o = offers[0];
     if (o && want) {
-      const figure = { subjects: 50, files: 200 }[expect.limit];
+      const figure = { subjects: 50, files: 200, summary: 20, quiz: 20 }[expect.limit];
       const fig = o.querySelector('[data-kf-limit-figure]');
       measured.limitFigure = fig ? fig.getAttribute('data-kf-limit-figure') : null;
       if (!fig || fig.getAttribute('data-kf-limit-figure') !== String(figure) || !(fig.textContent || '').includes(String(figure))) f.push(`check 24: the ${expect.limit} limit offer does not show Pro's ${figure}`);

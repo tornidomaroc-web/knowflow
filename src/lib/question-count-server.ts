@@ -28,6 +28,11 @@
  * may have landed; a second one could give back two). Each is logged with
  * `kf-question-not-returned`. A function the host kills runs none of this, and
  * its question stays counted.
+ *
+ * A REFUSED QUIZ is given back the same way (`quiz_count`): `increment_usage`
+ * counts it before the limiter can say no. Left there, a Free student who
+ * pressed six more times after the 5th quiz, then bought Pro the same day,
+ * would find 11 of the 20 already used.
  */
 import { createClient } from '@supabase/supabase-js';
 
@@ -42,11 +47,15 @@ const MAX_TRIES = 40;
 /**
  * Take one question off `day`'s count. `day` is the one the count was taken on
  * (`LimitResult.day`), null when that is not known. Never throws. True when the
- * count went down by exactly one.
+ * count went down by exactly one. `column`: a question's count, or a quiz's.
  */
-export async function giveBackQuestion(userId: string, day: string | null | undefined): Promise<boolean> {
+export async function giveBackQuestion(
+  userId: string,
+  day: string | null | undefined,
+  column: 'query_count' | 'quiz_count' = 'query_count'
+): Promise<boolean> {
   const lost = (reason: string): false => {
-    console.error(JSON.stringify({ tag: 'kf-question-not-returned', reason, user_id: userId, day: day ?? null }));
+    console.error(JSON.stringify({ tag: 'kf-question-not-returned', reason, user_id: userId, day: day ?? null, ...(column === 'query_count' ? {} : { column }) }));
     return false;
   };
   try {
@@ -59,21 +68,21 @@ export async function giveBackQuestion(userId: string, day: string | null | unde
     for (let i = 0; i < MAX_TRIES; i++) {
       const { data: row, error: readError } = await admin
         .from('usage_counters')
-        .select('query_count')
+        .select(column)
         .eq('user_id', userId)
         .eq('day', day)
-        .maybeSingle();
+        .maybeSingle<Record<string, number>>();
       if (readError) return lost(readError.message);
-      const n = row?.query_count;
+      const n = row?.[column];
       if (typeof n !== 'number' || n < 1) return lost('nothing is counted');
 
       const { data: written, error } = await admin
         .from('usage_counters')
-        .update({ query_count: n - 1 })
+        .update({ [column]: n - 1 })
         .eq('user_id', userId)
         .eq('day', day)
-        .eq('query_count', n)
-        .select('query_count');
+        .eq(column, n)
+        .select(column);
       if (error) return lost(error.message);
       if (written?.length === 1) return true;
       await new Promise((r) => setTimeout(r, Math.random() * 25));

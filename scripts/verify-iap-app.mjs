@@ -202,8 +202,8 @@ const F = figures?.proFigures?.();
 if (F && limits && rate) {
   check(F.subjects === limits.PRO_LIMITS.knowledge_bases && F.materials === limits.PRO_LIMITS.documents, `subjects ${F.subjects} and files per subject ${F.materials} are PRO_LIMITS`);
   check(F.questions === rate.DAILY_CAPS.pro.query && F.uploads === rate.DAILY_CAPS.pro.upload, `questions ${F.questions} and uploads ${F.uploads} a day are DAILY_CAPS.pro`);
-  check(F.questions > rate.DAILY_CAPS.free.query && F.uploads > rate.DAILY_CAPS.free.upload && F.subjects > limits.FREE_LIMITS.knowledge_bases && F.materials > limits.FREE_LIMITS.documents, 'each figure is more than Free gets (none offered that Free already has)');
-  check(rate.DAILY_CAPS.pro.summary === rate.DAILY_CAPS.free.summary && rate.DAILY_CAPS.pro.quiz === rate.DAILY_CAPS.free.quiz, 'summaries and quizzes are equal in both tiers, so the paywall does not list them');
+  check(F.summaries === rate.DAILY_CAPS.pro.summary && F.quizzes === rate.DAILY_CAPS.pro.quiz && F.fullFiles === Math.min(F.uploads, F.summaries, F.quizzes), `summaries ${F.summaries} and quizzes ${F.quizzes} a day are DAILY_CAPS.pro, and the lead's ${F.fullFiles} is the smallest of the three`);
+  check(F.questions > rate.DAILY_CAPS.free.query && F.uploads > rate.DAILY_CAPS.free.upload && F.summaries > rate.DAILY_CAPS.free.summary && F.quizzes > rate.DAILY_CAPS.free.quiz && F.subjects > limits.FREE_LIMITS.knowledge_bases && F.materials > limits.FREE_LIMITS.documents, 'each figure is more than Free gets (none offered that Free already has)');
 }
 
 // ---- 5. the paywall ----------------------------------------------------------------------
@@ -225,14 +225,17 @@ if (PW && i18n && PP && IP && flow && F) {
     for (const state of flow.PAYWALL_STATES) {
       const price = state === 'loading' || state === 'unavailable' ? null : '$9.99';
       const pro = state === 'pro-apple' ? 'apple' : state === 'pro-web' ? 'web' : null;
-      const html = renderToStaticMarkup(shell2(h(PW.Paywall, { labels: L, figures: F, userId: UID, pro, termsHref: `/${locale}/terms`, privacyHref: `/${locale}/privacy`, preview: { state, price } }), { locale }));
+      const html = renderToStaticMarkup(shell2(h(PW.Paywall, { labels: figures.paywallLabels(locale), figures: F, userId: UID, pro, termsHref: `/${locale}/terms`, privacyHref: `/${locale}/privacy`, preview: { state, price } }), { locale }));
       const t = text(html);
       const tag = `${locale} ${state}`;
       const bad = [];
       if (!new RegExp(`^<div data-kf-iap="paywall" data-kf-paywall="${state}"`).test(html)) bad.push('not wrapped in the data-kf-iap paywall element');
       if (purchaseViolation(kfPurchaseHtml(html, 2))) bad.push(`3.1.3(f) reading: ${JSON.stringify(kfPurchaseHtml(html, 2))}`);
       if (!html.includes(`href="/${locale}/terms"`) || !html.includes(`href="/${locale}/privacy"`)) bad.push('no Terms or Privacy link');
-      for (const n of [F.subjects, F.materials, F.questions, F.uploads]) if (!html.includes(`data-kf-paywall-figure="${n}"`)) bad.push(`figure ${n} missing`);
+      const PL = figures.paywallLabels(locale);
+      const rows = [[PL.rowSubjects, F.subjects], [PL.rowMaterials, F.materials], [PL.rowQuestions, F.questions], [PL.rowUploads, F.uploads], [PL.rowSummaries, F.summaries], [PL.rowQuizzes, F.quizzes]].map(([l, n]) => l + L.upTo.split('{n}').join(String(n))).join('');
+      if (!squash(t).includes(squash(rows)) || (html.match(/data-kf-paywall-figure="/g) || []).length !== 6) bad.push('the six rows are not drawn, each name with its figure, in order');
+      if (!squash(t).includes(squash(L.lead.split('{n}').join(String(F.fullFiles)))) || /[{}]/.test(t)) bad.push('the lead is not drawn with its figure');
       const buy = html.includes('data-kf-paywall-buy');
       const restore = html.includes('data-kf-paywall-restore');
       const manage = html.includes('data-kf-iap-manage');
@@ -283,15 +286,15 @@ if (PT && DCI && PW && i18n) {
         const same = unescape(html.replace(/<[^>]+>/g, '')) === L[key].split('{price}').join(price);
         check(iso.length === 1 && iso[0] === want && same, `${locale} ${key} ${JSON.stringify(price)}: one ${dir} isolate holding the price exactly, no character changed`);
       }
-      const page = renderToStaticMarkup(shell2(h(PW.Paywall, { labels: L, figures: F, userId: UID, pro: null, termsHref: `/${locale}/terms`, privacyHref: `/${locale}/privacy`, preview: { state: 'ready', price } }), { locale }));
+      const page = renderToStaticMarkup(shell2(h(PW.Paywall, { labels: figures.paywallLabels(locale), figures: F, userId: UID, pro: null, termsHref: `/${locale}/terms`, privacyHref: `/${locale}/privacy`, preview: { state: 'ready', price } }), { locale }));
       check((page.match(/data-kf-price=""/g) || []).length === 2, `${locale} ready paywall, ${JSON.stringify(price)}: the price isolated in the per-month line and the disclosure`);
     }
   }
   // The double gap: a Button is inline-flex with gap-2, so each label is ONE flex item (a span).
   for (const locale of ['ar', 'en']) {
     const L = i18n.useTranslation(locale).dashboard.iap;
-    const pro = renderToStaticMarkup(shell2(h(PW.Paywall, { labels: L, figures: F, userId: UID, pro: 'apple', termsHref: `/${locale}/terms`, privacyHref: `/${locale}/privacy`, preview: { state: 'pro-apple', price: '$9.99' } }), { locale }));
-    const ready = renderToStaticMarkup(shell2(h(PW.Paywall, { labels: L, figures: F, userId: UID, pro: null, termsHref: `/${locale}/terms`, privacyHref: `/${locale}/privacy`, preview: { state: 'ready', price: '$9.99' } }), { locale }));
+    const pro = renderToStaticMarkup(shell2(h(PW.Paywall, { labels: figures.paywallLabels(locale), figures: F, userId: UID, pro: 'apple', termsHref: `/${locale}/terms`, privacyHref: `/${locale}/privacy`, preview: { state: 'pro-apple', price: '$9.99' } }), { locale }));
+    const ready = renderToStaticMarkup(shell2(h(PW.Paywall, { labels: figures.paywallLabels(locale), figures: F, userId: UID, pro: null, termsHref: `/${locale}/terms`, privacyHref: `/${locale}/privacy`, preview: { state: 'ready', price: '$9.99' } }), { locale }));
     const buttons = [...(pro + ready).matchAll(/<button[^>]*>([^]*?)<\/button>/g)].map((m) => m[1]);
     check(buttons.length >= 3 && buttons.every((b) => /^<span>[^]*<\/span>$/.test(b)), `${locale} paywall: every button's label is one span (${buttons.length} buttons)`);
   }
@@ -331,7 +334,7 @@ if (PT && DCI && PW && i18n) {
     const joined = (txt, w) => txt.includes(words(w).join(' ')) && !txt.includes(w);
     // Tags out, spaces as drawn (text() squashes s, which holds the no-break space).
     const strip = (html) => html.replace(/<[^>]+>/g, '');
-    const drawn = (locale, state, labels) => strip(renderToStaticMarkup(shell2(h(PW.Paywall, { labels, figures: F, userId: UID, pro: null, termsHref: `/${locale}/terms`, privacyHref: `/${locale}/privacy`, preview: { state, price: '$9.99' } }), { locale })));
+    const drawn = (locale, state, labels) => strip(renderToStaticMarkup(shell2(h(PW.Paywall, { labels: { ...figures.paywallLabels(locale), ...labels }, figures: F, userId: UID, pro: null, termsHref: `/${locale}/terms`, privacyHref: `/${locale}/privacy`, preview: { state, price: '$9.99' } }), { locale })));
     for (const w of WANT) {
       for (const [locale, state, key] of AT[w]) {
         const L = i18n.useTranslation(locale).dashboard.iap;
@@ -518,19 +521,18 @@ section('9. The refusals Pro lifts carry a code, and each surface reads it');
   check(/OFFER_REFUSALS: readonly string\[\] = \['daily-limit', 'ai-allowance-used'\]/.test(po), 'the offer follows daily-limit and ai-allowance-used only');
   const al = read('src/lib/ai-allowance.ts');
   check(/AI_ALLOWANCE_REFUSAL = 'ai-allowance-used'/.test(al), 'ai-allowance-used is the allowance\'s own code');
-  // Commercial gap, step 2: every button names its screen (`from`, the paywall's
-  // events). Ask and the two upload surfaces follow both codes. The summary and
-  // the quiz have the same day's cap on both plans (5), so theirs follows the
-  // AI allowance alone (scripts/verify-pro-entry.mjs proves the cap is equal).
+  // Every button names its screen (`from`, the paywall's events). Ask and the
+  // two upload surfaces follow both codes with the button. The summary and the
+  // quiz hand their code to StudyLimitOffer, which draws the Pro card under the
+  // day's limit and the button under the AI allowance (scripts/verify-pro-entry.mjs).
   for (const [f, from] of [['src/components/agent/ChatBox.tsx', 'refusal-ask'], ['src/components/upload/DropZone.tsx', 'refusal-upload'], ['src/components/upload/CameraPages.tsx', 'refusal-camera']]) {
     const c = read(f);
     check(c.includes(`<ProOfferButton from="${from}" />`) && /offersPro\(/.test(c) && /=== 429 && offersPro\(/.test(c), `${f.split('/').pop()}: the offer under a 429 whose code Pro lifts`);
   }
-  for (const [f, from] of [['src/components/summary/SummarySection.tsx', 'refusal-summary'], ['src/components/quiz/QuizSection.tsx', 'refusal-quiz']]) {
+  for (const [f, kind] of [['src/components/summary/SummarySection.tsx', 'summary'], ['src/components/quiz/QuizSection.tsx', 'quiz']]) {
     const c = read(f);
-    check(c.includes(`<ProOfferButton from="${from}" />`) && /=== 429 && offersProWhereDayCapIsEqual\(/.test(c) && !/offersPro\(/.test(c), `${f.split('/').pop()}: the offer under the AI allowance's 429 only (the day's cap is the same on both plans)`);
+    check(c.includes(`{error && <StudyLimitOffer kind="${kind}" refusal={refusal} />}`) && /setRefusal\(res\.status === 429 \? [^:]+ : null\);/.test(c) && !/ProOfferButton|offersPro/.test(c), `${f.split('/').pop()}: the offer follows a 429's code, through StudyLimitOffer`);
   }
-  check(/SAME_DAY_CAP_OFFER_REFUSALS: readonly string\[\] = \['ai-allowance-used'\]/.test(po), 'where the day\'s cap is equal the offer follows ai-allowance-used only');
   const lm = await load('src/lib/limit-messages.ts');
   if (lm?.readRefusalCode) {
     const a = await lm.readRefusalCode(new Response('x', { status: 429, headers: { 'X-KF-Refusal': 'daily-limit' } }));
@@ -578,10 +580,14 @@ if (i18n) {
   // the earlier drafts stay on record, marked superseded.
   const draft = read('docs/copy-drafts/iap_app_v1.md');
   check(/^# .*\(SUPERSEDED\)/.test(draft) && draft.includes('docs/copy/ARABIC_STRINGS_app_v12.md'), 'docs/copy-drafts/iap_app_v1.md is marked superseded and points at the approved batch');
-  const batch = read('docs/copy/ARABIC_STRINGS_app_v12.md').split(/\r?\n/);
-  const enOk = Object.entries(en || {}).filter(([k, v]) => batch.includes(`- \`dashboard.iap.${k}\`: ${v}`)).length;
-  const arOk = Object.entries(ar || {}).filter(([k, v]) => batch.some((l) => l.startsWith(`| \`dashboard.iap.${k}\` | ${v} | `))).length;
-  check(enOk === Object.keys(en || {}).length && arOk === Object.keys(ar || {}).length, `docs/copy/ARABIC_STRINGS_app_v12.md approves every key at the dictionaries' exact value (en ${enOk}, ar ${arOk} of ${Object.keys(en || {}).length})`);
+  // Two of them were replaced on 2026-12-27, with the 20 summaries and 20 quizzes (public v11).
+  const lines = (f) => read(f).split(/\r?\n/);
+  const v12 = lines('docs/copy/ARABIC_STRINGS_app_v12.md'), v11 = lines('docs/copy/ARABIC_STRINGS_public_v11.md');
+  const REPLACED = ['lead', 'offerBody'];
+  const from = (k) => (REPLACED.includes(k) ? v11 : v12);
+  const enOk = Object.entries(en || {}).filter(([k, v]) => from(k).includes(`- \`dashboard.iap.${k}\`: ${v}`)).length;
+  const arOk = Object.entries(ar || {}).filter(([k, v]) => from(k).some((l) => l.startsWith(`| \`dashboard.iap.${k}\` | ${v} | `))).length;
+  check(enOk === Object.keys(en || {}).length && arOk === Object.keys(ar || {}).length, `docs/copy app v12, and public v11 for ${REPLACED.join(' and ')}, approve every key at the dictionaries' exact value (en ${enOk}, ar ${arOk} of ${Object.keys(en || {}).length})`);
 }
 
 console.log(`\n${passed} passed, ${failures.length} failed`);

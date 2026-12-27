@@ -18,7 +18,7 @@
  *   (b) the plan card is the first card on the page, directly under the
  *       student's email; no card where there is none to show;
  *   (c) the card says what the state is: the figures of the code that enforces
- *       them (src/lib/limits.ts, src/lib/rate-limit.ts), the date line of that
+ *       them (src/lib/limits.ts, src/lib/daily-caps.ts), the date line of that
  *       state and no other, the two-subscriptions line for `both` alone, the
  *       price and /pricing on the web alone, /dashboard/pro in shell 2 alone;
  *       and the subscription card its own line for `unknown` and `two` and for
@@ -158,7 +158,7 @@ export function judge(r, c, figures) {
   const want = c.card ? [c.card] : [];
   if (r.cards.join() !== want.join()) return [...f, `place: the plan cards drawn are [${r.cards}], want [${want}]`];
   if (c.card && (r.above > 0 || r.gap < 0 || r.gap > 48)) f.push(`place: the plan card is not the first card under the email (${r.above} card(s) above it, ${r.gap} px below the email)`);
-  const rows = ['subjects', 'materials', 'questions', 'uploads'];
+  const rows = ['subjects', 'materials', 'questions', 'uploads', 'summaries', 'quizzes'];
   const figure = (got, tier, shown) => {
     const wanted = shown ? rows.map((k) => `${k} ${figures[tier][k]}`).join(', ') : '';
     const have = Object.entries(got).map(([k, n]) => `${k} ${n}`).join(', ');

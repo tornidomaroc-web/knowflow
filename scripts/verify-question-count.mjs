@@ -58,7 +58,7 @@ const PLANTS = {
     [AGENT, '      await giveBackQuestion(user.id, limit.day);\n', ''],
     [AGENT, "            await recordStudyEvent(supabase, 'question_asked');\n", "            await supabase.rpc('increment_usage', { p_kind: 'query' });\n"],
   ],
-  blind: [[BACK, "        .eq('query_count', n)\n", '']],
+  blind: [[BACK, "        .eq(column, n)\n", '']],
 };
 const PLANT = process.env.KF_QUESTION_COUNT_PLANT || '';
 if (PLANT && !PLANTS[PLANT]) throw new Error(`unknown KF_QUESTION_COUNT_PLANT=${PLANT}`);

@@ -124,6 +124,8 @@ export default async function LandingPage({ params }: { params: Promise<{ locale
     { key: 'materials', label: t.dashboard.iap.rowMaterials },
     { key: 'questions', label: t.dashboard.iap.rowQuestions },
     { key: 'uploads', label: t.dashboard.iap.rowUploads },
+    { key: 'summaries', label: t.pricing.rowSummaries },
+    { key: 'quizzes', label: t.pricing.rowQuizzes },
   ] as const;
 
   const table = [

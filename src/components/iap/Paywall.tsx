@@ -22,7 +22,9 @@ import type { IapSource } from '@/lib/iap/events';
 import { reportIapEvent, takeIapSource } from '@/lib/iap/report';
 import type { useTranslation } from '@/lib/i18n';
 
-export type PaywallLabels = ReturnType<typeof useTranslation>['dashboard']['iap'];
+type Dictionary = ReturnType<typeof useTranslation>;
+/** The paywall's words, and the pricing page's two row names. Built by the server (src/lib/iap/figures.ts, paywallLabels): reading them here would put both dictionaries in this page's script. */
+export type PaywallLabels = Dictionary['dashboard']['iap'] & Pick<Dictionary['pricing'], 'rowSummaries' | 'rowQuizzes'>;
 
 /** What Pro gives, read from the limits code by the page (never typed here). */
 export interface PaywallFigures {
@@ -30,6 +32,10 @@ export interface PaywallFigures {
   materials: number;
   questions: number;
   uploads: number;
+  summaries: number;
+  quizzes: number;
+  /** Files a day Pro takes all the way, for the lead (src/lib/daily-caps.ts, proFullFilesADay). */
+  fullFiles: number;
 }
 
 export interface PaywallProps {
@@ -148,6 +154,8 @@ export function Paywall({ labels, figures, userId, pro, termsHref, privacyHref, 
     [labels.rowMaterials, figures.materials],
     [labels.rowQuestions, figures.questions],
     [labels.rowUploads, figures.uploads],
+    [labels.rowSummaries, figures.summaries],
+    [labels.rowQuizzes, figures.quizzes],
   ];
 
   return (
@@ -161,7 +169,7 @@ export function Paywall({ labels, figures, userId, pro, termsHref, privacyHref, 
             <LatinText text={labels.title} />
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            <LatinText text={labels.lead} />
+            <LatinText text={fill(labels.lead, 'n', figures.fullFiles)} />
           </p>
         </div>
       </header>

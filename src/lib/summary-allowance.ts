@@ -8,7 +8,7 @@
  * which is read-own and written only by the add-only SECURITY DEFINER
  * `increment_usage`. A decrement RPC is a migration; this change carries none.
  *
- * 1. The day's summaries, the 5 the student sees (`DAILY_CAPS[tier].summary`):
+ * 1. The day's summaries, the 5 a free student sees, 20 on Pro (`DAILY_CAPS[tier].summary`):
  *    today's (UTC) saved summaries, `documents.summary_generated_at`, read under
  *    RLS (the caller's own documents only). A summary is set only when the model
  *    finished it (register #114), so a refused, cut-off or failed try is never

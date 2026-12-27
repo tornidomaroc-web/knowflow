@@ -9,15 +9,14 @@ import type { Tier } from '@/types';
  *
  *   subjects            src/lib/limits.ts       knowledge_bases (checkKBLimit)
  *   files per subject   src/lib/limits.ts       documents (checkDocumentLimit)
- *   questions a day     src/lib/rate-limit.ts   DAILY_CAPS[tier].query
- *   uploads a day       src/lib/rate-limit.ts   DAILY_CAPS[tier].upload
- *   summaries a day     src/lib/rate-limit.ts   DAILY_CAPS[tier].summary
- *   quizzes a day       src/lib/rate-limit.ts   DAILY_CAPS[tier].quiz
+ *   questions a day     src/lib/daily-caps.ts   DAILY_CAPS[tier].query
+ *   uploads a day       src/lib/daily-caps.ts   DAILY_CAPS[tier].upload
+ *   summaries a day     src/lib/daily-caps.ts   DAILY_CAPS[tier].summary
+ *   quizzes a day       src/lib/daily-caps.ts   DAILY_CAPS[tier].quiz
  *
  * The SAME six rows, in the same order, for both plans: the two cards share
- * one structure (design-c check 40 reads it). Summaries and quizzes are 5 a
- * day on both plans today, and the page says so rather than hiding a row
- * where Pro gives nothing more.
+ * one structure (design-c check 40 reads it). The account page and the home
+ * page print the same six.
  *
  * NOT ROWS, AND WHY. The file size (4 MB, one ceiling for both plans) goes in
  * the line under the cards, from `uploadLimitLabel`. The rolling 30-day AI

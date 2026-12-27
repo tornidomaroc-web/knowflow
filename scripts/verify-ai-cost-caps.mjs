@@ -230,9 +230,9 @@ await attempt('rate-limit loads', async () => {
   const { uploadAttemptCeiling, keptUploadsToday } = await load('src/lib/upload-allowance.ts');
   check(`Pro uploads a day: ${PRO_UPLOADS_PER_DAY}`, DAILY_CAPS.pro.upload === PRO_UPLOADS_PER_DAY, `got ${DAILY_CAPS.pro.upload}`);
   check(`Pro attempt ceiling: ${PRO_UPLOADS_PER_DAY + 5}`, uploadAttemptCeiling(DAILY_CAPS.pro.upload) === PRO_UPLOADS_PER_DAY + 5);
-  check('every other cap is unchanged (free 10/5/5/5, Pro 25 questions, 5 summaries, 5 quizzes)',
+  check('every other cap is the approved one (free 10/5/5/5, Pro 25 questions, 20 summaries, 20 quizzes)',
     JSON.stringify(DAILY_CAPS.free) === JSON.stringify({ query: 10, upload: 5, summary: 5, quiz: 5 })
-      && DAILY_CAPS.pro.query === 25 && DAILY_CAPS.pro.summary === 5 && DAILY_CAPS.pro.quiz === 5,
+      && DAILY_CAPS.pro.query === 25 && DAILY_CAPS.pro.summary === 20 && DAILY_CAPS.pro.quiz === 20,
     JSON.stringify(DAILY_CAPS));
   const now = new Date('2026-11-13T12:00:00Z');
   const rows = [
@@ -240,7 +240,7 @@ await attempt('rate-limit loads', async () => {
     { status: 'ready', created_at: '2026-11-13T09:00:00Z' },
   ];
   check('a failed upload is not one of the day\'s uploads (1 of these 2 counts)', keptUploadsToday(rows, now) === 1);
-  const src = read('src/lib/rate-limit.ts');
+  const src = read('src/lib/daily-caps.ts');
   check('the price comment names 9.99 USD a month, not the old price', /9\.99 USD a month/.test(src) && !/40 USD a semester|12 USD a month/.test(src));
   check('the upload-allowance comment no longer says Pro 505', !/Pro 505/.test(read('src/lib/upload-allowance.ts')));
 });

@@ -217,7 +217,7 @@ const { planFigures } = await load('src/lib/plans/plan-figures.ts');
 const limits = await load('src/lib/limits.ts');
 const { DAILY_CAPS } = await load('src/lib/rate-limit.ts');
 globalThis.__tsxHooksPathname = '/en/dashboard/settings';
-const FIG = { free: [limits.FREE_LIMITS.knowledge_bases, limits.FREE_LIMITS.documents, DAILY_CAPS.free.query, DAILY_CAPS.free.upload], pro: [limits.PRO_LIMITS.knowledge_bases, limits.PRO_LIMITS.documents, DAILY_CAPS.pro.query, DAILY_CAPS.pro.upload] };
+const FIG = { free: [limits.FREE_LIMITS.knowledge_bases, limits.FREE_LIMITS.documents, DAILY_CAPS.free.query, DAILY_CAPS.free.upload, DAILY_CAPS.free.summary, DAILY_CAPS.free.quiz], pro: [limits.PRO_LIMITS.knowledge_bases, limits.PRO_LIMITS.documents, DAILY_CAPS.pro.query, DAILY_CAPS.pro.upload, DAILY_CAPS.pro.summary, DAILY_CAPS.pro.quiz] };
 check(planFigures('pro').subjects === FIG.pro[0], 'planFigures reads the limits code');
 const DAY = '25 Oct 2026';
 for (const locale of ['en', 'ar']) {
@@ -262,6 +262,7 @@ for (const locale of ['en', 'ar']) {
     } else {
       const href = surface === 'web' ? `/${locale}/pricing` : `/${locale}/dashboard/pro`;
       check(same([...card.matchAll(/href="([^"]+)"/g)].map((m) => m[1]), [href]) && has(surface === 'web' ? s.upgrade : iap.offerButton) && has(s.now) && has(iap.givesHeading), `${id}: one button, to the ${surface === 'web' ? 'plans page' : 'paywall inside the app'}, under "${s.now}" and "${iap.givesHeading}"`);
+      check(has(iap.lead.split('{n}').join(String(Math.min(...FIG.pro.slice(3))))) && !/[{}]/.test(text(card)), `${id}: the lead is drawn with the smallest of Pro's uploads, summaries and quizzes`);
       check(has(t.pricing.pro.price) === (surface === 'web'), `${id}: ${surface === 'web' ? "the price, the pricing page's own" : 'no price'}`);
     }
     check(html.includes('data-kf-plan-free') === (surface === 'web' && !v.isPro), `${id}: "${s.free}" beside the email ${surface === 'web' && !v.isPro ? 'is there' : 'is not (the app names no plan)'}`);
