@@ -15,6 +15,8 @@ from contextvars import ContextVar
 from typing import Literal, NamedTuple
 
 import httpx
+import pypdfium2
+import pypdfium2.raw as pdfium_c
 import tiktoken
 from fastapi import FastAPI, UploadFile, File, Form, Header, HTTPException, Body
 from fastapi.responses import JSONResponse
@@ -261,21 +263,189 @@ def _letters(text: str) -> int:
 class PageCounts(NamedTuple):
     total: int
     no_text: int
+    # How many of the LAST pages hold nothing but white space (_page_layout).
+    empty_tail: int = 0
 
 
-def _pdf_page_counts(path: str) -> PageCounts | None:
+# THE FIRST LOOK AT A PDF, before the converter. pdfium reads a page's text
+# layer in milliseconds where the converter's layout analysis takes seconds: a
+# page whose letters are drawn as shapes ("print shop" PDFs) holds thousands of
+# curves, seconds a page to convert and count, for 0 characters. When no page
+# has text the converter is skipped, and the file ends in the same no-text
+# state, sooner. pdfium only saves time, it does not decide: every page that
+# holds a text object is still read by pdfminer (_pdf_page_counts), and the
+# converter is skipped only if that agrees. pdfium is already in this process
+# (pdfplumber imports it), and the look runs where the conversion does: in the
+# bounded child.
+#
+# It also finds the STAMPED page: a scan whose only text is a line the scanner
+# app or the seller printed on it ("Scanned with CamScanner"), 21 letters that
+# passed for text. Its whole text must be one of two things:
+#   * a known scanner app's own line, on a picture;
+#   * a short line, on a picture covering half the page, that is the whole text
+#     of three or more pages and of most pages that hold text. Every character
+#     counts, digits too ("Solve for x: 2x + 5 = 11" is not "... 3x + 5 = 14");
+#     only a page number may differ.
+# A real OCR layer differs from page to page, and so do slide titles: both
+# stay text.
+MAX_STAMP_CHARS = 120
+MIN_STAMP_COVER = 0.5
+MIN_SCANNER_COVER = 0.2  # a landscape photo on a portrait page covers 0.4
+_SCANNER_LINE = re.compile(
+    r"(?:(?:scan|gescan|escane|num[ée]ris|digitali)[^\W\d_]{0,12})?"
+    r"(?:camscanner|adobescan|microsoftlens|officelens|geniusscan|tapscanner|tinyscanner|clearscanner|turboscan)"
+    r"(?:\W*(?:https?\W*)?(?:www\W*)?camscanner\W*com)?\W*(?:page)?\W*\d{0,4}\W*")
+_NUMBER = re.compile(r"\d+")
+_PAGE_WORD = re.compile(r"(?:pages?|p[áa]gina|seite|صفحة)\W*$")  # just before a page number
+_OF_TOTAL = re.compile(r"(?:of|sur|de|von|من|/)(\d+)(?!\d)")  # just after one
+
+
+class PageLook(NamedTuple):
+    letters: int  # how many letters pdfium reads on it
+    text_objects: bool  # it holds text objects, whatever pdfium made of them
+    drawn: bool  # it draws something
+    line: str | None  # its whole text, without white space, if short
+    cover: float  # the share of it that pictures cover (measured with a line)
+
+
+def _picture_cover(page) -> float:
+    """The share of the page its pictures cover (their areas added, at most 1).
+
+    A picture inside a form XObject has bounds in the form's own space, so the
+    form's bounds on the page stand for it.
+    """
+    width, height = page.get_size()
+    if page.get_rotation() in (90, 270):  # get_size turns with the page, bounds do not
+        width, height = height, width
+    if width <= 0 or height <= 0:
+        return 0.0
+    area, form = 0.0, None
+    for obj in page.get_objects(filter=(pdfium_c.FPDF_PAGEOBJ_IMAGE, pdfium_c.FPDF_PAGEOBJ_FORM)):
+        if obj.type == pdfium_c.FPDF_PAGEOBJ_FORM:
+            if obj.level == 0:
+                form = obj
+            continue
+        if obj.level > 0:
+            obj, form = form, None  # each form once, however many pictures it holds
+            if obj is None:
+                continue
+        left, bottom, right, top = obj.get_bounds()
+        area += max(0.0, min(right - left, width)) * max(0.0, min(top - bottom, height))
+    return min(1.0, area / (width * height))
+
+
+def _look_at_page(page) -> PageLook:
+    textpage = page.get_textpage()
+    try:
+        text = textpage.get_text_range() if textpage.count_chars() else ""
+    finally:
+        textpage.close()
+    text = text.replace("\ufffe", "")  # pdfium's mark for a hyphen at a line's end
+    letters = _letters(text)
+    line, cover = None, 0.0
+    if letters >= MIN_PAGE_LETTERS:
+        whole = "".join(unicodedata.normalize("NFKC", text).split()).casefold()
+        if len(whole) <= MAX_STAMP_CHARS:
+            line, cover = whole, _picture_cover(page)
+    return PageLook(
+        letters=letters,
+        text_objects=any(True for _ in page.get_objects(filter=(pdfium_c.FPDF_PAGEOBJ_TEXT,))),
+        drawn=pdfium_c.FPDFPage_CountObjects(page) > 0,
+        line=line,
+        cover=cover,
+    )
+
+
+def _look_at_pdf(path: str) -> list[PageLook] | None:
+    """Each page's look, or None when pdfium cannot read the file (encrypted,
+    broken): the upload then goes on exactly as before. Raises only
+    MemoryError, which the bounded child reports as too heavy."""
+    try:
+        pdf = pypdfium2.PdfDocument(path)
+        try:
+            looks = []
+            for i in range(len(pdf)):
+                page = pdf[i]
+                try:
+                    looks.append(_look_at_page(page))
+                finally:
+                    page.close()
+            return looks
+        finally:
+            pdf.close()
+    except MemoryError:
+        raise
+    except Exception as e:  # noqa: BLE001 - a shortcut, never a reason to fail an upload
+        print(f"first look failed: {type(e).__name__}", flush=True)
+        return None
+
+
+def _same_line(group: list[tuple[int, str]], total: int) -> bool:
+    """Whether lines equal but for their numbers differ only by a page number.
+
+    `group` holds (page, line), pages from 0. A number that changes must go up
+    exactly with the page AND be marked as a page number: the word "page" just
+    before it, or "of N" just after it, with N this file's own page count. A
+    times table ("Multiply 7 by 1", "... by 2") also goes up with the page."""
+    first_page, first = group[0]
+    numbers = [[int(n) for n in _NUMBER.findall(line)] for _, line in group]
+    for k, m in enumerate(_NUMBER.finditer(first)):
+        if all(n[k] == numbers[0][k] for n in numbers):
+            continue
+        if any(n[k] - page != numbers[0][k] - first_page for (page, _), n in zip(group, numbers)):
+            return False
+        of = _OF_TOTAL.match(first, m.end())
+        if not _PAGE_WORD.search(first[:m.start()]) and not (
+                of and int(of.group(1)) == total and numbers[0][k] == first_page + 1):
+            return False
+    return True
+
+
+def _stamped_pages(looks: list[PageLook]) -> dict[int, int]:
+    """The pages (0-based) whose only text is a stamp, with its letters."""
+    stamped: set[int] = set()
+    groups: dict[str, list[tuple[int, str]]] = {}
+    for i, look in enumerate(looks):
+        if look.line is None:
+            continue
+        if look.cover >= MIN_SCANNER_COVER and _SCANNER_LINE.fullmatch(look.line):
+            stamped.add(i)
+        elif look.cover >= MIN_STAMP_COVER:
+            groups.setdefault(_NUMBER.sub("0", look.line), []).append((i, look.line))
+    with_text = sum(1 for i, k in enumerate(looks) if k.letters >= MIN_PAGE_LETTERS and i not in stamped)
+    for group in groups.values():
+        if len(group) >= 3 and len(group) * 2 > with_text and _same_line(group, len(looks)):
+            stamped.update(i for i, _ in group)
+    return {i: looks[i].letters for i in stamped}
+
+
+def _pdf_page_counts(
+    path: str,
+    stamped: dict[int, int] | None = None,
+    looked: int = 0,
+    read: frozenset[int] | None = None,
+) -> PageCounts | None:
     """Per page of a PDF, whether it has text: (pages, pages with no text).
 
     Reads the characters pdfminer places on each page, with no layout analysis
     (laparams=None), the cheap part of what MarkItDown already does with the
     same library. Text inside a form XObject (an LTFigure) counts, and so does
-    an invisible OCR layer, as it should: Ask can use it.
+    an invisible OCR layer, as it should: Ask can use it. `stamped` pages
+    (_stamped_pages) count as pages with no text, provided the first look saw
+    the same number of pages (`looked`), so that their numbers agree, and
+    pdfminer finds no more letters on them than the stamp has. `read` names the
+    only pages to read, when the others are known to hold no text object.
 
     Never raises: a PDF pdfminer cannot walk (encrypted, broken) returns None,
     and the upload goes on as before, measured as a whole.
     """
+    empty_tail = 0
+
     def letters_in(obj) -> int:
+        nonlocal empty_tail
         if isinstance(obj, LTChar):
+            if obj.get_text().strip():
+                empty_tail = 0
             return _letters(obj.get_text())
         if isinstance(obj, LTContainer):
             return sum(letters_in(child) for child in obj)
@@ -285,14 +455,22 @@ def _pdf_page_counts(path: str) -> PageCounts | None:
         rsrc = PDFResourceManager()
         device = PDFPageAggregator(rsrc, laparams=None)
         interpreter = PDFPageInterpreter(rsrc, device)
-        total = no_text = 0
+        letters: list[int] = []
         with open(path, "rb") as fp:
-            for page in PDFPage.get_pages(fp):
+            for i, page in enumerate(PDFPage.get_pages(fp)):
+                if read is not None and i not in read:
+                    empty_tail += 1
+                    letters.append(0)
+                    continue
                 interpreter.process_page(page)
-                total += 1
-                if letters_in(device.get_result()) < MIN_PAGE_LETTERS:
-                    no_text += 1
-        return PageCounts(total, no_text)
+                empty_tail += 1  # until a character on this page says otherwise
+                letters.append(letters_in(device.get_result()))
+        if looked != len(letters):
+            stamped = None
+        no_text = sum(
+            1 for i, n in enumerate(letters)
+            if n < MIN_PAGE_LETTERS or (stamped and n <= stamped.get(i, 0) + 5))
+        return PageCounts(len(letters), no_text, empty_tail)
     except Exception as e:  # noqa: BLE001 - a measure, never a reason to fail an upload
         print(f"page count failed: {type(e).__name__}", flush=True)
         return None
@@ -642,19 +820,47 @@ def _pdf_in_reading_order(path: str, markdown_text: str) -> str:
         return markdown_text
 
 
-def _has_no_text(markdown_text: str, pages: PageCounts | None) -> bool:
+# What MarkItDown 0.1.5 writes for a picture, a slide and a notes page. None of
+# it is the student's text, but four pictures in a .docx came to 68 letters
+# ("data:image/jpeg;base64...") and passed for some. The picture's alternative
+# text goes with it: Office fills it in by itself. This runs in the web
+# process, so the patterns stay linear in time and flat in memory on a 4 MB
+# text (tests/test_first_look.py).
+_PICTURE_MARK = re.compile(r"!\[[^\[\]\n]*(?:\[[^\[\]\n]*\][^\[\]\n]*){0,20}\]\([^()\n]*\)")
+_EMPTY_LINK = re.compile(r"\[\s*\]\([^()\n]*\)")  # what is left of a picture that was a link
+_NOTES_MARK = re.compile(r"^### Notes:[ \t]*$", re.M)
+
+
+def _only_placeholders(markdown_text: str) -> bool:
+    """Whether a .docx or .pptx holds nothing but MarkItDown's placeholders and
+    each slide's own number. One typed word or sum is enough to say no: a title
+    ("DNA") or a times table is the student's text, however short."""
+    text = markdown_text
+    for mark in (_PICTURE_MARK, _EMPTY_LINK, _NOTES_MARK):
+        text = mark.sub("", text)
+    before, *slides = _SLIDE_MARK.split(text)  # before, number, slide, number, slide...
+    left = [before]
+    for number, slide in zip(slides[::2], slides[1::2]):
+        left += (line for line in slide.split("\n") if line.strip() != number)
+    return not any(ch.isalnum() for part in left for ch in part)
+
+
+def _has_no_text(markdown_text: str, pages: PageCounts | None, filename: str | None = None) -> bool:
     """True when the file holds nothing a student could study from.
 
     A PDF: every page is a page with no text, even if their page numbers
     together add up to more than MIN_PAGE_LETTERS. Any other file, or a PDF
     that could not be counted: the whole text holds fewer letters than one
-    page needs. Such a file gets no chunks, so it ends `ready` with
-    `chunk_count` 0, which the app already reads as "no text"
-    (src/lib/material-text.ts, hasNoText) on every page and in Ask.
+    page needs, or it is a .docx or .pptx of pictures alone. Such a
+    file gets no chunks, so it ends `ready` with `chunk_count` 0, which the app
+    already reads as "no text" (src/lib/material-text.ts, hasNoText) on every
+    page and in Ask.
     """
     if pages is not None and pages.total > 0:
         return pages.no_text == pages.total
-    return _letters(markdown_text) < MIN_PAGE_LETTERS
+    if _letters(markdown_text) < MIN_PAGE_LETTERS:
+        return True
+    return (filename or "").lower().endswith((".docx", ".pptx")) and _only_placeholders(markdown_text)
 
 
 def _chunk_text(text: str, chunk_tokens: int = CHUNK_TOKENS, overlap: int = CHUNK_OVERLAP) -> list[dict]:
@@ -706,6 +912,11 @@ def _page_layout(text: str, pages: "PageCounts | None", filename: str | None) ->
         # A trailing form feed leaves an empty last segment, not a page.
         if len(segments) == pages.total + 1 and not segments[-1].strip():
             segments = segments[:-1]
+        # MarkItDown strips the end of each line, and a form feed is white
+        # space: the breaks of empty pages at the END of the file are lost.
+        # Exactly that many missing means every other page still has its own.
+        if pages.empty_tail and len(segments) == pages.total - pages.empty_tail:
+            segments += [""] * pages.empty_tail
         if len(segments) != pages.total:
             return None
         starts, at = [], 0
@@ -1073,14 +1284,26 @@ def _convert_to_markdown(file: UploadFile) -> tuple[str, PageCounts | None]:
 def _convert_path(path: str) -> tuple[str, PageCounts | None]:
     """MarkItDown, then for a PDF the reading-order pass and the page counts.
 
-    What _convert_to_markdown always did, unchanged; it now runs inside the
-    bounded child (_convert_child), or in this process where the bounds are
-    not available (_isolation_supported)."""
+    A PDF gets a first look (_look_at_pdf): when none of its pages has text it
+    is done, without the converter. It runs inside the bounded child
+    (_convert_child), or in this process where the bounds are not available
+    (_isolation_supported)."""
+    is_pdf = _is_pdf(path)
+    looks = (_look_at_pdf(path) if is_pdf else None) or []
+    stamped = _stamped_pages(looks)
+    # "drawn": a file that draws nothing at all has no pictures to speak of, and
+    # may be a bomb (tests/pdf_bombs.py); it takes the ordinary road.
+    if any(k.drawn for k in looks) and all(k.letters < MIN_PAGE_LETTERS or i in stamped for i, k in enumerate(looks)):
+        read = frozenset(i for i, k in enumerate(looks) if k.text_objects)
+        pages = _pdf_page_counts(path, stamped, len(looks), read)
+        if pages is not None and pages.total == len(looks) == pages.no_text:
+            print(f"no text on any of {pages.total} pages: converter skipped", flush=True)
+            return "", pages
     md = MarkItDown()
     result = md.convert(path)
     text = result.text_content or ""
-    if _is_pdf(path):
-        return _pdf_in_reading_order(path, text), _pdf_page_counts(path)
+    if is_pdf:
+        return _pdf_in_reading_order(path, text), _pdf_page_counts(path, stamped, len(looks))
     return text, None
 
 
@@ -1377,9 +1600,13 @@ async def ingest(
                 status_code=422,
                 detail=f"{TEXT_TOO_LONG}: {len(markdown_text)} characters (cap {MAX_CONVERTED_CHARS})",
             )
-        # A file whose pages hold nothing but page numbers has no text: no
-        # chunks, nothing sent to Voyage, chunk_count 0.
-        chunks = [] if _has_no_text(markdown_text, pages) else _chunk_text(markdown_text)
+        # A file whose pages hold nothing but page numbers, stamps or picture
+        # placeholders has no text: no chunks, nothing sent to Voyage,
+        # chunk_count 0. Nothing stored either: enough placeholders would pass
+        # the summary's and the quiz's 200-character check, and be paid for.
+        if _has_no_text(markdown_text, pages, file.filename):
+            markdown_text = ""
+        chunks = _chunk_text(markdown_text)
         _assign_pages(markdown_text, chunks, _page_layout(markdown_text, pages, file.filename))
         if chunks:
             embeddings = await _embed([c["content"] for c in chunks], input_type="document")

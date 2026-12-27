@@ -111,7 +111,7 @@ def captured(monkeypatch):
         seen["error"] = message
 
     async def fake_record_pages(sb, document_id, pages):
-        seen["pages_written"].append((document_id, tuple(pages)))
+        seen["pages_written"].append((document_id, (pages.total, pages.no_text)))
 
     monkeypatch.setattr(main, "_user_client", fake_user_client)
     monkeypatch.setattr(main, "_load_owned_document", fake_load)
