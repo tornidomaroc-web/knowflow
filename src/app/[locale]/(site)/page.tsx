@@ -1,4 +1,5 @@
 import '@/components/landing2/landing2.css';
+import '@/components/landing2/motion.css';
 import type { CSSProperties, ReactNode } from 'react';
 import type { Metadata, ResolvingMetadata } from 'next';
 import Link from 'next/link';
@@ -20,6 +21,7 @@ import { DEVICE_BOOT_SCRIPT } from '@/components/landing2/device';
 import { DeviceMark } from '@/components/landing2/DeviceMark';
 import { LandingText as T } from '@/components/landing2/LandingText';
 import { QuizTry } from '@/components/landing2/QuizTry';
+import { Scenes } from '@/components/landing2/Scenes';
 import { StickBar } from '@/components/landing2/StickBar';
 import badge from '@/components/landing2/app-store-badge.svg';
 import shareCardAr from '@/components/landing2/share-card-ar.png';
@@ -30,8 +32,10 @@ import shareCardEn from '@/components/landing2/share-card-en.png';
  * respiration, goes through the page: photographed, summarised, asked about,
  * tested, and brought back. Then the plans, then the two doors.
  *
- * STILL, ON PURPOSE. Nothing here moves; the motion is a pull request of its
- * own. What is drawn is the finished state, so there is nothing to wait for.
+ * WHAT IS DRAWN IS THE FINISHED PAGE. motion.css and <Scenes/> only say how
+ * three drawings and the quiz's mark arrive at it, once (landing PR B). No
+ * headline, sentence, button, badge or plan moves, and with less motion asked
+ * for, or no script, there is nothing to wait for.
  *
  * TWO DOORS, CHOSEN BY DEVICE. The HTML is one and static; device.ts writes
  * the device before the first paint and landing2.css shows the door. With no
@@ -150,6 +154,7 @@ export default async function LandingPage({ params }: { params: Promise<{ locale
     <div data-kf-landing2 className="l2">
       <script dangerouslySetInnerHTML={{ __html: DEVICE_BOOT_SCRIPT }} />
       <DeviceMark />
+      <Scenes />
 
       {/* 1. THE LESSON THAT ANSWERS */}
       <section className="l2-wrap l2-hero">

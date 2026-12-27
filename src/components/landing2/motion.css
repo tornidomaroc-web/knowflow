@@ -1,0 +1,55 @@
+/* ═════════════════════════════════════════════════════════════════════════════
+   THE HOME PAGE'S MOTION (landing PR B). landing2.css draws the finished page;
+   this file only says how three drawings and the quiz's mark arrive at it.
+   Delete this file and <Scenes/> and the page is the still one again.
+
+   EVERYTHING IS INSIDE THE GUARD: a screen, and a visitor who has not asked for
+   less motion. Otherwise nothing here applies and the page is finished.
+   ONLY transform and opacity move, once, and every animation lets go at its end
+   (`backwards`, never `both` or `forwards`: a finished animation that holds on
+   keeps its own layer and changes the text's pixels).
+   NEVER A TARGET: the headline, a sentence, a button, the badge, a plan.
+   THE HERO STARTS WITH THE FIRST PAINT, by CSS alone, and nothing in it starts
+   invisible: its cards start a little nearer the lesson and settle outward.
+   THE OTHER TWO SCENES WAIT ONLY BECAUSE A SCRIPT SAID SO (Scenes.tsx).
+   iOS 15: no scroll timelines, no individual transforms, no :has.
+   Held by verify-landing.mjs (11) and design-c's checks 64 to 69.
+   ═════════════════════════════════════════════════════════════════════════════ */
+@media screen and (prefers-reduced-motion: no-preference) {
+  @keyframes l2-beam { 0% { opacity: 0; transform: translateY(0); } 12%, 85% { opacity: 1; } 100% { opacity: 0; transform: translateY(var(--l2-fall)); } }
+  @keyframes l2-settle { from { transform: translate(calc(var(--x) * var(--l2-dx, 0px)), var(--l2-dy, 0px)) scale(0.94); } }
+  @keyframes l2-pop { from { transform: scale(0.8); } 60% { transform: scale(1.06); } }
+  @keyframes l2-rise { from { opacity: 0; transform: translateY(14px); } }
+  @keyframes l2-grow { from { transform: scaleX(0); } }
+
+  /* 1. The lesson is read, and the quiz, the summary and the answer come out of it. Once: Scenes.tsx marks <html>. */
+  .l2-sheet::after {
+    content: ""; position: absolute; top: 0; inset-inline: 0; height: 3px; border-radius: 2px; opacity: 0;
+    background: #ebae35; box-shadow: 0 0 14px 5px rgba(235, 174, 53, 0.45); --l2-fall: 16rem;
+  }
+  html:not([data-l2-met]) .l2-sheet::after { animation: l2-beam 1000ms cubic-bezier(0.6, 0, 0.3, 1) 150ms backwards; }
+  html:not([data-l2-met]) .l2-out { animation: l2-settle 620ms cubic-bezier(0.2, 0.8, 0.2, 1) var(--l2-at) backwards; }
+  .l2-out-quiz { --l2-dx: -26px; --l2-dy: 14px; --l2-at: 350ms; }
+  .l2-out-summary { --l2-dx: 26px; --l2-dy: 10px; --l2-at: 520ms; }
+  .l2-out-ask { --l2-dy: -30px; --l2-at: 690ms; }
+
+  /* 4. The question, then the answer, then the file it came from. */
+  [data-l2-scene="wait"] .l2-reply, [data-l2-scene="wait"] .l2-chip { opacity: 0; }
+  [data-l2-scene="play"] .l2-reply { animation: l2-rise 420ms cubic-bezier(0.2, 0.8, 0.2, 1) 120ms backwards; }
+  [data-l2-scene="play"] .l2-chip { animation: l2-rise 420ms cubic-bezier(0.2, 0.8, 0.2, 1) 520ms backwards; }
+
+  /* 5. An answer is marked: the tick or the cross lands. */
+  .l2-option[data-mark] .l2-dot { animation: l2-pop 240ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+
+  /* 6. The question comes back, each time after a longer wait. The words stand; the line and its coins move. */
+  .l2-track::before { transform-origin: left center; }
+  [dir="rtl"] .l2-track::before { transform-origin: right center; }
+  .l2-track[data-l2-scene="wait"]::before { transform: scaleX(0); }
+  [data-l2-scene="wait"] .l2-stop { opacity: 0; }
+  .l2-track[data-l2-scene="play"]::before { animation: l2-grow 1000ms cubic-bezier(0.6, 0, 0.3, 1) backwards; }
+  [data-l2-scene="play"] .l2-stop { animation: l2-rise 320ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+  [data-l2-scene="play"] li:nth-child(2) .l2-stop { animation-delay: 220ms; }
+  [data-l2-scene="play"] li:nth-child(3) .l2-stop { animation-delay: 440ms; }
+  [data-l2-scene="play"] li:nth-child(4) .l2-stop { animation-delay: 760ms; }
+}
+@media screen and (min-width: 1024px) and (prefers-reduced-motion: no-preference) { .l2-sheet::after { --l2-fall: 24rem; } }

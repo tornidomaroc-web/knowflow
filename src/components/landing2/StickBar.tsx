@@ -35,10 +35,13 @@ export function StickBar({ children }: { children: ReactNode }) {
     read();
     window.addEventListener('scroll', ask, { passive: true });
     window.addEventListener('resize', ask);
+    // A section's last line may have been read while it was still rising (motion.css): read it again once it stands.
+    root.addEventListener('animationend', ask);
     return () => {
       if (frame) cancelAnimationFrame(frame);
       window.removeEventListener('scroll', ask);
       window.removeEventListener('resize', ask);
+      root.removeEventListener('animationend', ask);
     };
   }, []);
 
