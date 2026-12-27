@@ -61,7 +61,18 @@ const PLANTS = {
   'm-shift': { css: '@keyframes l2-settle { from { margin-top: 24px; } }' },
 };
 
-async function open(browser, base, c, font, { reduce = false, plant = null, pin = true, before = null } = {}) {
+/**
+ * A page whose own server refused a connection is not the page: loaded again, up to three times, and said in the log.
+ * Only the connection counts (net::ERR_CONNECTION_*). A file that answers with an error, or a page that draws wrong, stands.
+ */
+const REFUSED = /net::ERR_CONNECTION_/;
+async function open(browser, base, c, font, opts) {
+  for (let i = 1; ; i++) {
+    try { return await openOnce(browser, base, c, font, opts); }
+    catch (e) { if (i === 3 || !REFUSED.test(e.message)) throw e; console.log(`       ${c.name}: ${e.message}; loaded again`); await wait(500); }
+  }
+}
+async function openOnce(browser, base, c, font, { reduce = false, plant = null, pin = true, before = null } = {}) {
   const ctx = await browser.createBrowserContext();
   try {
     const tab = await ctx.newPage();
@@ -75,6 +86,8 @@ async function open(browser, base, c, font, { reduce = false, plant = null, pin 
       const body = font.fontFiles.get(r.url().slice(font.FONT_HOST.length));
       return body ? r.respond({ status: 200, contentType: 'font/woff2', body, headers: { 'access-control-allow-origin': '*' } }) : r.respond({ status: 404, body: '' });
     });
+    const refused = [];
+    tab.on('requestfailed', (r) => { const why = r.failure()?.errorText || ''; if (r.url().startsWith(base) && REFUSED.test(why)) refused.push(`${why} at ${r.url()}`); });
     const p = plant ? PLANTS[plant] : {};
     if (p.js) await tab.evaluateOnNewDocument(p.js);
     // The last word in the cascade from the first frame: an adopted sheet stands after every sheet of the page.
@@ -82,6 +95,7 @@ async function open(browser, base, c, font, { reduce = false, plant = null, pin 
     if (before) await tab.evaluateOnNewDocument(before);
     const res = await tab.goto(`${base}/${c.locale}`, { waitUntil: 'networkidle0', timeout: 90000 });
     if (!res || res.status() !== 200) throw new Error(`the home page answered ${res ? res.status() : 'nothing'}`);
+    if (refused.length) throw new Error(refused[0]);
     if (pin) {
       await tab.evaluate((css) => { const s = document.createElement('style'); s.textContent = css; document.head.append(s); }, font.PIN);
       await tab.evaluate(async (family, weights) => { await Promise.all(weights.map((w) => document.fonts.load(`${w} 16px "${family}"`, 'اب ab'))); await document.fonts.ready; }, font.FAMILY, font.WEIGHTS);
@@ -293,10 +307,13 @@ async function once(browser, base, c, font, plant) {
 
 /* ── 69: no layout moves ───────────────────────────────────────────────── */
 async function shift(browser, base, c, font, plant) {
-  const { ctx, tab } = await open(browser, base, c, font, { plant });
+  const { ctx, tab } = await open(browser, base, c, font, { plant, before: recordStarts });
   try {
     await settled(tab);
+    // The first showing's end event marks the hero as played; it must be in before the mark is taken off.
+    await tab.waitForFunction(() => document.documentElement.hasAttribute('data-l2-met'), { timeout: 5000 });
     await tab.evaluate(() => {
+      window.lmStarts.length = 0;
       window.lmShift = [];
       // `buffered: false`: what came before (the font swap) is not the motion's.
       window.lmWatch = new PerformanceObserver((l) => { for (const e of l.getEntries()) window.lmShift.push({ v: e.value, what: e.sources.map((s) => (s.node && s.node.className) || '?').slice(0, 3).join(' + ') }); });
@@ -306,15 +323,15 @@ async function shift(browser, base, c, font, plant) {
     await tab.evaluate(() => document.documentElement.removeAttribute('data-l2-met'));
     await tab.evaluate(() => { const off = new CSSStyleSheet(); off.replaceSync('.l2-out, .l2-sheet::after { animation: none !important; }'); const was = [...document.adoptedStyleSheets]; document.adoptedStyleSheets = [...was, off]; return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => { document.adoptedStyleSheets = was; r(); }))); });
     await wait(200);
-    const ran = await tab.evaluate(`${RUNNING}().length`);
     await settled(tab);
+    const ran = await tab.evaluate(() => window.lmStarts.filter((x) => x.includes('l2-settle')).length);
     for (const sel of ['.l2-chat', '.l2-quiz', '.l2-track']) { await show(tab, sel); await wait(150); if (sel === '.l2-quiz') await answer(tab); await wait(100); await settled(tab); }
     await wait(150);
     const got = await tab.evaluate(() => window.lmShift);
     const sum = got.reduce((s, x) => s + x.v, 0);
     const f = [];
     if (sum > 0) f.push(`69 the motion shifts the layout by ${sum.toFixed(5)}: ${got[0].what}`);
-    if (ran < 3) f.push(`69 the hero did not play again (${ran} animations)`);
+    if (ran < 3) f.push(`69 the hero did not play again (${ran} of its cards)`);
     return { f, note: `shift ${sum}` };
   } finally { await ctx.close().catch(() => {}); }
 }
