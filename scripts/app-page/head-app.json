@@ -2,6 +2,7 @@
  "/app": [
   "<meta charSet=\"utf-8\"/>",
   "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\"/>",
+  "<meta name=\"next-size-adjust\" content=\"\"/>",
   "<meta name=\"theme-color\" content=\"#f4ede1\"/>",
   "<title>KnowFlow على iPhone · ملاحظاتك. أي سؤال. في ثوانٍ.</title>",
   "<meta name=\"description\" content=\"ارفع ملاحظاتك ومحاضراتك وملفات PDF. ثم اسأل، وتأتيك إجابة واضحة بالعربية أو الإنجليزية. لا بحث ولا تقليب صفحات.\"/>",
@@ -39,6 +40,7 @@
  "/en/app": [
   "<meta charSet=\"utf-8\"/>",
   "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\"/>",
+  "<meta name=\"next-size-adjust\" content=\"\"/>",
   "<meta name=\"theme-color\" content=\"#f4ede1\"/>",
   "<title>KnowFlow for iPhone · Your notes. Any question. In seconds.</title>",
   "<meta name=\"description\" content=\"Upload your lecture notes, slides, and PDFs. Then ask questions and get clear answers in Arabic or English. No searching. No scrolling. Just ask.\"/>",

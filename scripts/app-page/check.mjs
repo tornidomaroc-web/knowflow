@@ -33,9 +33,12 @@
  * /en/app's head but the build's own files (stylesheets, scripts, preloads) is
  * held to scripts/app-page/head-app.json, frozen from main at 4b51eb4. A change
  * of /app's head that is meant is written there with `--write-head`, so it shows
- * in the diff. /ar and /en: the title, description, og: and twitter: tags are
- * the dictionary's, and the picture they name answers 200 as the committed
- * file. Forced: the site's title, the other language's picture, a moved /app.
+ * in the diff. One tag, next-size-adjust, is served by a Linux build (CI, the
+ * site) and never by a Windows one: it is held on Linux and left out of the
+ * comparison on Windows, where --write-head refuses to write.
+ * /ar and /en: the title, description, og: and twitter: tags are the
+ * dictionary's, and the picture they name answers 200 as the committed file.
+ * Forced: the site's title, the other language's picture, a moved /app.
  *
  * PART 2, THE DRAWING, in WebKit (Playwright's, the engine of the iPhone and
  * of Instagram's browser there) and in Chrome, signed out, at 393 x 852
@@ -212,7 +215,11 @@ if (arHtml) {
 const headTags = (html) => ((html.split('</head>')[0].match(/<title>[^<]*<\/title>|<(?:meta|link)\b[^>]*>/g)) || [])
   .filter((t) => !/ rel="(?:stylesheet|preload|modulepreload|preconnect)"/.test(t)).map((t) => t.split(SITE).join('{SITE}'));
 const HEAD_FILE = join(ROOT, 'scripts/app-page/head-app.json');
+// Next finds its own font modules by '/next-font-loader/index.js?', with forward slashes, so a Windows
+// build finds none and its pages lack this tag (next-font-manifest-plugin.js, Next 15.5.15).
+const LINUX_ONLY = '<meta name="next-size-adjust" content=""/>';
 if (args.includes('--write-head')) {
+  if (process.platform === 'win32') { console.error('--write-head: a Windows build lacks next-size-adjust; write the file from a Linux build'); process.exit(1); }
   const heads = {};
   for (const p of ['/app', '/en/app']) heads[p] = headTags((await get(p, UAS['meta-crawler'])).html);
   writeFileSync(HEAD_FILE, JSON.stringify(heads, null, 1) + '\n');
@@ -221,6 +228,7 @@ if (args.includes('--write-head')) {
 }
 {
   const frozen = JSON.parse(readFileSync(HEAD_FILE, 'utf8'));
+  if (process.platform === 'win32') for (const p of Object.keys(frozen)) frozen[p] = frozen[p].filter((t) => t !== LINUX_ONLY);
   const same = (path, html) => { const got = headTags(html); const want = frozen[path]; return [...want.filter((t) => !got.includes(t)).map((t) => `gone: ${t}`), ...got.filter((t) => !want.includes(t)).map((t) => `new: ${t}`), ...(got.join('\n') === want.join('\n') ? [] : ['the order or number of the tags changed'])]; };
   for (const path of ['/app', '/en/app']) {
     const f = same(path, (await get(path, UAS['meta-crawler'])).html);
@@ -258,6 +266,7 @@ if (args.includes('--write-head')) {
     "the landing with the site's title": () => headFindings('ar', landing.ar.split(siteTitle).join(`KnowFlow · ${ar.hero.title}`)),
     "the landing with the other language's picture": () => headFindings('ar', landing.ar.split(pictures.ar).join(pictures.en)),
     'the landing with no picture': () => headFindings('en', landing.en.replace(/<meta [^>]*:image[^>]*>/g, '')),
+    '/app with one tag gone': () => same('/app', arHtml.replace(/<link rel="canonical"[^>]*>/, '')),
     "/app with the landing's title": () => same('/app', arHtml.replace(/<title>[^<]*<\/title>/, () => `<title>${siteTitle}</title>`)),
     "/app with the landing's picture": () => same('/app', arHtml.replace(/\/ar\/opengraph-image\?[0-9a-f]+/, () => '/_next/static/media/share-card-ar.png')),
   };
