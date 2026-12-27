@@ -298,6 +298,48 @@ body { background-color: var(--background); color: var(--foreground); }
   .bar-fill { transition: width 700ms cubic-bezier(0.2, 0.8, 0.2, 1); }
 }
 
+/* ─────────────────────────────────────────────────────────────────────────────
+   THE MOMENTS ON THE WAY TO PRO: the offer under a refused summary or quiz,
+   Pro becoming active, and a quiz being answered and marked. Each is started by
+   an element or a state that only the event itself brings, plays once, moves
+   transform and opacity alone and holds nothing at its end (`backwards`, never
+   `both`), so the screen comes to rest as the still picture. All of it is
+   inside the guard. Ideas from dowel-ui, no code (docs/licenses).
+   Held by scripts/verify-pro-moments.mjs and design-c's checks 70 to 73.
+   ───────────────────────────────────────────────────────────────────────────── */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes kf-land { from { opacity: 0; transform: translateY(10px); } }
+  @keyframes kf-tick { from { transform: scale(0.8); } 60% { transform: scale(1.12); } }
+  @keyframes kf-beat { 50% { transform: scale(1.12); } }
+  @keyframes kf-room { from { transform: translateY(var(--kf-room)); } }
+
+  section[data-kf-limit-offer],
+  [data-kf-moment="pro"],
+  [data-kf-paywall="success"] [data-kf-paywall-status],
+  [data-kf-quiz] [data-kf-quiz-score] { animation: kf-land 360ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+
+  section[data-kf-limit-offer] svg,
+  section[data-kf-limit-offer] [data-kf-limit-figure],
+  [data-kf-quiz] [data-kf-choice]:not([data-kf-choice="idle"]) > svg { animation: kf-tick 280ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+  section[data-kf-limit-offer] svg { animation-delay: 180ms; }
+  section[data-kf-limit-offer] [data-kf-limit-figure] { animation-delay: 300ms; }
+  /* The paywall's own figures were on the screen before the payment: they start, and wait their turn, as they stand. */
+  [data-kf-paywall="success"] header svg,
+  [data-kf-paywall="success"] [data-kf-paywall-figure] { animation: kf-beat 280ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+  [data-kf-paywall="success"] li:nth-child(2) [data-kf-paywall-figure] { animation-delay: 60ms; }
+  [data-kf-paywall="success"] li:nth-child(3) [data-kf-paywall-figure] { animation-delay: 120ms; }
+  [data-kf-paywall="success"] li:nth-child(4) [data-kf-paywall-figure] { animation-delay: 180ms; }
+  [data-kf-paywall="success"] li:nth-child(5) [data-kf-paywall-figure] { animation-delay: 240ms; }
+  [data-kf-paywall="success"] li:nth-child(6) [data-kf-paywall-figure] { animation-delay: 300ms; }
+
+  /* What stands below the offer goes to its new place instead of jumping there (src/lib/make-room.ts).
+     A file's card rose in (.rise) and keeps that animation in its list, or it would rise again afterwards; it lets go
+     of it once risen, or Chrome counts the card's move to its new place as a layout shift nobody sees. */
+  .rise[data-kf-material] { animation-fill-mode: backwards; }
+  [data-kf-room] { animation: kf-room 360ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .rise[data-kf-room] { animation: kf-rise 420ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards, kf-room 360ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+}
+
 /* ═════════════════════════════════════════════════════════════════════════════
    THE TWO PALETTES (register #85). Since design "C" (2026-11-03) LIGHT is the
    base and :root mirrors it; dark is the value swap. The history below is kept

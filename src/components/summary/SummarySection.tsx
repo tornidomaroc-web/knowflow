@@ -71,8 +71,10 @@ export function SummarySection({ doc }: { doc: SummaryDoc }) {
         // (src/lib/summary-allowance.ts).
         // The server says so on its 502 (SUMMARY_NOT_COUNTED) only when it
         // knows: then the line says this try was not counted and a retry can
-        // go now. Without the code, the old temporary line.
-        const code = res.status === 502 ? await readRefusalCode(res) : null;
+        // go now. Without the code, the old temporary line. A 429's code is
+        // read here too, before anything is said, as the quiz does: the line
+        // and the offer under it come in one frame.
+        const code = res.status === 502 || res.status === 429 ? await readRefusalCode(res) : null;
         const msg =
           code === SUMMARY_NOT_COUNTED ? s.errors.notCounted :
           res.status === 401 ? s.errors.session :
@@ -92,7 +94,7 @@ export function SummarySection({ doc }: { doc: SummaryDoc }) {
         noteSetback();
         // The way to Pro under a limit it lifts: the day's summaries, or the
         // 30-day AI allowance (StudyLimitOffer).
-        setRefusal(res.status === 429 ? await readRefusalCode(res) : null);
+        setRefusal(res.status === 429 ? code : null);
         setIsLoading(false);
         return;
       }
