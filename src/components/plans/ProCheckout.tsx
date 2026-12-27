@@ -62,6 +62,8 @@ export function ProCheckout({
    *  report can be joined to the exact server log line. Null when the request
    *  never reached the server. */
   const [errorRef, setErrorRef] = useState<string | null>(initial?.reference ?? null);
+  /** Pro became active on this screen, after a payment: a mark for the motion in globals.css, read by nothing else. */
+  const [arrived, setArrived] = useState(false);
   // A ref: the press reads it after a request, when the script may have arrived since the last draw.
   const paddle = useRef<Paddle | undefined>(undefined);
   const payer = useRef<string | null>(null);
@@ -91,6 +93,7 @@ export function ProCheckout({
     if (status !== 'paid') return;
     return untilPro(() => {
       setStatus('pro');
+      setArrived(true);
       // The dashboard the student came from is kept by the router as it was drawn for a Free student. This lasts while
       // they stay here; for one who leaves first, the dashboard asks for itself (WebOffer.tsx, PaidSync).
       redraw();
@@ -170,7 +173,7 @@ export function ProCheckout({
         </p>
       )}
       {status === 'pro' ? (
-        <p data-kf-plan-button="pro" data-kf-already-pro="" role="status" className="flex min-h-[3.375rem] w-full items-center justify-center text-center text-base font-extrabold text-foreground">
+        <p data-kf-plan-button="pro" data-kf-already-pro="" data-kf-moment={arrived ? 'pro' : undefined} role="status" className="flex min-h-[3.375rem] w-full items-center justify-center text-center text-base font-extrabold text-foreground">
           {labels.active}
         </p>
       ) : (

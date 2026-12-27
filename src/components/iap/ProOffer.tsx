@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import Link from 'next/link';
 import { buttonVariants } from '@/components/ui';
 import { LatinText } from '@/components/ui/LatinText';
@@ -14,6 +14,7 @@ import { noteIapSource } from '@/lib/iap/report';
 import { useIap, useStore } from './IapProvider';
 import { useWebOffer } from './WebOffer';
 import { STORE_ATTRIBUTE } from '@/lib/iap/bridge';
+import { makeRoom } from '@/lib/make-room';
 
 /** The paywall's address (src/app/[locale]/dashboard/pro/page.tsx). Never /pricing. */
 export function paywallHref(locale: string): string {
@@ -201,11 +202,15 @@ export function StudyLimitOffer({ kind, refusal }: { kind: 'summary' | 'quiz'; r
   const words = useTranslation(resolveLocale(locale));
   const t = words.dashboard.iap;
   const from: IapSource = kind === 'summary' ? 'refusal-summary' : 'refusal-quiz';
+  const shows = visible && refusal === 'daily-limit' && proRaisesDay(kind);
+  // The buttons under the card go to their new place; they do not jump from under the student's finger.
+  const card = useRef<HTMLElement>(null);
+  useLayoutEffect(() => (shows && card.current ? makeRoom(card.current) : undefined), [shows]);
   if (refusal === 'ai-allowance-used') return <ProOfferButton from={from} />;
-  if (!visible || refusal !== 'daily-limit' || !proRaisesDay(kind)) return null;
+  if (!shows) return null;
   const figure = DAILY_CAPS.pro[kind];
   return (
-    <section {...offerMark(web, `limit-${kind}`)} data-kf-limit-offer={kind} className="kf-ask mt-3 rounded-[1.25rem] p-4 text-start">
+    <section ref={card} {...offerMark(web, `limit-${kind}`)} data-kf-limit-offer={kind} className="kf-ask mt-3 rounded-[1.25rem] p-4 text-start">
       <p className="flex items-center gap-2.5 text-base font-extrabold">
         <ClayStar width={26} height={26} className="shrink-0" aria-hidden="true" />
         <span><LatinText text={t.givesHeading} /></span>

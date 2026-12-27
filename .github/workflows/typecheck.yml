@@ -595,6 +595,12 @@ jobs:
       - name: Verify the visual language holds (VISUAL_LANGUAGE.md)
         run: node --experimental-strip-types scripts/verify-visual-system.mjs
 
+      # The moments on the way to Pro (2026-12-27), and one rule for the whole
+      # source: no new motion outside the reduced-motion guard. What the
+      # browser does with them is design-c's checks 70 to 73.
+      - name: Verify the moments on the way to Pro, and that no new motion ignores reduced motion
+        run: node scripts/verify-pro-moments.mjs
+
       # The home page (landing PR 1): the real page in both locales, both doors
       # without a script, the device rule, Apple's badge and link byte for byte,
       # every number read from the code, and no motion in its stylesheet; its own
