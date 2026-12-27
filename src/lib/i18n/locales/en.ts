@@ -101,6 +101,10 @@ export const en = {
   // headline and the site's default title, so nothing above changed. Every figure below that the code
   // enforces is held to it by scripts/verify-landing.mjs. demo.* is a lesson drawn on the page.
   landing2: {
+    meta: {
+      title: "KnowFlow · Summaries, quizzes and answers from your lessons",
+      imageAlt: "A lesson page on cellular respiration, beside its summary, a quiz question, and an answer that names its file."
+    },
     hero: {
       title: "Your lessons answer you.",
       text: "Add your files. KnowFlow turns each one into a summary, a quiz, and answers that name their source.",

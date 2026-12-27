@@ -1,0 +1,46 @@
+{
+  "ar": {
+    "sha256": "c0afd57f754ce23a18736b923bdca910a343f094c01e4e19de9279d097b07655",
+    "chip": {
+      "x": 365,
+      "y": 527,
+      "width": 222,
+      "height": 33
+    },
+    "brand": "KnowFlow",
+    "words": {
+      "hero.title": "دروسك تجيب عن أسئلتك.",
+      "demo.lesson": "التنفس الخلوي والتخمر",
+      "demo.summary": "ملخص",
+      "demo.summaryText": "التنفس يعطي طاقة أكثر بكثير.",
+      "demo.quiz": "اختبار",
+      "demo.quizQuestion": "كم جزيئة ATP يعطي التخمر؟",
+      "demo.quizAnswer": "جزيئتان",
+      "demo.question": "لماذا يحتاج التنفس إلى الأكسجين؟",
+      "demo.answer": "لأنه المستقبِل النهائي للإلكترونات في السلسلة التنفسية.",
+      "demo.file": "التنفس الخلوي والتخمر.pdf"
+    }
+  },
+  "en": {
+    "sha256": "c471b3a961f450e678535760cc9e375a32bb97191eb0e5e8350a8259437d3154",
+    "chip": {
+      "x": 613,
+      "y": 527,
+      "width": 213,
+      "height": 33
+    },
+    "brand": "KnowFlow",
+    "words": {
+      "hero.title": "Your lessons answer you.",
+      "demo.lesson": "Cellular respiration and fermentation",
+      "demo.summary": "Summary",
+      "demo.summaryText": "Respiration yields far more energy.",
+      "demo.quiz": "Quiz",
+      "demo.quizQuestion": "How many ATP does fermentation yield?",
+      "demo.quizAnswer": "Two",
+      "demo.question": "Why does respiration need oxygen?",
+      "demo.answer": "It is the final acceptor of electrons in the respiratory chain.",
+      "demo.file": "Cellular respiration.pdf"
+    }
+  }
+}

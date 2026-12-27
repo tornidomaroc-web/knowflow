@@ -76,7 +76,10 @@
  *     oneEnding and errorUnconfirmed under dashboard.settings.
  *     cancelSubscription, approved by the owner 2026-12-26 in app v25; 653
  *     after the way back from a cancellation added the six of
- *     dashboard.settings.resumeSubscription, same approval, in app v26.
+ *     dashboard.settings.resumeSubscription, same approval, in app v26; 655
+ *     after the home page's own tab title and share picture added
+ *     landing2.meta.title and imageAlt, approved by the owner 2026-12-26 in
+ *     public v10.
  *  7. RETIRED KEYS. A key the app no longer has is listed in RETIRED with the
  *     ruling that removed it. Its rows stay in the batch files, which are the
  *     owner's approved record and are never edited; they are read and checked
@@ -220,7 +223,7 @@ console.error(`${approved.size} keys asserted, ${superseded} earlier rows supers
   const onlyEn = [...E.keys()].filter((k) => !A.has(k)).sort();
   check(onlyAr.join() === [...pluralOnly].sort().join(), `keys only in ar.ts: ${onlyAr.join(', ') || '(none)'}; expected the eight Arabic-only plural forms`);
   check(onlyEn.length === 0, `keys missing from ar.ts: ${onlyEn.join(', ')}`);
-  check(A.size === 653, `ar.ts has ${A.size} leaves, expected 653`);
+  check(A.size === 655, `ar.ts has ${A.size} leaves, expected 655`);
 }
 
 // 3. Placeholders on every key.

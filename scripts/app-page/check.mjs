@@ -28,6 +28,18 @@
  * two addresses this change must not have moved (/ and /about still 307 to
  * their language).
  *
+ * THE HEADS (2026-12-26). The landing has its own title, description and share
+ * picture; /app keeps its own, byte for byte. Every tag of /app's and
+ * /en/app's head but the build's own files (stylesheets, scripts, preloads) is
+ * held to scripts/app-page/head-app.json, frozen from main at 4b51eb4. A change
+ * of /app's head that is meant is written there with `--write-head`, so it shows
+ * in the diff. One tag, next-size-adjust, is served by a Linux build (CI, the
+ * site) and never by a Windows one: it is held on Linux and left out of the
+ * comparison on Windows, where --write-head refuses to write.
+ * /ar and /en: the title, description, og: and twitter: tags are the
+ * dictionary's, and the picture they name answers 200 as the committed file.
+ * Forced: the site's title, the other language's picture, a moved /app.
+ *
  * PART 2, THE DRAWING, in WebKit (Playwright's, the engine of the iPhone and
  * of Instagram's browser there) and in Chrome, signed out, at 393 x 852
  * (DPR 3, a phone's user agent) and 1280 x 800, /app and /en/app:
@@ -47,17 +59,19 @@
  * changed href (one byte), and a third-party script are planted in the
  * served HTML (in memory) and each must be flagged.
  *
- * Usage: node scripts/app-page/check.mjs --out <dir>
+ * Usage: node --experimental-strip-types scripts/app-page/check.mjs --out <dir>
  *   env BASE (default http://127.0.0.1:3000), SITE (the build's
  *   NEXT_PUBLIC_SITE_URL, default BASE), PW_DIR (where playwright is
  *   installed; without it PART 2 is skipped and the run FAILS unless
- *   --http-only is given).
+ *   --http-only is given). --write-head writes head-app.json from the served
+ *   pages and exits.
  */
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { installTsxHooks } from '../lib/tsx-hooks.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const args = process.argv.slice(2);
@@ -194,6 +208,69 @@ if (arHtml) {
     report.forced.push({ kind, planted: changed, caught });
     need(caught, `forced case "${kind}": ${changed ? (caught ? 'flagged' : 'NOT flagged, the check is blind') : 'could not be planted'}`);
   }
+}
+
+// ── The heads ────────────────────────────────────────────────────────────────
+/** The head's tags in order, without the build's own files, whose names change with every build. */
+const headTags = (html) => ((html.split('</head>')[0].match(/<title>[^<]*<\/title>|<(?:meta|link)\b[^>]*>/g)) || [])
+  .filter((t) => !/ rel="(?:stylesheet|preload|modulepreload|preconnect)"/.test(t)).map((t) => t.split(SITE).join('{SITE}'));
+const HEAD_FILE = join(ROOT, 'scripts/app-page/head-app.json');
+// Next finds its own font modules by '/next-font-loader/index.js?', with forward slashes, so a Windows
+// build finds none and its pages lack this tag (next-font-manifest-plugin.js, Next 15.5.15).
+const LINUX_ONLY = '<meta name="next-size-adjust" content=""/>';
+if (args.includes('--write-head')) {
+  if (process.platform === 'win32') { console.error('--write-head: a Windows build lacks next-size-adjust; write the file from a Linux build'); process.exit(1); }
+  const heads = {};
+  for (const p of ['/app', '/en/app']) heads[p] = headTags((await get(p, UAS['meta-crawler'])).html);
+  writeFileSync(HEAD_FILE, JSON.stringify(heads, null, 1) + '\n');
+  console.log(`wrote ${HEAD_FILE}`);
+  process.exit(0);
+}
+{
+  const frozen = JSON.parse(readFileSync(HEAD_FILE, 'utf8'));
+  if (process.platform === 'win32') for (const p of Object.keys(frozen)) frozen[p] = frozen[p].filter((t) => t !== LINUX_ONLY);
+  const same = (path, html) => { const got = headTags(html); const want = frozen[path]; return [...want.filter((t) => !got.includes(t)).map((t) => `gone: ${t}`), ...got.filter((t) => !want.includes(t)).map((t) => `new: ${t}`), ...(got.join('\n') === want.join('\n') ? [] : ['the order or number of the tags changed'])]; };
+  for (const path of ['/app', '/en/app']) {
+    const f = same(path, (await get(path, UAS['meta-crawler'])).html);
+    need(f.length === 0, `${path}: its ${frozen[path].length} head tags are byte for byte the frozen ones${f.length ? ' -> ' + f.join('; ') : ''}`);
+  }
+  installTsxHooks(ROOT);
+  const { ar } = await import('../../src/lib/i18n/locales/ar.ts');
+  const { en } = await import('../../src/lib/i18n/locales/en.ts');
+  const pictures = {};
+  const landing = {};
+  const headFindings = (locale, html) => {
+    const { meta: own, hero } = { ar, en }[locale].landing2;
+    const f = [];
+    const title = decode((html.match(/<title>([^<]*)<\/title>/) || [])[1] || '');
+    for (const [key, got, want] of [['title', title, own.title], ['og:title', meta(html, 'og:title'), own.title], ['twitter:title', meta(html, 'twitter:title'), own.title],
+      ...['description', 'og:description', 'twitter:description'].map((k) => [k, meta(html, k), hero.text]),
+      ...['og:image:alt', 'twitter:image:alt'].map((k) => [k, meta(html, k), own.imageAlt]),
+      ['og:image:width', meta(html, 'og:image:width'), '1200'], ['og:image:height', meta(html, 'og:image:height'), '630'],
+      ['og:url', meta(html, 'og:url'), `${SITE}/${locale}`], ['twitter:card', meta(html, 'twitter:card'), 'summary_large_image']]) if (got !== want) f.push(`${key} is ${JSON.stringify(got)}`);
+    for (const k of ['og:image', 'twitter:image']) if (!new RegExp(`^${SITE.replace(/[.]/g, '\\.')}/_next/static/media/share-card-${locale}\\.[0-9a-f]+\\.png$`).test(meta(html, k) || '')) f.push(`${k} is ${meta(html, k)}`);
+    return f;
+  };
+  for (const locale of ['ar', 'en']) {
+    landing[locale] = (await get(`/${locale}`, UAS['meta-crawler'])).html;
+    const f = headFindings(locale, landing[locale]);
+    need(f.length === 0, `/${locale}: its own title, description and share picture${f.length ? ' -> ' + f.join('; ') : ''}`);
+    const url = meta(landing[locale], 'og:image') || '';
+    const r = await get(url.startsWith(SITE) ? url.slice(SITE.length) : '/none', UAS['meta-crawler']);
+    pictures[locale] = url;
+    const file = readFileSync(join(ROOT, `src/components/landing2/share-card-${locale}.png`));
+    need(r.status === 200 && r.headers.get('content-type') === 'image/png' && Buffer.compare(r.buf, file) === 0, `/${locale}: the picture answers ${r.status} ${r.headers.get('content-type')}, ${r.buf.length} bytes, the committed file`);
+  }
+  const siteTitle = decode((landing.ar.match(/<title>([^<]*)<\/title>/) || [])[1] || '');
+  const plants = {
+    "the landing with the site's title": () => headFindings('ar', landing.ar.split(siteTitle).join(`KnowFlow · ${ar.hero.title}`)),
+    "the landing with the other language's picture": () => headFindings('ar', landing.ar.split(pictures.ar).join(pictures.en)),
+    'the landing with no picture': () => headFindings('en', landing.en.replace(/<meta [^>]*:image[^>]*>/g, '')),
+    '/app with one tag gone': () => same('/app', arHtml.replace(/<link rel="canonical"[^>]*>/, '')),
+    "/app with the landing's title": () => same('/app', arHtml.replace(/<title>[^<]*<\/title>/, () => `<title>${siteTitle}</title>`)),
+    "/app with the landing's picture": () => same('/app', arHtml.replace(/\/ar\/opengraph-image\?[0-9a-f]+/, () => '/_next/static/media/share-card-ar.png')),
+  };
+  for (const [kind, run] of Object.entries(plants)) { const caught = run().length > 0; report.forced.push({ kind, caught }); need(caught, `forced case "${kind}": ${caught ? 'flagged' : 'NOT flagged, the check is blind'}`); }
 }
 
 // ── The demo card names no currency (public v7, 2026-12-15) ─────────────────

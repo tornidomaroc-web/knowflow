@@ -1,7 +1,7 @@
 # Every Arabic UI string, by screen
 
 Generated 2026-12-26 by `scripts/export-arabic-strings.mjs` from
-`src/lib/i18n/locales/ar.ts` and `en.ts`. **653 Arabic strings.**
+`src/lib/i18n/locales/ar.ts` and `en.ts`. **655 Arabic strings.**
 
 How to use it: rewrite the Arabic column in a friendly voice for young
 students; keep every `{placeholder}` exactly as it is (it is filled by the
@@ -111,6 +111,8 @@ file is not read by the app.
 
 | Key | العربية | English |
 |---|---|---|
+| `landing2.meta.title` | KnowFlow · ملخصات واختبارات وإجابات من دروسك | KnowFlow · Summaries, quizzes and answers from your lessons |
+| `landing2.meta.imageAlt` | صفحة درس عن التنفس الخلوي، وبجانبها ملخصها وسؤال اختبار وإجابة تذكر الملف الذي جاءت منه. | A lesson page on cellular respiration, beside its summary, a quiz question, and an answer that names its file. |
 | `landing2.hero.title` | دروسك تجيب عن أسئلتك. | Your lessons answer you. |
 | `landing2.hero.text` | أضف ملفاتك، ويحوّل KnowFlow كل ملف إلى ملخص واختبار وإجابات تذكر مصدرها. | Add your files. KnowFlow turns each one into a summary, a quiz, and answers that name their source. |
 | `landing2.hero.free` | بلا بطاقة بنكية | No credit card |
