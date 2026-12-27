@@ -10,13 +10,16 @@
  *   65 end      motion on, after a whole scroll: the picture of the page with
  *               reduced motion (check 22's compare and bound), and no landing
  *               animation still holding an element; ar/en, light/dark, 393/1280
- *   66 less     reduced motion: no animation of the page in any frame, through
+ *   66 less     reduced motion: no animation of any kind in the page, in any frame, through
  *               the load, a whole scroll and an answered question
  *   67 inside   nothing that moves leaves the window at any moment, read every
- *               50 ms of the motion's own clock, at 320 to 1280
+ *               50 ms of the motion's own clock, at 320 to 1280 (the beam and
+ *               the line, pseudo-elements, from their computed boxes); on the
+ *               same clock the answer comes first and its file after it
  *   68 once     each waiting drawing plays when it is seen, also after jumping
- *               past it; nothing plays twice, not on a second scroll and not on
- *               a way back to the page in the same visit; nothing stays hidden
+ *               past it; nothing plays twice: not on a second scroll, not after
+ *               printing or a change of the reduced-motion setting, not on a
+ *               way back to the page in the same visit; nothing stays hidden
  *   69 shift    the motion moves no layout: Chrome's own layout-shift entries
  *               add up to 0 while everything plays (fonts loaded first: their
  *               swap is a shift of its own, on main too)
@@ -28,7 +31,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { sameCheck } from './camera.mjs';
 
-export const LM_KINDS = ['m-late', 'm-fade', 'm-hidden', 'm-stuck', 'm-holds', 'm-unguarded', 'm-outside', 'm-dead', 'm-loop', 'm-again', 'm-shift'];
+export const LM_KINDS = ['m-late', 'm-fade', 'm-hidden', 'm-stuck', 'm-holds', 'm-unguarded', 'm-script', 'm-outside', 'm-beam', 'm-snap', 'm-dead', 'm-loop', 'm-reprint', 'm-again', 'm-shift'];
 
 const PHONE = { w: 393, h: 852 };
 const DESK = { w: 1280, h: 800 };
@@ -46,8 +49,13 @@ const PLANTS = {
   'm-holds': { css: '.l2-out { animation-fill-mode: both !important; }' },
   'm-unguarded': { css: `${ZZ} .l2-out { animation: zz-fade 600ms; }` },
   'm-outside': { css: '.l2-out-quiz { --l2-dx: 60px !important; }' },
+  'm-script': { js: () => addEventListener('load', () => document.querySelector('.l2-out').animate([{ transform: 'translateY(40px)' }, {}], 1500)) },
+  'm-beam': { css: '@keyframes l2-beam { from { opacity: 1; transform: translateX(-600px); } }' },
+  'm-snap': { css: '.l2-reply, .l2-chat .l2-chip { animation-duration: 0s !important; animation-delay: 0s !important; }' },
   'm-dead': { js: () => { IntersectionObserver.prototype.observe = () => {}; } },
   'm-loop': { css: '.l2-out { animation-iteration-count: 3 !important; }' },
+  // A drawing that has played is never marked so.
+  'm-reprint': { js: () => { const set = Element.prototype.setAttribute; Element.prototype.setAttribute = function (k, v) { if (v !== 'done') set.call(this, k, v); }; } },
   // The mark that ends the motion for this visit is never written.
   'm-again': { js: () => { const set = Element.prototype.setAttribute; Element.prototype.setAttribute = function (k, v) { if (k !== 'data-l2-met') set.call(this, k, v); }; } },
   'm-shift': { css: '@keyframes l2-settle { from { margin-top: 24px; } }' },
@@ -98,7 +106,8 @@ function recordFirst() {
   const say = (what, t) => { if (!(what in R.bad)) R.bad[what] = Math.round(t); };
   const read = () => {
     const t = performance.now();
-    if (document.querySelector('.l2-cta a')) {
+    // From the frame that holds the whole way in: the drawing after it has been parsed.
+    if (document.querySelector('.l2-stage')) {
       R.frames++; R.end = t; if (R.at === null) R.at = t;
       for (const [q, name] of [['.l2-h1', 'headline'], ['.l2-lead', 'text'], ['[data-l2-cta]', 'way in']]) {
         const e = document.querySelector(q);
@@ -120,16 +129,26 @@ function recordFirst() {
   };
   requestAnimationFrame(read);
 }
+/** A starved machine draws too few frames to judge: read again, up to four loads. A fault seen in any of them stands. */
 async function first(browser, base, c, font, plant) {
+  const faults = new Set();
+  for (let i = 1; ; i++) {
+    const r = await firstOnce(browser, base, c, font, plant);
+    r.f.forEach((x) => faults.add(x));
+    if (!r.unread || faults.size || i === 4) return { f: [...faults, ...(r.unread && !faults.size ? [r.unread] : [])], note: `${r.note}${i > 1 ? `, load ${i}` : ''}` };
+  }
+}
+async function firstOnce(browser, base, c, font, plant) {
   const { ctx, tab } = await open(browser, base, c, font, { plant, pin: false, before: recordFirst });
   try {
     await tab.waitForFunction(() => window.lmFirst.at !== null && performance.now() - window.lmFirst.at > 1750, { timeout: 20000 });
     const r = await tab.evaluate(() => ({ ...window.lmFirst, fcp: performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? null }));
     const f = Object.entries(r.bad).map(([what, at]) => `64 ${what} (at ${at} ms)`);
-    if (r.frames < 10 || r.end - r.at < LONGEST) f.push(`64 only ${r.frames} frames over ${Math.round(r.end - r.at)} ms were read`);
-    if (r.fcp === null || r.at > r.fcp) f.push(`64 the first frame read (${Math.round(r.at)} ms) came after the first paint (${r.fcp && Math.round(r.fcp)} ms)`);
+    let unread = null;
+    if (r.frames < 10 || r.end - r.at < LONGEST) unread = `64 only ${r.frames} frames over ${Math.round(r.end - r.at)} ms were read`;
+    if (r.fcp === null || r.at > r.fcp) unread = `64 the first frame read (${Math.round(r.at)} ms) came after the first paint (${r.fcp && Math.round(r.fcp)} ms)`;
     if (c.view.w < 1024 && r.way !== 'badge') f.push(`64 an iPhone's first way in is ${r.way}, want Apple's badge`);
-    return { f, note: `${r.frames} frames from ${Math.round(r.at)} ms (first paint ${Math.round(r.fcp)})` };
+    return { f, unread, note: `${r.frames} frames from ${Math.round(r.at)} ms (first paint ${Math.round(r.fcp)})` };
   } finally { await ctx.close().catch(() => {}); }
 }
 
@@ -153,7 +172,7 @@ async function endState(browser, base, c, font, out, plant) {
   const f = [];
   if (!same.same) f.push(`65 the page does not come to rest as the still one: ${same.why}`);
   if (held.length) f.push(`65 ended animations still hold ${held.length} element(s): ${[...new Set(held)].join(', ')}`);
-  if (!plant && scenes !== 'play,play') f.push(`65 the picture proves nothing: the drawings are "${scenes}", want both played`);
+  if (!plant && scenes !== 'done,done') f.push(`65 the picture proves nothing: the drawings are "${scenes}", want both played`);
   return { f, note: `${same.off ?? 0} px off, worst ${same.worst}/255` };
 }
 
@@ -162,8 +181,8 @@ function recordAny() {
   window.lmAny = { frames: 0, names: [] };
   const read = () => {
     window.lmAny.frames++;
-    for (const a of document.getAnimations()) { const t = a.effect && a.effect.target; if (a.animationName && t && t.closest('.l2') && !window.lmAny.names.includes(a.animationName)) window.lmAny.names.push(a.animationName); }
-    if (document.querySelector('[data-l2-scene]') && !window.lmAny.names.includes('a waiting drawing')) window.lmAny.names.push('a waiting drawing');
+    for (const a of document.getAnimations()) { const t = a.effect && a.effect.target; const name = a.animationName || a.transitionProperty || 'a script'; if (t && t.closest('.l2') && !window.lmAny.names.includes(name)) window.lmAny.names.push(name); }
+    if (document.querySelector('[data-l2-scene="wait"], [data-l2-scene="play"]') && !window.lmAny.names.includes('a waiting drawing')) window.lmAny.names.push('a waiting drawing');
     requestAnimationFrame(read);
   };
   requestAnimationFrame(read);
@@ -191,20 +210,33 @@ async function inside(browser, base, c, font, plant) {
       document.adoptedStyleSheets = [...document.adoptedStyleSheets, off];
       void document.body.offsetWidth; document.getAnimations();
       document.adoptedStyleSheets = document.adoptedStyleSheets.filter((s) => s !== off);
+      document.documentElement.removeAttribute('data-l2-met');
+      document.querySelector('.l2-quiz').removeAttribute('data-l2-scene');
       for (const e of document.querySelectorAll('.l2-chat, .l2-track')) e.setAttribute('data-l2-scene', 'play');
       void document.body.offsetWidth;
       const all = document.getAnimations().filter((a) => a.animationName && a.effect.target.closest('.l2'));
-      const movers = [...new Set(all.map((a) => a.effect.target))];
+      const movers = [...new Map(all.map((a) => [a.effect, { e: a.effect.target, pseudo: a.effect.pseudoElement }])).values()];
+      // A pseudo-element has no box to ask for: its computed place in its parent, then its transform about its origin.
+      const span = ({ e, pseudo }) => {
+        const b = e.getBoundingClientRect(); if (!pseudo) return b;
+        const g = getComputedStyle(e, pseudo), m = new DOMMatrix(g.transform), o = parseFloat(g.transformOrigin), l = b.left + parseFloat(g.left) + o + m.e;
+        return { left: l - o * m.a, right: l + (parseFloat(g.width) - o) * m.a };
+      };
+      const shown = (q) => Number(getComputedStyle(document.querySelector(q)).opacity);
+      const story = [];
       let worst = { by: -Infinity }, page = 0;
       for (let t = 0; t <= longest; t += 50) {
         for (const a of all) { a.pause(); a.currentTime = t; }
-        for (const e of movers) { const b = e.getBoundingClientRect(); const by = Math.max(b.right - W, -b.left); if (by > worst.by) worst = { by, t, what: e.className }; }
+        for (const x of movers) { const b = span(x); const by = Math.max(b.right - W, -b.left); if (by > worst.by) worst = { by, t, what: x.e.className + (x.pseudo || '') }; }
+        story.push([shown('.l2-chat .l2-reply'), shown('.l2-chat .l2-chip')]);
         page = Math.max(page, document.documentElement.scrollWidth - W);
       }
-      return { worst, page, names: [...new Set(all.map((a) => a.animationName))].sort() };
+      return { worst, page, story, names: [...new Set(all.map((a) => a.animationName))].sort() };
     }, LONGEST);
     const f = [];
     if (r.worst.by > 0.5) f.push(`67 "${r.worst.what}" is ${r.worst.by.toFixed(1)} px outside the window at ${r.worst.t} ms`);
+    const reply = r.story.findIndex((x) => x[0] > 0.95), file = r.story.findIndex((x) => x[1] > 0);
+    if (r.story[0][0] > 0 || r.story[0][1] > 0 || reply < 2 || file < reply || r.story.at(-1).join() !== '1,1') f.push(`67 the answer is not followed by its file: the answer stands at ${reply * 50} ms, the file begins at ${file * 50} ms`);
     if (r.page > 0) f.push(`67 the page is ${r.page} px wider than the window while it moves`);
     if (r.names.join() !== 'l2-beam,l2-grow,l2-pop,l2-rise,l2-settle') f.push(`67 not every drawing was read moving: ${r.names.join()}`);
     return { f, note: `at its closest ${(-r.worst.by).toFixed(1)} px from the window's edge` };
@@ -227,14 +259,25 @@ async function once(browser, base, c, font, plant) {
     await toEnd(tab); await wait(250);
     for (const [sel, parts] of [['.l2-track', '.l2-stop'], ['.l2-chat', '.l2-reply, .l2-chip']]) {
       await show(tab, sel); await wait(200); await settled(tab);
+      // The mark is written by the end event, which may come a frame after the clock says so.
+      await tab.waitForFunction((q) => document.querySelector(q).getAttribute('data-l2-scene') === 'done', { timeout: 1500 }, sel).catch(() => {});
       const r = await tab.evaluate((q, inner) => { const e = document.querySelector(q); return { scene: e.getAttribute('data-l2-scene'), hidden: [...e.querySelectorAll(inner)].filter((x) => getComputedStyle(x).opacity !== '1').length }; }, sel, parts);
-      if (r.scene !== 'play' || r.hidden) f.push(`68 ${sel} is "${r.scene}" on the screen, ${r.hidden} part(s) of it hidden`);
+      if (r.scene !== (plant === 'm-reprint' ? 'play' : 'done') || r.hidden) f.push(`68 ${sel} is "${r.scene}" on the screen, ${r.hidden} part(s) of it hidden`);
     }
     await top(tab); await walk(tab); await settled(tab);
     let starts = await tab.evaluate(() => window.lmStarts);
     const again = starts.filter((x, i) => x.startsWith('repeat') || starts.indexOf(x) !== i);
     if (again.length) f.push(`68 ${again.length} movement(s) played again: ${again[0]}`);
     if (!starts.some((x) => x.includes('l2-settle'))) f.push('68 the hero never played');
+    // The quiz's mark too, then the two ways a guard stops applying and applies again: a printer, and the visitor's setting.
+    await answer(tab); await wait(150); await settled(tab);
+    await tab.evaluate(() => { window.lmStarts.length = 0; });
+    const beat = () => tab.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    await tab.emulateMediaType('print'); await beat(); await tab.emulateMediaType('screen'); await beat();
+    await tab.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]); await beat();
+    await tab.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'no-preference' }]); await wait(250);
+    const more = await tab.evaluate(() => window.lmStarts);
+    if (more.length) f.push(`68 after printing or a change of the setting, ${more.length} movement(s) played again: ${more.map((x) => x.split(' ')[1]).join(', ')}`);
     // Away by the page's own link and back by the header's: one visit, one document.
     await tab.evaluate(() => { window.lmStarts.length = 0; window.lmSame = true; document.querySelector('.l2 a[href$="/pricing"]').click(); });
     await tab.waitForFunction(() => !document.querySelector('.l2'), { timeout: 20000 });
@@ -260,6 +303,7 @@ async function shift(browser, base, c, font, plant) {
       window.lmWatch.observe({ type: 'layout-shift', buffered: false });
     });
     // The hero again, on the screen, with the fonts already there.
+    await tab.evaluate(() => document.documentElement.removeAttribute('data-l2-met'));
     await tab.evaluate(() => { const off = new CSSStyleSheet(); off.replaceSync('.l2-out, .l2-sheet::after { animation: none !important; }'); const was = [...document.adoptedStyleSheets]; document.adoptedStyleSheets = [...was, off]; return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => { document.adoptedStyleSheets = was; r(); }))); });
     await wait(200);
     const ran = await tab.evaluate(`${RUNNING}().length`);
@@ -285,12 +329,12 @@ export async function landingMotionRun({ browser, base, out, font, ua, pool = 4 
     for (const view of [PHONE, DESK]) {
       add(64, first, at(locale, view), ['m-late', 'm-fade', 'm-hidden']);
       for (const theme of ['light', 'dark']) add(65, endState, at(locale, view, { theme }), theme === 'light' ? ['m-stuck', 'm-holds'] : []);
-      add(66, less, at(locale, view), ['m-unguarded']);
-      add(68, once, at(locale, view), view === PHONE ? ['m-dead', 'm-loop', 'm-again'] : ['m-dead']);
+      add(66, less, at(locale, view), ['m-unguarded', 'm-script']);
+      add(68, once, at(locale, view), view === PHONE ? ['m-dead', 'm-loop', 'm-reprint', 'm-again'] : ['m-dead']);
       add(69, shift, at(locale, view), ['m-shift']);
     }
     // A planted card starts 60 px out: past the window on a phone, inside the wide page's own margin.
-    for (const w of [320, 360, 393, 768, 1024, 1280]) add(67, inside, at(locale, { w, h: w === 320 ? 568 : w < 700 ? 852 : 800 }), w < 400 ? ['m-outside'] : []);
+    for (const w of [320, 360, 393, 768, 1024, 1280]) add(67, inside, at(locale, { w, h: w === 320 ? 568 : w < 700 ? 852 : 800 }), w === 393 ? ['m-outside', 'm-beam', 'm-snap'] : w < 400 ? ['m-outside'] : []);
   }
   const rows = new Array(cases.length);
   let next = 0;
@@ -318,5 +362,6 @@ export async function landingMotionRun({ browser, base, out, font, ua, pool = 4 
 const LM_SAYS = {
   'm-late': /^64 the way in is (?:not fully shown|animated)/, 'm-fade': /^64 the headline is (?:not fully shown|animated)/, 'm-hidden': /^64 (?:the way in is not fully shown|a tap on the way in)/,
   'm-stuck': /^65 the page does not come to rest/, 'm-holds': /^65 ended animations still hold/, 'm-unguarded': /^66 with reduced motion the page still has: .*zz-fade/,
+  'm-script': /^66 with reduced motion the page still has: .*a script/, 'm-beam': /^67 "[^"]*l2-sheet::after" is .* outside/, 'm-snap': /^67 the answer is not followed/, 'm-reprint': /^68 after printing .*l2-rise.*/,
   'm-outside': /^67 "[^"]*l2-out-quiz[^"]*" is .* outside/, 'm-dead': /^68 \.l2-\w+ is "wait"/, 'm-loop': /^68 .* played again: repeat/, 'm-again': /^68 back on the page/, 'm-shift': /^69 the motion shifts/,
 };

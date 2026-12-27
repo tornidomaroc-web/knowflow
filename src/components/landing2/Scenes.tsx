@@ -10,8 +10,10 @@ import { useEffect } from 'react';
  * missing. Draws nothing; React never renders the attributes, so never resets
  * them.
  *
- * ONCE PER LOAD: leaving the page by one of the site's own links marks <html>,
- * and a way back in the same visit finds the page finished, the hero included.
+ * ONCE PER LOAD: a drawing whose animations have ended is marked `done` (the
+ * hero marks <html>, `data-l2-met`), so printing, or turning reduced motion on
+ * and off, starts nothing again. Leaving by one of the site's own links marks
+ * <html> too, and a way back in the same visit finds the page finished.
  * (`isConnected`: React's development double effect cleans up while the page
  * still stands, and must not count as leaving.)
  */
@@ -29,9 +31,19 @@ export function Scenes() {
       if (seen) seen.unobserve(e.target);
     }), { threshold: 0.25 });
     scenes.forEach((s) => { s.setAttribute('data-l2-scene', 'wait'); if (seen) seen.observe(s); });
+    const drawings = document.querySelectorAll('.l2-hero, .l2-chat, .l2-quiz, .l2-track');
+    const rest = () => drawings.forEach((d) => {
+      if (d.getAnimations({ subtree: true }).length) return;
+      if (d === hero) html.setAttribute('data-l2-met', '');
+      else if (d.getAttribute('data-l2-scene') === 'play' || d.querySelector('[data-mark]')) d.setAttribute('data-l2-scene', 'done');
+    });
+    // The hero may have ended before this script ran, or not have played at all.
+    rest();
+    document.addEventListener('animationend', rest);
     return () => {
+      document.removeEventListener('animationend', rest);
       if (seen) seen.disconnect();
-      scenes.forEach((s) => s.removeAttribute('data-l2-scene'));
+      drawings.forEach((s) => s.removeAttribute('data-l2-scene'));
       if (hero && !hero.isConnected) html.setAttribute('data-l2-met', '');
     };
   }, []);
