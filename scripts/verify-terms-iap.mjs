@@ -59,6 +59,7 @@ const { PlatformProvider } = await load('src/components/platform/PlatformProvide
 const terms = await load('src/lib/iap/terms.ts');
 const AST = await load('src/components/legal/AppStoreTerms.tsx');
 const PW = await load('src/components/iap/Paywall.tsx');
+const FG = await load('src/lib/iap/figures.ts');
 const { storeBridge } = await load('src/lib/iap/bridge.ts');
 const { en } = await load('src/lib/i18n/locales/en.ts');
 const { ar } = await load('src/lib/i18n/locales/ar.ts');
@@ -80,11 +81,10 @@ for (const f of ['src/app/[locale]/dashboard/pro/page.tsx', 'src/app/[locale]/pr
 }
 const webPages = {};
 for (const locale of ['en', 'ar']) {
-  const L = (locale === 'ar' ? ar : en).dashboard.iap;
   const href = terms.appStoreTermsHref(locale);
   check(href === `/${locale}/terms#app-store-subscriptions`, `${locale}: appStoreTermsHref is ${href}`);
   const pw = renderToStaticMarkup(h(PlatformProvider, { platform: 'native', shell: 2 }, h(PW.Paywall, {
-    labels: L, figures: { subjects: 50, materials: 500, questions: 25, uploads: 500 }, userId: '0b9d4c4e-6a51-4e8e-9d1f-2b7c1a3e5f60',
+    labels: FG.paywallLabels(locale), figures: FG.proFigures(), userId: '0b9d4c4e-6a51-4e8e-9d1f-2b7c1a3e5f60',
     pro: null, termsHref: href, privacyHref: `/${locale}/privacy`, preview: { state: 'ready', price: '$9.99' },
   })));
   const legal = /data-kf-paywall-legal=""[\s\S]*?<\/nav>/.exec(pw)?.[0] || '';

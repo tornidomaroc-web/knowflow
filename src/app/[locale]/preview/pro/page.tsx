@@ -9,7 +9,7 @@ import { PAYWALL_STATES, type PaywallState } from '@/lib/iap/flow'
 import { iapAllowed } from '@/lib/platform'
 import { currentShellVersion } from '@/lib/platform-server'
 import { Locale, locales, useTranslation } from '@/lib/i18n'
-import { proFigures } from '@/lib/iap/figures'
+import { paywallLabels, proFigures } from '@/lib/iap/figures'
 
 /**
  * DESIGN PREVIEW for the paywall (iOS 1.1, item 4d), the same idea as the
@@ -70,7 +70,7 @@ export default async function ProPreviewPage({
       <IapProvider userId="00000000-0000-4000-8000-000000000000" offer={!state.startsWith('pro-')} locale={safeLocale} offerLabel={t.dashboard.iap.offerButton} preview>
         <DashboardShell locale={safeLocale} email="student@example.com" isPro={state.startsWith('pro-')} labels={labels} activeNav="settings" platform="native">
           <Paywall
-            labels={t.dashboard.iap}
+            labels={paywallLabels(safeLocale)}
             figures={proFigures()}
             userId="00000000-0000-4000-8000-000000000000"
             pro={state === 'pro-apple' ? 'apple' : state === 'pro-web' ? 'web' : null}

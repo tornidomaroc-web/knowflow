@@ -2,12 +2,12 @@
  * THE WEB'S WAY TO PRO AT A LIMIT, AND BACK TO /pricing AFTER SIGNING IN.
  *
  *   A. On the web a free student who meets a limit Pro raises (questions,
- *      uploads, the AI allowance; subjects, files in a subject) is shown the
+ *      uploads, summaries, quizzes, the AI allowance; subjects, files in a subject) is shown the
  *      approved offer with a link to /<locale>/pricing. A Pro student is not,
  *      and neither the Settings card nor the home's row appears on the web.
  *      The dashboard hands the offer to the web only.
- *   B. A refusal of a day's summaries or quizzes names no plan: the cap is the
- *      same on both (DAILY_CAPS, read here). Questions and uploads keep theirs.
+ *   B. A day's refusal names Pro on the web exactly where Pro raises that cap
+ *      (DAILY_CAPS, read here): today all four kinds.
  *   C. Where signing in returns is a KEY of a closed list, never an address:
  *      anything else is dropped, and a shell never has one.
  *   D. The real login and sign-up pages: the password, the links between the
@@ -40,7 +40,9 @@ const PLANTS = {
   'offer-gone': { file: 'src/components/iap/WebOffer.tsx', from: 'return web && web.offer ? web : null;', to: 'return null;', want: 'the refusal button links to /en/pricing' },
   'offer-to-pro': { file: 'src/components/iap/WebOffer.tsx', from: 'return web && web.offer ? web : null;', to: 'return web;', want: 'a Pro student is shown no offer' },
   'card-lost': { file: 'src/components/dashboard/PlanCard.tsx', from: "const web = surface === 'web' && upgradeHref;", to: 'const web = false;', want: "Settings' plan card leads to" },
-  'false-pro-line': { file: 'src/lib/limit-messages.ts', from: 'SAME_ON_BOTH_PLANS.includes(kind) ?', to: 'false ?', want: 'the summary refusal names no plan' },
+  'pro-line-gone': { file: 'src/lib/limit-messages.ts', from: 'proRaisesDay(kind) ?', to: "proRaisesDay(kind) && kind !== 'summary' ?", want: 'the summary refusal names Pro, which raises it' },
+  'false-pro-line': { file: 'src/lib/daily-caps.ts', from: 'summary: 20, quiz: 20', to: 'summary: 20, quiz: 5', want: 'the quiz refusal says what the plans give' },
+  'study-offer-wrong': { file: 'src/components/iap/ProOffer.tsx', from: 'const figure = DAILY_CAPS.pro[kind];', to: 'const figure = DAILY_CAPS.free[kind];', want: "the quiz limit: Pro's 20" },
   'open-redirect': { file: 'src/lib/auth/next-path.ts', from: "return value === 'pricing' && purchaseLinksAllowed(platform) ? value : null;", to: 'return (value || null) as NextKey | null;', want: 'is dropped' },
   'next-in-app': { file: 'src/lib/auth/next-path.ts', from: "value === 'pricing' && purchaseLinksAllowed(platform)", to: "value === 'pricing'", want: 'inside a shell there is no return target' },
   'login-forgets': { file: 'src/app/[locale]/login/page.tsx', from: 'const home = `/${locale}${nextPath(next)}`;', to: 'const home = `/${locale}/dashboard`;', want: 'the password sign-in returns to /en/pricing' },
@@ -139,7 +141,12 @@ for (const locale of ['en', 'ar']) {
     const lim = web(h(PO.ProLimitOffer, { kind }), { locale });
     check(one(lim, `limit-${kind}`) && lim.includes(`data-kf-limit-figure="${figure}"`) && [L.givesHeading, row, L.offerButton].every((s) => text(lim).includes(text(s))), `${locale}: the ${kind} limit: Pro's ${figure}, approved strings only, one link to /${locale}/pricing`);
   }
-  const none = [h(PO.ProOfferButton, { from: 'refusal-ask' }), h(PO.ProLimitOffer, { kind: 'subjects' }), h(PO.ProLimitOffer, { kind: 'files' })].map((el) => web(el, { locale, offer: false })).join('');
+  for (const [kind, row] of [['summary', DICT[locale].pricing.rowSummaries], ['quiz', DICT[locale].pricing.rowQuizzes]]) {
+    const lim = web(h(PO.StudyLimitOffer, { kind, refusal: 'daily-limit' }), { locale });
+    check(one(lim, `limit-${kind}`) && lim.startsWith('<section ') && lim.includes('data-kf-limit-figure="20"') && text(lim).replace(/\s+/g, '') === [L.givesHeading, row, L.upTo.replace('{n}', '20'), L.offerButton].join('').replace(/\s+/g, ''), `${locale}: the ${kind} limit: Pro's 20, approved strings only, one link to /${locale}/pricing, in a <section>`);
+    check(one(web(h(PO.StudyLimitOffer, { kind, refusal: 'ai-allowance-used' }), { locale }), 'offer') && web(h(PO.StudyLimitOffer, { kind, refusal: null }), { locale }) === '' && web(h(PO.StudyLimitOffer, { kind, refusal: 'ai-consent-required' }), { locale }) === '', `${locale}: the ${kind} under the AI allowance keeps the plain button; any other refusal gets nothing`);
+  }
+  const none = [h(PO.ProOfferButton, { from: 'refusal-ask' }), h(PO.ProLimitOffer, { kind: 'subjects' }), h(PO.ProLimitOffer, { kind: 'files' }), ...['summary', 'quiz'].flatMap((kind) => ['daily-limit', 'ai-allowance-used'].map((refusal) => h(PO.StudyLimitOffer, { kind, refusal })))].map((el) => web(el, { locale, offer: false })).join('');
   check(none === '', `${locale}: a Pro student is shown no offer (${none.length} chars)`);
   const card = web(h(PC.PlanCard, { locale, surface: 'web', isPro: false, renewsOn: null, cancelsOn: null, twoSubscriptions: false, upgradeHref: `/${locale}/pricing` }), { locale });
   const home = web(h(PO.HomeProOffer, { title: L.title, body: L.offerBody, button: L.offerButton }), { locale });
@@ -152,10 +159,10 @@ for (const locale of ['en', 'ar']) {
 }
 
 // ── B. The day's summaries and quizzes ─────────────────────────────────────
-console.log('\nB. No plan named where both plans give the same');
+console.log('\nB. A refusal names Pro where Pro raises the cap');
 {
   const lm = await load('src/lib/limit-messages.ts');
-  const caps = /free:\s*\{([^}]*)\},\s*pro:\s*\{([^}]*)\}/.exec(read('src/lib/rate-limit.ts').slice(read('src/lib/rate-limit.ts').indexOf('DAILY_CAPS')));
+  const caps = /free:\s*\{([^}]*)\},\s*pro:\s*\{([^}]*)\}/.exec(read('src/lib/daily-caps.ts').slice(read('src/lib/daily-caps.ts').indexOf('export const DAILY_CAPS')));
   const cap = (block, k) => Number(new RegExp(`${k}:\\s*(\\d+)`).exec(block)?.[1]);
   const now = new Date('2026-12-23T19:00:00Z');
   for (const locale of ['en', 'ar']) for (const kind of ['query', 'upload', 'summary', 'quiz']) {
@@ -163,6 +170,8 @@ console.log('\nB. No plan named where both plans give the same');
     const said = (platform) => lm.dailyLimitMessage(locale, kind, free, 'free', lm.nextDailyReset(now), now, platform);
     const names = /\bPro\b|الاحترافي/.test(said('web'));
     check(names === (pro > free), `${locale}: the ${kind} refusal names ${pro > free ? 'Pro, which raises it' : 'no plan'} (${free} and ${pro} a day): ${said('web')}`);
+    // Today Pro raises all four, so all four name it; a kind it stops raising must lose the sentence AND this line must be re-decided.
+    check(pro > free, `${locale}: the ${kind} refusal says what the plans give: ${free} and ${pro} a day`);
     if (pro === free) check(said('web') === said('native'), `${locale}: the ${kind} refusal on the web is the app's approved sentence`);
   }
 }

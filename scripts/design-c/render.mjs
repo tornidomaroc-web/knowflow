@@ -682,6 +682,27 @@ const AGE_RELEASED = ['terms-app2', 'terms-app2-360', 'terms-app2-nostub', 'term
 }
 for (const s of SHELL_HELD) if (AGE_RELEASED.includes(s.key)) s.same = false;
 console.log(`check 22, released on purpose (the minimum age on /terms and /privacy): ${AGE_RELEASED.length} screen(s): ${AGE_RELEASED.join(', ')}`);
+// PRO AT 20 SUMMARIES AND 20 QUIZZES (2026-12-27): new pictures on purpose, by key, found by comparing every one of them
+// with main's. Two more plan rows and the new lead on the paywall and the account page; the two rows and the note on the
+// home page's plans; the new line on the free home's Pro row; the Pro card under a day's summaries or quizzes. Every
+// other screen stays held, build 8's (app1) refusals among them. Once this is on main, this release can go.
+const CAPS_RELEASED = [
+  ...SCREENS.filter((s) => /^pro-[a-z-]+-app2(-360|-price-[a-z-]+)?$/.test(s.key)).map((s) => s.key),
+  'settings-web', 'settings-web-360', 'settings-web-desk', 'settings-pro-web', 'settings-pro-desk', 'settings-pro-app2', 'settings-both-web', 'settings-both-app2-360',
+  'settings-cancelling-web-360', 'settings-iap-app2', 'settings-iap-app2-360', 'settings-apple-app2', 'settings-apple-app2-360',
+  'rate-settings-app2', 'rate-settings-app2-360', 'rate-settings-gate-app2-nostub', 'rate-settings-gate-web-stub', 'asks-title-settings-393', 'asks-title-home-393',
+  'apple-delete-step-app2', 'apple-delete-step-app2-360', 'apple-delete-fallback-app2', 'apple-delete-confirm-main-web', 'apple-delete-confirm-main-web-360', 'apple-delete-confirm-main-app2',
+  'home-entry-first-app2', 'home-entry-first-app2-360', 'home-entry-free-app2', 'home-entry-free-app2-360', 'home-entry-live-first-app2', 'home-entry-live-free-app2', 'home-entry-live-free-app2-360',
+  'home-entry-sample-limit-app2', 'home-entry-sample-limit-app2-360',
+  'refusal-summary-daily-app2', 'refusal-summary-daily-app2-360', 'refusal-quiz-daily-app2', 'refusal-quiz-daily-app2-360',
+  'landing', 'landing-360', 'landing-desk', 'landing-android', 'landing-android-360',
+];
+{
+  const gone = CAPS_RELEASED.filter((k) => !SCREENS.some((s) => s.key === k && s.same));
+  if (gone.length) throw new Error(`the Pro caps release ${gone.join(', ')} from check 22, but no such screen is held`);
+}
+for (const s of SCREENS) if (CAPS_RELEASED.includes(s.key)) s.same = false;
+console.log(`check 22, released on purpose (Pro at 20 summaries and 20 quizzes): ${CAPS_RELEASED.length} screen(s): ${CAPS_RELEASED.join(', ')}`);
 // Check 45's refusal line, both locales, read from the dictionaries (askcited.mjs).
 const REFUSED45 = refusalLines(resolve('.'), readFileSync, join);
 // Check 45 (askcited.mjs): per fixture, the BEFORE renders it ran on and those where main failed it (it must, every one).

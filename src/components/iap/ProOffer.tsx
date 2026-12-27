@@ -7,6 +7,7 @@ import { LatinText } from '@/components/ui/LatinText';
 import { ClayStar } from '@/components/clay/ClayIcons';
 import { cn } from '@/lib/utils';
 import { resolveLocale, useTranslation } from '@/lib/i18n';
+import { DAILY_CAPS, proRaisesDay } from '@/lib/daily-caps';
 import { PRO_LIMITS, SUBJECT_FILES_REFUSAL } from '@/lib/limits';
 import type { IapSource } from '@/lib/iap/events';
 import { noteIapSource } from '@/lib/iap/report';
@@ -49,19 +50,6 @@ export const OFFER_REFUSALS: readonly string[] = ['daily-limit', 'ai-allowance-u
 /** Whether a refusal code is one Pro lifts. */
 export function offersPro(code: unknown): boolean {
   return typeof code === 'string' && OFFER_REFUSALS.includes(code);
-}
-
-/**
- * SUMMARIES AND QUIZZES (commercial gap, step 2). Their day's cap is 5 on
- * BOTH plans (src/lib/rate-limit.ts, DAILY_CAPS), so under a `daily-limit`
- * refusal of theirs an offer would sell what Pro does not give: none is shown.
- * The 30-day AI allowance is the one refusal of theirs Pro does lift (1.00
- * against 5.00 USD, src/lib/ai-allowance.ts), so that code alone keeps it.
- */
-export const SAME_DAY_CAP_OFFER_REFUSALS: readonly string[] = ['ai-allowance-used'];
-
-export function offersProWhereDayCapIsEqual(code: unknown): boolean {
-  return typeof code === 'string' && SAME_DAY_CAP_OFFER_REFUSALS.includes(code);
 }
 
 /** Whether a refusal is the files-in-a-subject limit (403 from /api/ingest and /api/page-read). */
@@ -188,5 +176,51 @@ export function ProLimitOffer({ kind, className }: { kind: 'subjects' | 'files';
         <span><LatinText text={label} /></span>
       </Link>
     </div>
+  );
+}
+
+/**
+ * UNDER A REFUSED SUMMARY OR QUIZ. The day's limit (`daily-limit`) gets the
+ * dark Pro card, which names the limit that was met and what Pro makes of it:
+ * "With Pro", the row's name, "Up to {n}", "See Pro", all approved words, the
+ * figure read from the table that enforces it (src/lib/daily-caps.ts). The
+ * 30-day AI allowance has no figure a student could count, so its refusal
+ * keeps the plain button. Any other refusal gets nothing, and so does a day's
+ * limit Pro does not raise: an offer there would sell what Pro does not give.
+ *
+ * Who sees it is `useOfferVisible`, as for the other two: never a Pro student,
+ * build 8 or the Android shell. In the app it leads to the paywall inside the
+ * app and it never shows a price (3.1.1).
+ *
+ * A <section>, NOT A <div>: the material card's action grid reads a div that
+ * is a direct child of a study block as an opened panel (MaterialCard.tsx,
+ * `:has(>div)`) and would rearrange the buttons under the student's finger.
+ */
+export function StudyLimitOffer({ kind, refusal }: { kind: 'summary' | 'quiz'; refusal: string | null }) {
+  const { visible, locale, label, href, web } = useOfferVisible();
+  const words = useTranslation(resolveLocale(locale));
+  const t = words.dashboard.iap;
+  const from: IapSource = kind === 'summary' ? 'refusal-summary' : 'refusal-quiz';
+  if (refusal === 'ai-allowance-used') return <ProOfferButton from={from} />;
+  if (!visible || refusal !== 'daily-limit' || !proRaisesDay(kind)) return null;
+  const figure = DAILY_CAPS.pro[kind];
+  return (
+    <section {...offerMark(web, `limit-${kind}`)} data-kf-limit-offer={kind} className="kf-ask mt-3 rounded-[1.25rem] p-4 text-start">
+      <p className="flex items-center gap-2.5 text-base font-extrabold">
+        <ClayStar width={26} height={26} className="shrink-0" aria-hidden="true" />
+        <span><LatinText text={t.givesHeading} /></span>
+      </p>
+      <p className="mt-1.5 flex items-center justify-between gap-3">
+        <span className="min-w-0 text-sm font-medium"><LatinText text={kind === 'summary' ? words.pricing.rowSummaries : words.pricing.rowQuizzes} /></span>
+        <span className="shrink-0 whitespace-nowrap text-lg font-extrabold text-[color:var(--accent)]" data-kf-limit-figure={figure}>{t.upTo.split('{n}').join(String(figure))}</span>
+      </p>
+      <Link
+        href={href}
+        onClick={() => noteIapSource(from)}
+        className="kf-gold pressable mt-3 flex min-h-[3rem] w-full items-center justify-center rounded-full px-6 text-[0.9375rem] font-bold"
+      >
+        <span><LatinText text={label} /></span>
+      </Link>
+    </section>
   );
 }

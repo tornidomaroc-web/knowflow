@@ -17,7 +17,7 @@
  * CHECK 40 (pricingCheck, every web pricing render, AFTER):
  *   - exactly two plan cards, Free then Pro, with the same rows in the same
  *     order, and the figures the code grants (read from src/lib/limits.ts and
- *     src/lib/rate-limit.ts here, in Node, not from the page);
+ *     src/lib/daily-caps.ts here, in Node, not from the page);
  *   - ONE STRUCTURE: the name, the price and every row at the same offset
  *     from its card's top, and the button at the same distance from its
  *     card's foot, within 1 px; side by side, the cards' tops and heights
@@ -55,7 +55,7 @@ export const PRICING_KINDS = ['name-wrap', 'row-dropped', 'button-lifted', 'figu
 /** The figures the code grants, read from the files that enforce them. */
 export function pricingData(root) {
   const limits = readFileSync(join(root, 'src/lib/limits.ts'), 'utf8');
-  const rate = readFileSync(join(root, 'src/lib/rate-limit.ts'), 'utf8');
+  const rate = readFileSync(join(root, 'src/lib/daily-caps.ts'), 'utf8');
   const block = (name) => {
     const m = new RegExp(`export const ${name} = \\{([\\s\\S]*?)\\}`).exec(limits);
     if (!m) throw new Error(`check 40: no ${name} in src/lib/limits.ts`);
@@ -64,7 +64,7 @@ export function pricingData(root) {
   };
   const caps = (tier) => {
     const m = new RegExp(`${tier}:\\s*\\{\\s*query:\\s*(\\d+),\\s*upload:\\s*(\\d+),\\s*summary:\\s*(\\d+),\\s*quiz:\\s*(\\d+)\\s*\\}`).exec(rate);
-    if (!m) throw new Error(`check 40: no DAILY_CAPS.${tier} in src/lib/rate-limit.ts`);
+    if (!m) throw new Error(`check 40: no DAILY_CAPS.${tier} in src/lib/daily-caps.ts`);
     return { questions: +m[1], uploads: +m[2], summaries: +m[3], quizzes: +m[4] };
   };
   const figures = { free: { ...block('FREE_LIMITS'), ...caps('free') }, pro: { ...block('PRO_LIMITS'), ...caps('pro') } };

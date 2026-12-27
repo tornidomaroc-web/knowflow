@@ -9,9 +9,9 @@
  *      PRO_LIMITS (50 subjects, 200 files) with approved strings only; the
  *      routes send the code; the three surfaces read it; the refusal
  *      sentences still name no plan.
- *   C. Summaries and quizzes: the day's cap is the same on both plans, so
- *      their `daily-limit` refusal offers nothing; the AI allowance, which
- *      Pro does raise, still does.
+ *   C. Summaries and quizzes: under the day's limit, which Pro raises to 20,
+ *      the dark Pro card with Pro's figure; under the AI allowance, the plain
+ *      "See Pro" button.
  *   D. The paywall's events: closed lists, the same in the code and in the
  *      table's checks; the detail carries no email, address, identifier or
  *      long run; the flow reports every step and behaves the same with no
@@ -236,21 +236,46 @@ if (i18n && PO && limits) {
 }
 
 // ---- C. summaries and quizzes ------------------------------------------------------------
-section('C. Summaries and quizzes: no offer under the day\'s cap, which Pro does not raise');
+section('C. Summaries and quizzes: the Pro card under the day\'s limit, which Pro raises to 20');
 {
   const rl = await load('src/lib/rate-limit.ts');
   const al = await load('src/lib/ai-allowance.ts');
-  if (rl && al && PO) {
+  const DC = await load('src/lib/daily-caps.ts');
+  if (rl && al && PO && DC && i18n) {
     const c = rl.DAILY_CAPS;
-    check(c.free.summary === c.pro.summary && c.free.quiz === c.pro.quiz, `the day's summaries and quizzes are the same on both plans (${c.free.summary}/${c.pro.summary}, ${c.free.quiz}/${c.pro.quiz}): an offer there would sell what Pro does not give`);
-    check(c.pro.query > c.free.query && c.pro.upload > c.free.upload, `questions and uploads are higher on Pro (${c.free.query} to ${c.pro.query}, ${c.free.upload} to ${c.pro.upload}): their offer stays`);
+    check(['query', 'upload', 'summary', 'quiz'].every((k) => c.pro[k] > c.free[k] && DC.proRaisesDay(k)), `Pro raises all four of the day's limits (${JSON.stringify(c.free)} to ${JSON.stringify(c.pro)}): an offer under any of them sells what Pro gives`);
     check(al.AI_ALLOWANCE_USD.pro > al.AI_ALLOWANCE_USD.free, 'the 30-day AI allowance is higher on Pro: its refusal keeps the offer on every surface');
-    check(PO.offersProWhereDayCapIsEqual(rl.DAILY_LIMIT_REFUSAL) === false && PO.offersProWhereDayCapIsEqual(al.AI_ALLOWANCE_REFUSAL) === true && PO.offersProWhereDayCapIsEqual(undefined) === false, "offersProWhereDayCapIsEqual: false for daily-limit, true for ai-allowance-used");
     check(PO.offersPro(rl.DAILY_LIMIT_REFUSAL) && PO.offersPro(al.AI_ALLOWANCE_REFUSAL), 'offersPro (Ask, the upload tile, the camera) still follows both codes');
+    // The student as the entitlement read sees them, then as the layout hands them on (offer: !isPro).
+    const EN = await load('src/lib/entitlement.ts');
+    const later = new Date(Date.now() + 9 * 86400000).toISOString();
+    const tierOf = async (rows) => (await EN.readEntitlement({ from: (t) => ({ select: () => ({ eq: async () => ({ data: rows[t] ?? [], error: null }) }) }) }, UID)).tier;
+    const STUDENTS = [['Free', {}, true], ['Pro by Paddle', { subscriptions: [{ status: 'active', current_period_end: later }] }, false], ['Pro by Apple', { apple_subscriptions: [{ status: 'active', expires_at: later }] }, false]];
+    for (const locale of ['en', 'ar']) {
+      const d = i18n.useTranslation(locale), L = d.dashboard.iap;
+      for (const [kind, row] of [['summary', d.pricing.rowSummaries], ['quiz', d.pricing.rowQuizzes]]) {
+        const el = (refusal) => h(PO.StudyLimitOffer, { kind, refusal });
+        for (const [who, rows, sees] of STUDENTS) {
+          const html = renderToStaticMarkup(shell2(el(rl.DAILY_LIMIT_REFUSAL), { locale, offer: (await tierOf(rows)) !== 'pro' }));
+          check((html !== '') === sees, `${locale} ${kind}: ${who} ${sees ? 'sees the card' : 'sees nothing'} under the day's limit`);
+        }
+        const html = renderToStaticMarkup(shell2(el(rl.DAILY_LIMIT_REFUSAL), { locale }));
+        const want = [L.givesHeading, row, L.upTo.split('{n}').join(String(c.pro[kind])), L.offerButton].map((s) => text(s).replace(/\s+/g, ''));
+        check(text(html).replace(/\s+/g, '') === want.join('') && html.includes(`data-kf-limit-figure="${c.pro[kind]}"`), `${locale} ${kind}: its whole text is four approved strings, with ${c.pro[kind]} from the caps table`);
+        check(new RegExp(`^<section data-kf-iap="limit-${kind}"`).test(html), `${locale} ${kind}: a <section>, never a <div>: the material card's grid reads a study block's <div> as an opened panel`);
+        check((html.match(/<a /g) || []).length === 1 && html.includes(`href="/${locale}/dashboard/pro"`) && !purchaseViolation(kfPurchaseHtml(html, 2)) && !/[$€£]|USD|9[.,٫]99/.test(html), `${locale} ${kind}: one link, to the paywall inside the app; no price, no purchase word outside the mark (3.1.1)`);
+        check([renderToStaticMarkup(web(el(rl.DAILY_LIMIT_REFUSAL))), renderToStaticMarkup(shell1(el(rl.DAILY_LIMIT_REFUSAL))), renderToStaticMarkup(shell2(el(rl.DAILY_LIMIT_REFUSAL), { locale, preview: false })), renderToStaticMarkup(shell2(el('ai-consent-required'), { locale })), renderToStaticMarkup(shell2(el(null), { locale }))].every((x) => x === ''), `${locale} ${kind}: nothing in build 8, with no store plugin, or under any other refusal`);
+        check(renderToStaticMarkup(shell2(el(al.AI_ALLOWANCE_REFUSAL), { locale })) === renderToStaticMarkup(shell2(h(PO.ProOfferButton, { from: `refusal-${kind}` }), { locale })), `${locale} ${kind}: the AI allowance's refusal keeps the plain "See Pro" button`);
+      }
+    }
   }
-  for (const [f, from] of [['src/components/summary/SummarySection.tsx', 'refusal-summary'], ['src/components/quiz/QuizSection.tsx', 'refusal-quiz']]) {
+  check(/:not\(:has\(>div\)\)/.test(read('src/components/materials/MaterialCard.tsx')), 'MaterialCard still arranges its buttons by a direct <div> child (why the card is a <section>)');
+  const from = /const from: IapSource = kind === 'summary' \? 'refusal-summary' : 'refusal-quiz';/;
+  check(from.test(read('src/components/iap/ProOffer.tsx')), 'each names its screen for the paywall\'s events');
+  for (const [f, clears] of [['src/components/summary/SummarySection.tsx', 'setIsLoading(true);'], ['src/components/quiz/QuizSection.tsx', "setPhase('loading');"]]) {
     const c = read(f);
-    check(!/offersPro\(/.test(c) && (c.match(/offersProWhereDayCapIsEqual\(/g) || []).length === 1 && c.includes(`<ProOfferButton from="${from}" />`), `${f.split('/').pop()}: reads the narrow rule only, and names its screen`);
+    const at = c.indexOf(clears);
+    check(at > 0 && c.slice(at, at + 120).includes('setRefusal(null);'), `${f.split('/').pop()}: a new try clears the last refusal's offer first`);
   }
 }
 
@@ -396,7 +421,7 @@ if (RP && EV) {
   check(/report\?\.\('products_unavailable', 'no-plugin'\)/.test(pw) && /if \(report && !opened\.current\) \{\n\s*opened\.current = true;\n\s*report\('paywall_opened'\);/.test(pw), 'paywall_opened is sent once a visit; a paywall with no store plugin says so');
   const po = read('src/components/iap/ProOffer.tsx');
   for (const [from, src] of [['settings', read('src/components/dashboard/PlanCardStore.tsx')], ['home', po]]) check(src.includes(`onClick={() => noteIapSource('${from}')}`), `the ${from} link notes its place`);
-  check(po.includes('onClick={() => noteIapSource(from)}') && po.includes("noteIapSource(kind === 'subjects' ? 'limit-subjects' : 'limit-files')"), 'the refusal button and the limit offer note theirs');
+  check((po.match(/onClick=\{\(\) => noteIapSource\(from\)\}/g) || []).length === 2 && po.includes("noteIapSource(kind === 'subjects' ? 'limit-subjects' : 'limit-files')"), "the refusal button, the day's Pro card and the limit offer note theirs");
   check(!/dashboard\/pro\?/.test(po) && /return `\/\$\{locale\}\/dashboard\/pro`;/.test(po), "the paywall's address is unchanged and carries nothing");
 }
 
@@ -454,7 +479,8 @@ section('E. No new string, no web purchase');
 {
   const files = ['src/components/iap/ProOffer.tsx', 'src/lib/iap/report.ts', 'src/lib/iap/events.ts', 'src/lib/iap/events-server.ts', 'src/app/api/iap/event/route.ts'];
   for (const f of files) {
-    const c = read(f).replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '');
+    // The two row names live in the dictionary's `pricing` block: a word, not an address.
+    const c = read(f).replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '').replace(/\bwords\.pricing\.row(Summaries|Quizzes)\b/g, '');
     check(!/pricing|paddle|checkout|tryknowflow|https?:\/\//i.test(c), `${f.split('/').pop()}: no web purchase page, no outside address in the code`);
   }
   const po = read('src/components/iap/ProOffer.tsx').replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '');

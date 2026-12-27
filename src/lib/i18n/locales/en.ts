@@ -176,7 +176,7 @@ export const en = {
     },
     plans: {
       title: "Start free, and go Pro when you need more",
-      note: "On both plans: up to 5 summaries and 5 quizzes a day, with a limit on AI use over any 30 days.",
+      note: "Both plans have a limit on AI use over any 30 days.",
       link: "Compare the plans"
     },
     doors: {
@@ -729,7 +729,7 @@ export const en = {
     // Approved by the owner 2026-11-18: docs/copy/ARABIC_STRINGS_app_v12.md.
     iap: {
       title: "KnowFlow Pro",
-      lead: "More room for your studies.",
+      lead: "Up to {n} files a day, each with its summary and its quiz.",
       givesHeading: "With Pro",
       rowSubjects: "Subjects",
       rowMaterials: "Files per subject",
@@ -757,7 +757,7 @@ export const en = {
       active: "Pro is active.",
       manage: "Manage in the App Store",
       manageFailed: "The App Store could not be opened. Open iPhone Settings, then your name, then Subscriptions.",
-      offerBody: "More subjects, files and questions every day.",
+      offerBody: "More questions, summaries and quizzes every day.",
       offerButton: "See Pro",
       manageHeading: "Subscription",
       manageApp: "Your subscription is billed by the App Store. Manage or cancel it there.",

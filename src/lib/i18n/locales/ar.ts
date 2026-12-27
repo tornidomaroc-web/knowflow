@@ -169,7 +169,7 @@ export const ar: Translation = {
     },
     plans: {
       title: "ابدأ مجانًا، وانتقل إلى الاحترافي حين تحتاج إلى أكثر",
-      note: "في الخطتين: حتى 5 ملخصات و5 اختبارات يوميًا، مع حد لاستخدام الذكاء الاصطناعي خلال أي 30 يومًا.",
+      note: "في الخطتين حدّ لاستخدام الذكاء الاصطناعي خلال أي 30 يومًا.",
       link: "قارن الخطتين"
     },
     doors: {
@@ -695,7 +695,7 @@ export const ar: Translation = {
     // 2026-11-18: docs/copy/ARABIC_STRINGS_app_v12.md.
     iap: {
       title: "KnowFlow الاحترافي",
-      lead: "مساحة أكبر لدراستك.",
+      lead: "حتى {n} ملفًا يوميًا، لكل ملف ملخصه واختباره.",
       givesHeading: "مع الاحترافي",
       rowSubjects: "المواد",
       rowMaterials: "ملفات كل مادة",
@@ -723,7 +723,7 @@ export const ar: Translation = {
       active: "الاحترافي مفعّل.",
       manage: "الإدارة في App Store",
       manageFailed: "تعذّر فتح App Store. افتح إعدادات iPhone، ثم اسمك، ثم الاشتراكات.",
-      offerBody: "مواد وملفات وأسئلة أكثر كل يوم.",
+      offerBody: "أسئلة وملخصات واختبارات أكثر كل يوم.",
       offerButton: "اطّلع على الاحترافي",
       manageHeading: "الاشتراك",
       manageApp: "يُدفع اشتراكك عبر App Store، ومن هناك تديره أو تلغيه.",

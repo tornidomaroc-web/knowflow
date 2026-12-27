@@ -79,7 +79,8 @@
  *     dashboard.settings.resumeSubscription, same approval, in app v26; 655
  *     after the home page's own tab title and share picture added
  *     landing2.meta.title and imageAlt, approved by the owner 2026-12-26 in
- *     public v10.
+ *     public v10; still 655 after Pro at 20 summaries and 20 quizzes changed
+ *     three strings and added none, approved 2026-12-27 in public v11.
  *  7. RETIRED KEYS. A key the app no longer has is listed in RETIRED with the
  *     ruling that removed it. Its rows stay in the batch files, which are the
  *     owner's approved record and are never edited; they are read and checked
@@ -90,7 +91,8 @@
  *  4. Western digits only: no Arabic-Indic or Eastern Arabic-Indic digit
  *     anywhere in ar.ts.
  *  5. The batch files are internally sound: no key twice, no placeholder
- *     added or dropped between the old and new column.
+ *     added or dropped between the old and new column, except where the owner
+ *     approved new words that count (GAINED, by file and key).
  *  6. ORDER AND PRECEDENCE. Files are named
  *     `ARABIC_STRINGS_<group>_v<N>.md` for a batch and
  *     `ARABIC_STRINGS_<group>_v<N>_fix[<M>].md` for a correction to it, and are
@@ -158,6 +160,8 @@ for (const [key, why] of RETIRED) {
   check(!E.has(key), `${key} is retired (${why}) but is still in en.ts`);
 }
 let retiredRows = 0;
+// 5. Rows approved with a placeholder their old value did not have.
+const GAINED = new Map([['ARABIC_STRINGS_public_v11.md dashboard.iap.lead', '{n}']]);
 
 // 1 + 5 + 6. The batch files, in order, with later rows superseding earlier ones.
 const dir = resolvePath(ROOT, 'docs/copy');
@@ -190,7 +194,7 @@ for (const { f } of batches) {
   for (const r of rows) {
     check(!seen.has(r.key), `${f}: ${r.key} appears twice`);
     seen.add(r.key);
-    check(ph(r.neu) === ph(r.old), `${f}: ${r.key} changes its placeholders ({${ph(r.old)}} -> {${ph(r.neu)}})`);
+    check(ph(r.neu) === (GAINED.get(`${f} ${r.key}`) ?? ph(r.old)), `${f}: ${r.key} changes its placeholders ({${ph(r.old)}} -> {${ph(r.neu)}})`);
     if (RETIRED.has(r.key)) { retiredRows++; continue; }
     if (!A.has(r.key)) { check(false, `${f}: ${r.key} is not a key in ar.ts`); continue; }
     const prior = approved.get(r.key);

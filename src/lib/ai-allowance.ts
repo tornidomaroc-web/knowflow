@@ -2,7 +2,7 @@
  * THE AI ALLOWANCE: A USD CEILING ON WHAT ONE ACCOUNT CAN SPEND AT ANTHROPIC
  * AND VOYAGE AI IN ANY 30 DAYS.
  *
- * The daily caps (src/lib/rate-limit.ts, DAILY_CAPS) count calls. A call's
+ * The daily caps (src/lib/daily-caps.ts) count calls. A call's
  * price is not fixed: a summary of a long material, or the embedding of a
  * 4 MiB text file, costs many times the typical one, so the daily caps alone
  * bound a month only at the worst case (Free 53.81 USD per 30 days, Pro over
@@ -27,12 +27,14 @@ import { usageUsd, type UsageTokens } from '@/lib/usage-cost';
  * Pro 5.00: the 9.99 USD price nets about 7.41 (Morocco) to 8.52 (UAE) per
  * subscriber after Paddle and sales tax. A Pro month at every daily limit was
  * about 8.73 of model spend plus 0.78 of uploads at the #94 document's size
- * (rate-limit.ts), and is about 6.66 plus 0.78 since /api/summarize moved to
- * claude-haiku-5-5 (big item 7, PR 3), so the daily caps alone still let one
- * subscriber cost more than they pay. THE CEILING IS UNCHANGED AT 5.00: it was
+ * (daily-caps.ts), and is about 6.14 plus 0.78 now that summaries and quizzes
+ * run on claude-haiku-5-5 and Pro may make 20 of each a day (2026-12-27), so
+ * the daily caps alone still let one subscriber cost more than this ceiling,
+ * and it is this ceiling that stops them. THE CEILING IS UNCHANGED AT 5.00: it was
  * never derived from the model prices, and a cheaper summary is not a reason to
- * raise what one account may spend. 5.00 is 67% of the lowest net and leaves
- * 2.41 for hosting, refunds and exchange rates; it still holds all 25 questions
+ * raise what one account may spend. 5.00 is 67% of the lowest Paddle net and
+ * leaves 2.41 for hosting, refunds and exchange rates (through Apple from
+ * Morocco less: 2.08 at 15%, 0.83 at 30%, daily-caps.ts); it still holds all 25 questions
  * a day for 30 days (4.22) with room for summaries and quizzes.
  *
  * Free 1.00: Free pays nothing. At every daily limit a Free account costs

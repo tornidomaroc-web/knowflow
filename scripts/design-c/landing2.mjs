@@ -181,7 +181,7 @@ function judgePage(r, c, data) {
     if (b.near.length) f.push(`55 inside the badge's clear space: ${b.near.join(', ')}`);
   }
   const F = data.figures;
-  if (r.plans.map((p) => p.key).join() !== 'subjects,materials,questions,uploads') f.push(`56 the plan rows are ${r.plans.map((p) => p.key)}`);
+  if (r.plans.map((p) => p.key).join() !== 'subjects,materials,questions,uploads,summaries,quizzes') f.push(`56 the plan rows are ${r.plans.map((p) => p.key)}`);
   for (const p of r.plans) {
     for (const t of ['free', 'pro']) if (p[t].n !== String(F[t][p.key])) f.push(`56 ${t} ${p.key} says ${p[t].n}, the code gives ${F[t][p.key]}`);
     if (Math.abs(p.free.w / p.pro.w - F.free[p.key] / F.pro[p.key]) > 0.01) f.push(`56 the ${p.key} bars are ${p.free.w.toFixed(0)} and ${p.pro.w.toFixed(0)} px, not ${F.free[p.key]} to ${F.pro[p.key]}`);
