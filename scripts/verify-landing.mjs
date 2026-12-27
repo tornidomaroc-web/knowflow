@@ -25,7 +25,12 @@
  *      its words are today's dictionary words; and in the Arabic one the file
  *      name's ".pdf" is isolated, read from the picture's own pixels.
  *      scripts/app-page/check.mjs holds the same heads as a server sends them.
- * Forced: each rule of 2 to 8 and 10 is run on a broken copy and must refuse it.
+ *  11. The motion (landing PR B, motion.css): every rule stands inside the guard
+ *      (a screen, no reduced motion asked); only transform and opacity move,
+ *      once, letting go at the end; no headline, sentence, button, badge or
+ *      plan is a target; nothing newer than iOS 15; the server's HTML names no
+ *      scene. design-c's checks 64 to 69 hold the same page as a browser moves it.
+ * Forced: each rule of 2 to 8, 10 and 11 is run on a broken copy and must refuse it.
  *
  * Tier 0: no network, no credential, no database, no app.
  *
@@ -220,6 +225,33 @@ check(/import '@\/components\/landing2\/landing2\.css'/.test(read('src/app/[loca
   const dot = pillMarks(drawn, cards.ar.chip)[0];
   // Planted: the dot is painted over, so the first mark from the left is the "p", as in a name drawn "pdf.".
   hold('10 the Arabic file name\'s ".pdf" is isolated in the picture', (img) => arabicPillFindings(pillMarks(img, cards.ar.chip)), drawn, { at: (x, y) => (x >= dot.x && x < dot.x + dot.width ? 240 : drawn.at(x, y)) });
+}
+
+// 11. The motion.
+{
+  const motion = read('src/components/landing2/motion.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  /** The sheet's top-level blocks: [prelude, body]. */
+  const blocks = (sheet) => { const out = []; let depth = 0, from = 0, open = 0; for (let i = 0; i < sheet.length; i++) { if (sheet[i] === '{' && depth++ === 0) open = i; else if (sheet[i] === '}' && --depth === 0) { out.push([sheet.slice(from, open).trim(), sheet.slice(open + 1, i)]); from = i + 1; } } return out; };
+  const keyframes = (sheet) => blocks(sheet).flatMap(([, body]) => blocks(body)).filter(([p]) => p.startsWith('@keyframes'));
+  const styles = (sheet) => blocks(sheet).flatMap(([, body]) => blocks(body)).filter(([p]) => !p.startsWith('@'));
+  const add = (rule) => motion.replace(/\}\s*@media screen and \(min-width/, (m) => `${rule}\n${m}`);
+  const GUARD = /^@media screen and (?:\(min-width: \d+px\) and )?\(prefers-reduced-motion: no-preference\)$/;
+  hold('11 every rule stands inside the guard', (sheet) => blocks(sheet).filter(([p]) => !GUARD.test(p)).map(([p]) => `"${p}" is outside`).concat(blocks(sheet).length ? [] : ['no rule read']), motion, `${motion}\n.l2-out { animation: l2-settle 1s; }`);
+  hold('11 the same, a guard that a printer or a phone asking for less passes', (sheet) => blocks(sheet).filter(([p]) => !GUARD.test(p)).map(([p]) => p), motion, motion.replace('@media screen and (prefers-reduced-motion: no-preference)', '@media screen'));
+  const properties = (body) => [...body.matchAll(/(?:^|[{;])\s*([\w-]+)\s*:/g)].map((m) => m[1]);
+  const moved = (sheet) => { const k = keyframes(sheet); return k.flatMap(([p, body]) => properties(body).filter((x) => x !== 'transform' && x !== 'opacity').map((x) => `${p} moves ${x}`)).concat(k.length === 5 ? [] : [`${k.length} keyframes, want 5`]); };
+  hold('11 only transform and opacity move', moved, motion, motion.replace('from { transform: scaleX(0); }', 'from { width: 0; }'));
+  hold('11 once, and let go at the end', (sheet) => [...sheet.matchAll(/\binfinite\b|\bboth\b|\bforwards\b|\balternate\b|\btransition\b|animation-(?:iteration-count|fill-mode|direction)|will-change/g)].map((m) => m[0]), motion, motion.replace('var(--l2-at) backwards', 'var(--l2-at) both'));
+  const TARGETS = ['.l2-sheet::after', '.l2-out', '.l2-reply', '.l2-chip', '.l2-dot', '.l2-track::before', '.l2-stop'];
+  // Every selector's last part, so a rule for a headline, a text, a button, the badge, a plan or the bar is refused.
+  const targets = (sheet) => styles(sheet).flatMap(([p]) => p.split(',')).map((x) => x.trim()).filter((x) => !/^\.l2-out-(?:quiz|summary|ask)$/.test(x) && !TARGETS.includes((x.split(/\s+/).pop() ?? '').replace(/\[[^\]]*\]/g, '')));
+  for (const plant of ['.l2-h1', '.l2-cta', '.l2-badge', '.l2-button', '.l2-fill', '.l2-say p']) hold(`11 nothing but the drawings moves (planted ${plant})`, targets, motion, add(`${plant} { animation: l2-rise 1s backwards; }`));
+  // Only a drawing a script told to wait may be hidden, and the beam of light, which is nothing at rest.
+  hold('11 nothing starts hidden without the script', (sheet) => styles(sheet).filter(([p, body]) => /opacity:\s*0\s*[;}]|opacity:\s*0\s*$|visibility|display|scaleX\(0\)/.test(body) && p !== '.l2-sheet::after' && !p.split(',').every((x) => x.includes('[data-l2-scene="wait"]'))).map(([p]) => p), motion, add('.l2-out { opacity: 0; }'));
+  hold('11 nothing newer than iOS 15', (sheet) => [...sheet.matchAll(/:has\(|color-mix|@container|@layer|@property|animation-timeline|scroll\(|view\(|linear\(|(?:^|[{;])\s*(?:rotate|scale|translate)\s*:|&/gm)].map((m) => m[0]), motion, add('.l2-out { scale: 1.1; }'));
+  hold("11 the server's HTML names no scene and is not marked as met", (html) => (/data-l2-(?:scene|met)/.test(html) ? ['it does'] : []), pages.ar + pages.en, pages.ar.replace('l2-chat', 'l2-chat" data-l2-scene="wait'));
+  const page = read('src/app/[locale]/(site)/page.tsx');
+  check(/import '@\/components\/landing2\/motion\.css'/.test(page) && /<Scenes \/>/.test(page), 'the page does not carry its motion');
 }
 
 if (failures.length === 0) {

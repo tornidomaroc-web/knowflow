@@ -1,5 +1,5 @@
 /**
- * CHECKS 54 TO 61: THE HOME PAGE (landing PR 1), as a phone and a computer draw it.
+ * CHECKS 54 TO 69: THE HOME PAGE (landing PR 1), as a phone and a computer draw it.
  *
  * WHAT IS DRIVEN: the real /ar and /en in light, at 360, 390 and 1280, each
  * with an iPhone's, an Android phone's and a computer's user agent, and once
@@ -26,12 +26,16 @@
  *   60 chip     a file's name and its extension are drawn in reading order
  *   61 quiz     an answer is marked, said in a live region, moves nothing
  *
+ * All of these ask for reduced motion and read the finished page. Checks 64 to
+ * 69, the page's motion, are landingmotion.mjs, run at the end of this pass.
+ *
  * Each rule is FORCED on AFTER (L2_KINDS) and must flag its plant every time.
  */
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { landingMotionRun, LM_KINDS } from './landingmotion.mjs';
 
-export const L2_KINDS = ['door', 'link', 'squash', 'crowd', 'figure', 'bar', 'cover', 'disputed', 'shortend', 'overflow', 'chip', 'silent', 'shift'];
+export const L2_KINDS = ['door', 'link', 'squash', 'crowd', 'figure', 'bar', 'cover', 'disputed', 'shortend', 'overflow', 'chip', 'silent', 'shift', ...LM_KINDS];
 export const L2_LINK = 'https://apps.apple.com/app/apple-store/id6820418649?pt=129370782&ct=web-landing&mt=8';
 const ANDROID = 'Mozilla/5.0 (Linux; Android 15; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36';
 const VIEWS = [{ w: 360, h: 780 }, { w: 390, h: 844 }, { w: 1280, h: 800 }];
@@ -348,11 +352,12 @@ export async function landingTwoRun({ browser, sides, out, font, ua, figures, te
   const rows = new Array(cases.length);
   let next = 0;
   await Promise.all(Array.from({ length: POOL }, async () => { while (next < cases.length) { const i = next++; rows[i] = await one(browser, sides.after, cases[i], font, { figures, text }, out); } }));
+  rows.push(...await landingMotionRun({ browser, base: sides.after, out, font, ua, pool: POOL }));
   let failures = 0;
   for (const r of rows) {
     for (const x of r.forced) { forced[x.kind].ran++; if (x.caught) forced[x.kind].caught++; }
-    if (r.findings.length) { failures += r.findings.length; console.log(`FAIL checks 54-61 after  ${r.name}: ${r.findings.join('; ')} [${r.measured}]`); }
-    else console.log(`ok   checks 54-61 after  ${r.name}: ${r.measured}`);
+    if (r.findings.length) { failures += r.findings.length; console.log(`FAIL checks 54-69 after  ${r.name}: ${r.findings.join('; ')} [${r.measured}]`); }
+    else console.log(`ok   checks 54-69 after  ${r.name}: ${r.measured}`);
   }
   return { failures, rows, forced };
 }
