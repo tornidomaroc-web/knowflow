@@ -691,6 +691,7 @@ const CAPS_RELEASED = [
   'settings-web', 'settings-web-360', 'settings-web-desk', 'settings-pro-web', 'settings-pro-desk', 'settings-pro-app2', 'settings-both-web', 'settings-both-app2-360',
   'settings-cancelling-web-360', 'settings-iap-app2', 'settings-iap-app2-360', 'settings-apple-app2', 'settings-apple-app2-360',
   'rate-settings-app2', 'rate-settings-app2-360', 'rate-settings-gate-app2-nostub', 'rate-settings-gate-web-stub', 'asks-title-settings-393', 'asks-title-home-393',
+  'apple-delete-step-app2', 'apple-delete-step-app2-360', 'apple-delete-fallback-app2', 'apple-delete-confirm-main-web', 'apple-delete-confirm-main-web-360', 'apple-delete-confirm-main-app2',
   'home-entry-first-app2', 'home-entry-first-app2-360', 'home-entry-free-app2', 'home-entry-free-app2-360', 'home-entry-live-first-app2', 'home-entry-live-free-app2', 'home-entry-live-free-app2-360',
   'home-entry-sample-limit-app2', 'home-entry-sample-limit-app2-360',
   'refusal-summary-daily-app2', 'refusal-summary-daily-app2-360', 'refusal-quiz-daily-app2', 'refusal-quiz-daily-app2-360',
