@@ -13,6 +13,7 @@ import { checkAiAllowance, recordAiSpend } from '@/lib/ai-allowance-server';
 import { withServerTiming } from '@/lib/server-timing';
 import { keptSummariesToday, SUMMARY_NOT_COUNTED } from '@/lib/summary-allowance';
 import { utcDayStart } from '@/lib/upload-allowance';
+import { summaryToSave, unreadNoteForSummary } from '@/lib/unread-mark';
 
 // Claude Haiku 5.5, MEASURED against Haiku 4.5 before it was chosen (big item 7
 // run 2, 2026-12-07, arm S55c: 24 of 24 summaries passed, 0 truncated, 0 errors;
@@ -254,7 +255,7 @@ async function handlePOST(request: Request) {
         ? 'Write the summary in Arabic (العربية), even if the document itself is written in another language such as English. Translate the meaning faithfully into Arabic; do not leave sentences in the source language.'
         : 'Write the summary in English, even if the document itself is written in another language such as Arabic. Translate the meaning faithfully into English; do not leave sentences in the source language.';
 
-    const userTurn = `${langDirective}\n\nSummarize the following study document.${partialNote}\n\n<document>\n${sourceText}\n</document>`;
+    const userTurn = `${langDirective}\n\nSummarize the following study document.${partialNote}${unreadNoteForSummary(sourceText)}\n\n<document>\n${sourceText}\n</document>`;
 
     const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY || '' });
 
@@ -344,7 +345,8 @@ async function handlePOST(request: Request) {
     // Runs once, on the value that gets stored (permanent). If stripping leaves
     // nothing, the empty-response guard below fires the same 502 as an empty
     // model reply, which is the correct fail-safe (never persist a blank).
-    summaryText = stripStrayMarkdown(summaryText);
+    // A sentence that carries the page reader's "[?]" goes too (src/lib/unread-mark.ts).
+    summaryText = summaryToSave(stripStrayMarkdown(summaryText), sourceText);
 
     if (!summaryText) {
       // Empty model output — do not persist an empty summary (that would poison

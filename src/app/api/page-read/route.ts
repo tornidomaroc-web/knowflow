@@ -257,7 +257,7 @@ async function handlePOST(request: Request) {
     const file = new File([pagesMarkdown(result.pages, safeLocale)], (named as { filename: string }).filename, { type: 'text/markdown' });
     // The ingestion service sizes its own limit (MAX_INGEST_BYTES) on every
     // file it receives being within MAX_UPLOAD_BYTES, as /api/ingest checks.
-    // Ten pages of at most 4,000 tokens are far below it; held all the same.
+    // Ten pages of at most 3,900 tokens are far below it; held all the same.
     if (isOverUploadLimit(file.size)) {
       console.error(JSON.stringify({ tag: 'kf-page-read-too-much-text', user_id: user.id, bytes: file.size }));
       return NextResponse.json(

@@ -217,7 +217,7 @@ function whenAborted(signal: AbortSignal): Promise<never> {
   });
 }
 
-/** One page, one call: the G2 request, bounded by the deadline. */
+/** One page, one call: page-reader.ts's request, bounded by the deadline. */
 async function readOnePage(
   anthropic: Anthropic,
   userId: string,
@@ -284,6 +284,7 @@ async function readOnePage(
       billed,
       image_width: photo.width,
       image_height: photo.height,
+      image_turned: photo.turned,
       image_bytes: photo.jpeg.byteLength,
       ms: Date.now() - started,
       usd: billed ? usd : 0,

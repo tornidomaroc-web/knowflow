@@ -3,6 +3,7 @@ import Link from 'next/link';
 import ReactMarkdown from 'react-markdown';
 import { readsRightToLeft, splitLatinGroups } from '@/lib/latin-groups';
 import { keepLastCitedWord, keepMarkersWithBefore, leadingMarkers } from '@/lib/separator';
+import { keepIndexMarks } from '@/lib/plain-formulas';
 import { FileName } from '@/components/ui/FileName';
 import { ClayChipFile } from '@/components/clay/ClayIcons';
 import { isolatedPageLabel, pageLabelParts, type ChunkPages, type PageLabelStrings } from '@/lib/citation-pages';
@@ -191,7 +192,7 @@ export function MessageBubble({ role, content, isStreaming, citations, sourceHre
               h3: ({ children }) => <h3 className="mb-1 text-sm font-bold">{iso(children)}</h3>,
             }}
           >
-            {content}
+            {keepIndexMarks(content)}
           </ReactMarkdown>
           {isStreaming && (
             <span className="mt-2 inline-block animate-pulse font-bold text-primary">▋</span>

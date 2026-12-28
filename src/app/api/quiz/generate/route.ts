@@ -11,6 +11,7 @@ import { responseBilled } from '@/lib/page-reader';
 import { checkAiAllowance, recordAiSpend } from '@/lib/ai-allowance-server';
 import type { ClientQuizItem, Quiz } from '@/types';
 import { withServerTiming } from '@/lib/server-timing';
+import { itemsToSave, unreadNoteForQuiz } from '@/lib/unread-mark';
 
 // A quiz is a single, bounded Haiku call. THIS CONSTANT IS THIS ROUTE'S OWN and
 // is deliberately NOT tied to another route's: each route is measured and moved
@@ -324,7 +325,7 @@ async function handlePOST(request: Request) {
         ? 'Write every question and every answer option in Arabic (العربية), even if the document itself is written in another language such as English. Translate the meaning faithfully into Arabic; do not leave text in the source language.'
         : 'Write every question and every answer option in English, even if the document itself is written in another language such as Arabic. Translate the meaning faithfully into English; do not leave text in the source language.';
 
-    const userTurn = `${langDirective}\n\nCreate a ${QUIZ_QUESTION_COUNT}-question multiple-choice quiz that tests understanding of the following study document. Output the strict JSON array described in your instructions and nothing else.${partialNote}\n\n<document>\n${sourceText}\n</document>`;
+    const userTurn = `${langDirective}\n\nCreate a ${QUIZ_QUESTION_COUNT}-question multiple-choice quiz that tests understanding of the following study document. Output the strict JSON array described in your instructions and nothing else.${partialNote}${unreadNoteForQuiz(sourceText)}\n\n<document>\n${sourceText}\n</document>`;
 
     // 10. Paid Haiku call, the bytes arm Q55 was measured with: thinking
     //     DISABLED (on by default on Haiku 5.5, and it would spend this same
@@ -435,6 +436,9 @@ async function handlePOST(request: Request) {
     } else {
       try {
         items = validateItems(JSON.parse(arrayText));
+        // A question that carries the page reader's "[?]" is not a question
+        // (src/lib/unread-mark.ts); the others are kept. Too few left: the 502 below.
+        if (items) items = itemsToSave(items, sourceText);
       } catch (e) {
         console.error('quiz/generate: JSON parse failed', e);
         items = null;
