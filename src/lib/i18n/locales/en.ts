@@ -445,6 +445,8 @@ export const en = {
       // Option C, approved by the owner 2026-11-03 (docs/copy/ARABIC_STRINGS_app_v4.md).
       someNoTextLine: "Pages with no text: {n} of {total}.",
       noTextFix: "To get the text with your phone: photograph the page and copy its text with Google\u00a0Lens, then paste it into a Google\u00a0Docs document, save it as Word, and upload that file.",
+      // DRAFT, awaiting the owner (docs/copy-drafts/camera_honest_line.md): the card of a material read from photos.
+      photographedLine: "Read from your photos. Check formulas and numbers against the original pages.",
       checklist: "Study kit",
       summaryDone: "Summary ready",
       summaryTodo: "No summary yet",

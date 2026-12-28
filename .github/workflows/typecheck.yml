@@ -929,6 +929,19 @@ jobs:
       - name: Verify the camera screen is gated to shell 2, uploads only policy keys and posts each batch once
         run: node --experimental-strip-types scripts/verify-camera-screen.mjs
 
+      # A material read from photos says so on its card, and what to check
+      # (src/lib/photographed.ts): every scan ever made is known by the heading
+      # /api/page-read writes, no uploaded file is, and the line is wired on the
+      # subject page above the summary and the quiz. Each plant must fail it.
+      - name: Verify the photographed material's line, and that its proof fails on its plants
+        run: |
+          set -eu
+          node --experimental-strip-types scripts/verify-photographed.mjs
+          for p in heading any unwired; do
+            if KF_PHOTOGRAPHED_PLANT=$p node --experimental-strip-types scripts/verify-photographed.mjs > "$RUNNER_TEMP/photo-$p.log"; then cat "$RUNNER_TEMP/photo-$p.log"; echo "plant $p was not caught"; exit 1; fi
+            echo "plant $p caught"
+          done
+
       # Camera first on the empty home: who sees it (the iOS app from shell 2, not
       # Android's KnowFlowApp/2), one tap and no subject made on the phone, and the
       # new-subject form without a database message. Each plant must fail it.
