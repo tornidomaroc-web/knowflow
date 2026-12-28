@@ -420,7 +420,7 @@ file is not read by the app.
 | `dashboard.subjectDetail.noTextLine` | لا نص في هذا الملف. ارفع نسخة فيها نص. | This file has no text. Upload a version with text. |
 | `dashboard.subjectDetail.someNoTextLine` | صفحات بلا نص: {n} من {total}. | Pages with no text: {n} of {total}. |
 | `dashboard.subjectDetail.noTextFix` | لاستخراج النص بهاتفك: صوّر الصفحة وانسخ نصها بأداة Google Lens، ثم الصقه في مستند Google Docs واحفظه بصيغة وورد، وارفع ذلك الملف. | To get the text with your phone: photograph the page and copy its text with Google Lens, then paste it into a Google Docs document, save it as Word, and upload that file. |
-| `dashboard.subjectDetail.photographedLine` | قرأنا هذا الملف من صورك. قارن المعادلات والأرقام بالصفحات الأصلية. | Read from your photos. Check formulas and numbers against the original pages. |
+| `dashboard.subjectDetail.photographedLine` | قُرئ من صورك. تأكد من الأرقام والمعادلات. | Read from your photos. Check numbers and formulas. |
 | `dashboard.subjectDetail.checklist` | عدة المذاكرة | Study kit |
 | `dashboard.subjectDetail.summaryDone` | الملخص جاهز | Summary ready |
 | `dashboard.subjectDetail.summaryTodo` | بلا ملخص بعد | No summary yet |

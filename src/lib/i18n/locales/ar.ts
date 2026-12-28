@@ -428,8 +428,8 @@ export const ar: Translation = {
       // Option C, approved by the owner 2026-11-03 (docs/copy/ARABIC_STRINGS_app_v4.md).
       someNoTextLine: "صفحات بلا نص: {n} من {total}.",
       noTextFix: "لاستخراج النص بهاتفك: صوّر الصفحة وانسخ نصها بأداة Google\u00a0Lens، ثم الصقه في مستند Google\u00a0Docs واحفظه بصيغة وورد، وارفع ذلك الملف.",
-      // DRAFT, awaiting the owner (docs/copy-drafts/camera_honest_line.md): the card of a material read from photos.
-      photographedLine: "قرأنا هذا الملف من صورك. قارن المعادلات والأرقام بالصفحات الأصلية.",
+      // Approved by the owner 2026-12-28 14:27 (docs/copy/ARABIC_STRINGS_app_v27.md): the card of a material read from photos.
+      photographedLine: "قُرئ من صورك. تأكد من الأرقام والمعادلات.",
       checklist: "عدة المذاكرة",
       summaryDone: "الملخص جاهز",
       summaryTodo: "بلا ملخص بعد",

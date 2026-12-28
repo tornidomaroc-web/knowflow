@@ -82,8 +82,8 @@
  *     public v10; still 655 after Pro at 20 summaries and 20 quizzes changed
  *     three strings and added none, approved 2026-12-27 in public v11; 656
  *     after the photographed material's card added
- *     dashboard.subjectDetail.photographedLine, a DRAFT wired for review,
- *     docs/copy-drafts/camera_honest_line.md.
+ *     dashboard.subjectDetail.photographedLine, approved by the owner
+ *     2026-12-28 in app v27.
  *  7. RETIRED KEYS. A key the app no longer has is listed in RETIRED with the
  *     ruling that removed it. Its rows stay in the batch files, which are the
  *     owner's approved record and are never edited; they are read and checked

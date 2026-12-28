@@ -7,8 +7,8 @@
  *  2. WHERE. The subject page asks the rule for every card; the card draws the
  *     line for a ready material with text, directly above its actions; the
  *     camera screen marks the material it has just made.
- *  3. THE WORDS. The dictionaries hold the draft file's two lines
- *     (docs/copy-drafts/camera_honest_line.md), and neither sells, scares nor
+ *  3. THE WORDS. The dictionaries hold the two lines the owner approved
+ *     (docs/copy/ARABIC_STRINGS_app_v27.md), and neither sells, scares nor
  *     names a price.
  *
  * PLANTS (KF_PHOTOGRAPHED_PLANT, each must fail): `heading` changes the heading
@@ -63,10 +63,15 @@ console.log('2. where');
 
 console.log('3. the words');
 {
-  const rows = Object.fromEntries([...read('docs/copy-drafts/camera_honest_line.md').matchAll(/^\| (en|ar) \| (.+) \|$/gm)].map((m) => [m[1], m[2]]));
+  const batch = read('docs/copy/ARABIC_STRINGS_app_v27.md');
+  const KEY = '`dashboard.subjectDetail.photographedLine`';
+  const rows = {
+    en: batch.split('\n').find((x) => x.startsWith(`- ${KEY}: `))?.slice(`- ${KEY}: `.length),
+    ar: batch.split('\n').find((x) => x.startsWith(`| ${KEY} | `))?.split(' | ')[1],
+  };
   for (const l of ['en', 'ar']) {
     const t = (await load(`src/lib/i18n/locales/${l}.ts`))[l].dashboard.subjectDetail.photographedLine;
-    check(!!t && t === rows[l], `${l}.ts holds the draft file's line`);
+    check(!!t && t === rows[l], `${l}.ts holds the approved line`);
     check(!/[—–]/.test(t) && !/(\bAI\b|\bPro\b|price|plan\b|upgrade|free|wrong|mistake|warning|ذكاء|سعر|باقة|اشترا|ترقي|مجان|خطأ|أخطاء|تحذير)/i.test(t), `${l}: no price, no Pro, no fear word, no long dash`);
   }
   check(!/[A-Za-z٠-٩]/.test(rows.ar ?? 'x'), 'ar: no Latin letter and no Eastern digit');
