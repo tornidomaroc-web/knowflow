@@ -92,6 +92,9 @@ export interface Document {
   // are added to `documents` (the subject page reads `select('*')`).
   pages_total?: number | null;
   pages_no_text?: number | null;
+  // Set by the camera screen on the material it has just made, which carries no
+  // text yet; never a column (src/lib/photographed.ts).
+  photographed?: boolean;
 }
 
 /**

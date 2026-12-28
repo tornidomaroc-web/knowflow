@@ -74,7 +74,7 @@ export default async function UploadPreview({
   const cardLabels = {
     statusReady: sd.statusReady, statusProcessing: sd.statusProcessing, statusError: sd.statusError,
     statusNoText: sd.statusNoText, noTextLine: sd.noTextLine, someNoTextLine: sd.someNoTextLine,
-    noTextFix: sd.noTextFix, checklist: sd.checklist, summaryDone: sd.summaryDone, summaryTodo: sd.summaryTodo,
+    noTextFix: sd.noTextFix, photographedLine: sd.photographedLine, checklist: sd.checklist, summaryDone: sd.summaryDone, summaryTodo: sd.summaryTodo,
     quizDone: sd.quizDone, quizTodo: sd.quizTodo, added: sd.added, fileTypes: sd.fileTypes,
   }
 

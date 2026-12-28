@@ -79,7 +79,7 @@ export default async function CameraPreviewPage({
   const cardLabels = {
     statusReady: sd.statusReady, statusProcessing: sd.statusProcessing, statusError: sd.statusError,
     statusNoText: sd.statusNoText, noTextLine: sd.noTextLine, someNoTextLine: sd.someNoTextLine,
-    noTextFix: sd.noTextFix, checklist: sd.checklist, summaryDone: sd.summaryDone, summaryTodo: sd.summaryTodo,
+    noTextFix: sd.noTextFix, photographedLine: sd.photographedLine, checklist: sd.checklist, summaryDone: sd.summaryDone, summaryTodo: sd.summaryTodo,
     quizDone: sd.quizDone, quizTodo: sd.quizTodo, added: sd.added, fileTypes: sd.fileTypes,
   }
   // #338: the route's 429 as /api/page-read sends it (enforceUploadLimit or the AI allowance), at a fixed clock.

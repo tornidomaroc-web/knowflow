@@ -17,6 +17,7 @@ import { Locale, useTranslation, resolveLocale } from '@/lib/i18n'
 import { withSupportEmail } from '@/lib/site'
 import { subjectStats, emptyStats } from '@/lib/subject-stats'
 import { hasNoText, pagesWithoutText } from '@/lib/material-text'
+import { isPhotographed } from '@/lib/photographed'
 
 interface KB {
   id: string
@@ -97,6 +98,7 @@ export default function KBDetailPage({ params }: { params: Promise<{ id: string;
     noTextLine: sd.noTextLine,
     someNoTextLine: sd.someNoTextLine,
     noTextFix: sd.noTextFix,
+    photographedLine: sd.photographedLine,
     checklist: sd.checklist,
     summaryDone: sd.summaryDone,
     summaryTodo: sd.summaryTodo,
@@ -164,6 +166,7 @@ export default function KBDetailPage({ params }: { params: Promise<{ id: string;
                   hasQuiz={quizzedIds.has(doc.id)}
                   noText={hasNoText(doc)}
                   pagesNoText={pagesWithoutText(doc)}
+                  photographed={isPhotographed(doc)}
                   anchorId={`material-${doc.id}`}
                   labels={cardLabels}
                 >

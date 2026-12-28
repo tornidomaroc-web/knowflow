@@ -390,6 +390,7 @@ await scenario('1. first scan: permission, two pages, the new subject', 'ar', as
   check('the student is inside that subject, under the id the phone minted', there && s.page.url().endsWith(h.rows[0]?.id) && s.sent.length === 1 && s.sent[0].kb_id === h.rows[0]?.id && s.sent[0].new_subject === true, s.page.url());
   await s.page.waitForSelector('[data-kf-material]');
   check('its page shows the name and the one material', (await s.page.textContent('main')).includes(NAME.ar) && await s.page.locator('[data-kf-material]').count() === 1);
+  check('its card says the text was read from photos (scripts/verify-photographed.mjs has the rule)', await s.page.locator('[data-kf-material] [data-kf-photographed]').count() === 1);
   check('the photos are gone from storage', h.photos === 0);
   await s.page.goBack();
   check('done, then back: the home shows the subject and its material', await redrawn(s, h.rows[0]?.id), s.page.url());

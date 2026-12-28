@@ -16,6 +16,8 @@ import { withSupportEmail } from '@/lib/site'
 import { PreviewRenameFields } from './PreviewRenameFields'
 import { PreviewStudyKit } from './PreviewStudyKit'
 import { hasNoText } from '@/lib/material-text'
+import { isPhotographed } from '@/lib/photographed'
+import { pagesMarkdown } from '@/lib/page-reader'
 import { NoMaterials } from '@/components/materials/NoMaterials'
 
 /**
@@ -70,6 +72,9 @@ export default async function SubjectPreview({
   // The sample file (audit cause 9): `?view=sample` the subject /api/sample
   // creates, holding the one ready file about the cell.
   const sample = view === 'sample'
+  // `?view=scanned` a subject holding a material read from photos beside a file
+  // the student uploaded: the card's line (src/lib/photographed.ts) on the first alone.
+  const scanned = view === 'scanned'
   const home = t.dashboard.home
   const subjectName = sample ? home.sampleSubjectName : fresh ? (ar ? 'الأحياء' : 'Biology') : ar ? 'مبادئ الاقتصاد الجزئي' : 'Microeconomics'
   const platform = resolvePlatform(rawPlatform)
@@ -77,7 +82,7 @@ export default async function SubjectPreview({
   // (KnowFlowApp/2 offers the camera), as the dashboard layout reads it.
   const shell = platform === 'native' ? await currentShellVersion() : 0
 
-  const materials: { id: string; filename: string; type: string; status: string; added: string; summary: boolean; quiz: boolean; chunk_count?: number; embedding_status?: string }[] = [
+  const materials: { id: string; filename: string; type: string; status: string; added: string; summary: boolean; quiz: boolean; chunk_count?: number; embedding_status?: string; markdown_content?: string }[] = [
     { id: 'd1', filename: ar ? 'مبادئ-الاقتصاد-الجزئي.md' : 'Microeconomics-Principles.pdf', type: ar ? 'md' : 'pdf', status: 'ready', added: '2026-09-23T21:30:00Z', summary: true, quiz: true },
     // #128: a scanned PDF the service read and found no text in, beside a
     // normal file, as the ingestion service writes it.
@@ -95,8 +100,13 @@ export default async function SubjectPreview({
   ]
   const shown = sample
     ? [{ id: 'sample', filename: `${home.sampleFileName}.pdf`, type: 'pdf', status: 'ready', added: '2026-11-12T09:00:00Z', summary: false, quiz: false, chunk_count: ar ? 3 : 1, embedding_status: 'ready' }]
+    : scanned
+    ? [
+        { ...materials[0], id: 'scan', filename: `${t.dashboard.upload.camera.defaultName} 2026-12-28.md`, type: 'md', added: '2026-12-28T09:00:00Z', summary: false, quiz: false, markdown_content: pagesMarkdown([{ n: 1, text: 'E = mc²' }], safeLocale) },
+        materials[4],
+      ]
     : materials
-  const stats = noFiles ? emptyStats() : sample ? { ...emptyStats(), materials: 1, ready: 1 } : { ...emptyStats(), materials: 8, ready: 5, processing: 1, failed: 1, summarised: 3, quizzed: 3 }
+  const stats = noFiles ? emptyStats() : sample ? { ...emptyStats(), materials: 1, ready: 1 } : scanned ? { ...emptyStats(), materials: 2, ready: 2, quizzed: 1 } : { ...emptyStats(), materials: 8, ready: 5, processing: 1, failed: 1, summarised: 3, quizzed: 3 }
   const renameLabels = t.dashboard.kbDetail.renameMaterial
   const deleteLabels = withSupportEmail(t.dashboard.kbDetail.deleteMaterial)
   // #123 batch 2: a summary already generated and cut short, so the partial
@@ -112,6 +122,7 @@ export default async function SubjectPreview({
     noTextLine: sd.noTextLine,
     someNoTextLine: sd.someNoTextLine,
     noTextFix: sd.noTextFix,
+    photographedLine: sd.photographedLine,
     checklist: sd.checklist,
     summaryDone: sd.summaryDone,
     summaryTodo: sd.summaryTodo,
@@ -187,6 +198,7 @@ export default async function SubjectPreview({
                   hasSummary={m.summary}
                   hasQuiz={m.quiz}
                   noText={hasNoText(m)}
+                  photographed={isPhotographed({ file_type: m.type, markdown_content: m.markdown_content })}
                   labels={cardLabels}
                 >
                   {/* #124: the rename panel in its editing state under the
@@ -199,7 +211,7 @@ export default async function SubjectPreview({
                   {m.id === 'd4' ? <PreviewStudyKit docId={m.id} summary={null} partial={false} deleteLabels={deleteLabels} rename={{ filename: m.filename, labels: withSupportEmail(renameLabels) }} /> : null}
                   {m.id === 'd1' ? <PreviewStudyKit docId={m.id} summary={partialSummary} partial quizEmpty={view === 'quizempty'} deleteLabels={deleteLabels} /> : null}
                   {m.id === 'd8' ? <PreviewStudyKit docId={m.id} summary={null} partial={false} noText deleteLabels={deleteLabels} /> : null}
-                  {m.id === 'sample' ? <PreviewStudyKit docId={m.id} summary={null} partial={false} deleteLabels={deleteLabels} rename={{ filename: m.filename, labels: withSupportEmail(renameLabels) }} /> : null}
+                  {m.id === 'sample' || m.id === 'scan' ? <PreviewStudyKit docId={m.id} summary={null} partial={false} deleteLabels={deleteLabels} rename={{ filename: m.filename, labels: withSupportEmail(renameLabels) }} /> : null}
                 </MaterialCard>
               ))}
             </div>

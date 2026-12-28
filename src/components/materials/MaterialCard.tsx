@@ -16,6 +16,8 @@ export interface MaterialCardLabels {
   someNoTextLine: string;
   /** Option C: how to get the text out of photographed or scanned pages. */
   noTextFix: string;
+  /** A material read from photographed pages: where its text came from, and what to check. */
+  photographedLine: string;
   checklist: string;
   summaryDone: string;
   summaryTodo: string;
@@ -45,6 +47,12 @@ export interface MaterialCardLabels {
  * study kit (the other pages are studied), and says how many pages have no
  * text. Both that line and the no-text line are followed by one line on how
  * to get the text out of photographed or scanned pages.
+ *
+ * `photographed` (src/lib/photographed.ts): a ready material read from the
+ * student's photos says so in one line, directly above the summary and the quiz
+ * made from it, on every device and for as long as the material exists. The
+ * camera screen has read nothing yet, and its finished state is gone after
+ * three seconds. Ask, opened from the subject's header, does not pass here.
  */
 export function MaterialCard({
   filename,
@@ -56,6 +64,7 @@ export function MaterialCard({
   hasQuiz,
   noText = false,
   pagesNoText = null,
+  photographed = false,
   anchorId,
   labels,
   children,
@@ -69,6 +78,7 @@ export function MaterialCard({
   hasQuiz: boolean;
   noText?: boolean;
   pagesNoText?: { n: number; total: number } | null;
+  photographed?: boolean;
   /** Step Redesign-2: the id an Ask source link scrolls to (`material-<document id>`). */
   anchorId?: string;
   labels: MaterialCardLabels;
@@ -156,6 +166,10 @@ export function MaterialCard({
           <Check done={hasSummary} done_label={labels.summaryDone} todo_label={labels.summaryTodo} />
           <Check done={hasQuiz} done_label={labels.quizDone} todo_label={labels.quizTodo} />
         </div>
+      )}
+
+      {status === 'ready' && !empty && photographed && (
+        <p data-kf-photographed="" className="mt-3 text-xs text-muted-foreground">{labels.photographedLine}</p>
       )}
 
       {/* THE ACTION GROUP (register #121, defect 6). The four controls each

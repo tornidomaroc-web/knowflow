@@ -298,7 +298,7 @@ export const CameraPages = forwardRef<CameraPagesHandle, {
           id: doc.document_id, kb_id: kbId, filename: `${name}.md`, file_type: 'md', status: 'ready',
           markdown_content: null, chunk_count: doc.chunk_count, embedding_status: 'ready', created_at: new Date().toISOString(),
           summary: null, summary_generated_at: null, summary_model: null, summary_is_partial: false,
-          pages_total: doc.pages_total ?? null, pages_no_text: doc.pages_no_text ?? null,
+          pages_total: doc.pages_total ?? null, pages_no_text: doc.pages_no_text ?? null, photographed: true,
         } as Document,
         unread: marked,
       });

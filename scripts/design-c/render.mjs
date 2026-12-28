@@ -369,6 +369,10 @@
  * on: at rest the still picture, nothing with reduced motion, no jump and no
  * layout shift below the offer, each once.
  *
+ * THE PHOTOGRAPHED MATERIAL (photographed.mjs, CHECK 74): the subject page with
+ * a scan beside an uploaded file, in the app and on the web, 393 and 360: the
+ * line that says what to check, on the scan's card alone, above its actions.
+ *
  * Usage: node scripts/design-c/render.mjs --out DIR
  * Env: BEFORE (default http://127.0.0.1:3001), AFTER (default
  *      http://127.0.0.1:3000), CHROME, PUPPETEER_DIR, FONT_DIR (the
@@ -425,6 +429,7 @@ import { askCitedScreens, askCitedMock, askCitedAct, askCitedMeasure, askCitedLi
 import { rateScreens, rateExpect, rateStubSrc, rateCheck, ratePlant, rateHref, rateDesc, rateLineRules, rateBreakAt, RATE_LINE_KINDS, RATE_KINDS } from './review.mjs';
 import { tapScreens, realUrl, skelRead, realRead, skelVerdict, skelPlant, skelPlantCaught, tapHold, tapAct, tapVerdict } from './tap.mjs';
 import { mistakesScreens, mistakesExpect, mistakesMock, mistakesAct, mistakesCheck, mistakesPlant, MISTAKES_KINDS } from './mistakes.mjs';
+import { photographedScreens, photographedWords, photographedCheck, photographedPlant, PHOTO_KINDS } from './photographed.mjs';
 import { subjectSettingsScreens, subjectSettingsData, subjectSettingsExpect, subjectSettingsAct, subjectSettingsCheck, subjectSettingsPlant, SS_KINDS } from './subjectsettings.mjs';
 import { RENDER_SHARDS, allSpecs, parseShard, sliceNames, namesDigest, assertUnique, addInto, loadStates, declaredCounters, STATE_VERSION } from './shards.mjs';
 
@@ -709,6 +714,10 @@ const CAPS_RELEASED = [
 }
 for (const s of SCREENS) if (CAPS_RELEASED.includes(s.key)) s.same = false;
 console.log(`check 22, released on purpose (Pro at 20 summaries and 20 quizzes): ${CAPS_RELEASED.length} screen(s): ${CAPS_RELEASED.join(', ')}`);
+// The photographed material's line (photographed.mjs, check 74): new screens (main has no `view=scanned`). No existing
+// screen shows a scan's card, so not one is released: check 22 holding them all is the proof that nothing else moved.
+photographedScreens(add, { SAFARI, PHONE, A360: A360_VIEW });
+const WORDS74 = photographedWords(resolve('.'));
 // Check 45's refusal line, both locales, read from the dictionaries (askcited.mjs).
 const REFUSED45 = refusalLines(resolve('.'), readFileSync, join);
 // Check 45 (askcited.mjs): per fixture, the BEFORE renders it ran on and those where main failed it (it must, every one).
@@ -790,7 +799,7 @@ if (SHARD?.kind === 'render' && SHARD.n !== RENDER_SHARDS) { console.log(`FAIL $
 // declared in the block before shoot() must be here (declaredCounters reads
 // the source), or no run starts: an unregistered counter would read zero in
 // the gate.
-const COUNTER_NAMES = ['results', 'failures', 'fontSets', 'dottedForced', 'authForced', 'sampleForced', 'wholeForced', 'a360Forced', 'askwForced', 'asksForced', 'shift22Seen', 'askpForced', 'pill22Seen', 'same22Forced', 'cameraForced', 'iapForced', 'webOfferForced', 'priceForced', 'splitForced', 'adjacentForced', 'keepForced', 'sameSeen', 'voiceForced', 'stackForced', 'phraseForced', 'appleForced', 'rateForced', 'termsForced', 'shiftForced', 'offerForced', 'legalForced', 'pricingForced', 'mistakesForced', 'ssForced', 'skelForced', 'tapSeen'];
+const COUNTER_NAMES = ['results', 'failures', 'fontSets', 'dottedForced', 'authForced', 'sampleForced', 'wholeForced', 'a360Forced', 'askwForced', 'asksForced', 'shift22Seen', 'askpForced', 'pill22Seen', 'same22Forced', 'cameraForced', 'iapForced', 'webOfferForced', 'priceForced', 'splitForced', 'adjacentForced', 'keepForced', 'sameSeen', 'voiceForced', 'stackForced', 'phraseForced', 'appleForced', 'rateForced', 'termsForced', 'photoForced', 'shiftForced', 'offerForced', 'legalForced', 'pricingForced', 'mistakesForced', 'ssForced', 'skelForced', 'tapSeen'];
 {
   const declared = declaredCounters(readFileSync(new URL(import.meta.url), 'utf8'));
   const unregistered = declared.filter((x) => !COUNTER_NAMES.includes(x));
@@ -1531,6 +1540,8 @@ const appleForced = {};
 const rateForced = {};
 // Check 34's forced cases (terms.mjs): per kind (TERMS_KINDS), the AFTER renders it ran on and those flagged.
 const termsForced = {};
+// Check 74's forced cases (photographed.mjs): per kind (PHOTO_KINDS), the AFTER renders it ran on and those flagged.
+const photoForced = {};
 // Check 49's forced case (homeshift.mjs): the AFTER home renders where a 103 px push was planted, and those it flagged.
 const shiftForced = { ran: 0, caught: 0, lateRan: 0, lateCaught: 0 };
 // Check 50's forced cases (homeshift.mjs): per kind (OFFER50_KINDS), the AFTER renders it ran on and those flagged.
@@ -1748,6 +1759,10 @@ async function shoot(side, job) {
   if (job.s.terms && side === 'after') await tab.evaluate(`window.termsCheck = ${termsCheck.toString()};`);
   const terms34 = job.s.terms && side === 'after' ? await tab.evaluate(termsCheck, termsExpect(job)) : null;
   const terms34Plant = job.s.terms && side === 'after' ? await tab.evaluate(termsPlant, termsExpect(job)) : null;
+  // Check 74 (photographed.mjs) and its forced cases, AFTER only.
+  if (job.s.photographed && side === 'after') await tab.evaluate(`window.photographedCheck = ${photographedCheck.toString()};`);
+  const photo74 = job.s.photographed && side === 'after' ? await tab.evaluate(photographedCheck, WORDS74[job.locale]) : null;
+  const photo74Plant = photo74 ? await tab.evaluate(photographedPlant, WORDS74[job.locale]) : null;
   // Check 49 (homeshift.mjs): the recorder's verdict (judged on AFTER), and the row as drawn now, at the screen's own
   // size with the static fonts (reported on both sides: what the old code pushed the cards by).
   const shift49 = job.s.shift ? { rec: shift49Rec, row: await tab.evaluate(shiftRowRead), ...shiftJudge(shift49Rec, { home: job.s.iap.home }) } : null;
@@ -1971,7 +1986,7 @@ async function shoot(side, job) {
   }
   for (const h of held) h.abort().catch(() => {});
   await ctx.close();
-  return { url, landed, webOffer24Plant, status: res.status(), fonts, anim, theme, a, home, lines, gate, tiles, pr3, picker, review, plant, acted, pr4, hidden, shotCard: job.s.shot ? !!card : undefined, phrases, ring, labelPlant, latin, markers, orphans, firstView, firstPlant, stepsView, stepsPlant, crossLink, askPath, askPlant, dzError, dzPlant, runs15, runs15Plant, auth16, auth16Plant, sample17, sample17Plant, whole18, whole18Plant, whole18Revert, stats19, stats19Plant, note20, note20Plant, term20Plant, chipCut, camera21, camera21Plant, iap24, iap24Plant, price25, price25Plant, split24Plant, adjacent24Plant, paywall26, keep26Plant, voice27, voice27Plant, voice28, voice28Plant, voice29, voice29Plant, apple30, apple30Plant, rate31, rate31Plant, terms34, terms34Plant, legal35, legal35Plant, pricing40, pricing40Plant, mistakes36, mistakes36Plant, ss37, ss37Plant, skel32, tap33, askw41, askw41Plant, same22, asks42, asks42Plant, shift22, pill22, askp44, askp44Plant, askc45, shift49, shift49Plant, shift49Late, offer50, offer50Plant };
+  return { url, landed, webOffer24Plant, status: res.status(), fonts, anim, theme, a, home, lines, gate, tiles, pr3, picker, review, plant, acted, pr4, hidden, shotCard: job.s.shot ? !!card : undefined, phrases, ring, labelPlant, latin, markers, orphans, firstView, firstPlant, stepsView, stepsPlant, crossLink, askPath, askPlant, dzError, dzPlant, runs15, runs15Plant, auth16, auth16Plant, sample17, sample17Plant, whole18, whole18Plant, whole18Revert, stats19, stats19Plant, note20, note20Plant, term20Plant, chipCut, camera21, camera21Plant, iap24, iap24Plant, price25, price25Plant, split24Plant, adjacent24Plant, paywall26, keep26Plant, voice27, voice27Plant, voice28, voice28Plant, voice29, voice29Plant, apple30, apple30Plant, rate31, rate31Plant, terms34, terms34Plant, photo74, photo74Plant, legal35, legal35Plant, pricing40, pricing40Plant, mistakes36, mistakes36Plant, ss37, ss37Plant, skel32, tap33, askw41, askw41Plant, same22, asks42, asks42Plant, shift22, pill22, askp44, askp44Plant, askc45, shift49, shift49Plant, shift49Late, offer50, offer50Plant };
 }
 
 // THE GATE (--merge): every shard's state checked (shards.mjs loadStates), then
@@ -1979,7 +1994,7 @@ async function shoot(side, job) {
 let MERGED_PASSES = null;
 if (MERGE_DIR) {
   const states = loadStates(MERGE_DIR, { names: ALL_NAMES, fontHashes });
-  const counters = { sampleForced, wholeForced, a360Forced, asksForced, shift22Seen, askpForced, pill22Seen, same22Forced, keepForced, sameSeen, webOfferForced, voiceForced, stackForced, phraseForced, appleForced, rateForced, termsForced, shiftForced, offerForced, legalForced, pricingForced, mistakesForced, ssForced, skelForced, tapSeen, askcMain };
+  const counters = { sampleForced, wholeForced, a360Forced, asksForced, shift22Seen, askpForced, pill22Seen, same22Forced, keepForced, sameSeen, webOfferForced, voiceForced, stackForced, phraseForced, appleForced, rateForced, termsForced, photoForced, shiftForced, offerForced, legalForced, pricingForced, mistakesForced, ssForced, skelForced, tapSeen, askcMain };
   for (const st of states) {
     addInto(counters, st.counters, `${st.shard}.counters`);
     failures += st.scalars.failures; dottedForced += st.scalars.dottedForced; authForced += st.scalars.authForced; askwForced += st.scalars.askwForced;
@@ -2092,6 +2107,9 @@ for (const job of MERGE_DIR ? [] : JOBS) {
       // Check 34 (terms.mjs), and its forced cases on AFTER.
       ...(r.terms34?.finding ? [`terms: ${r.terms34.finding}`] : []),
       ...(r.terms34Plant || []).filter((x) => !x.caught).map((x) => `terms: check 34 is blind: the forced case "${x.kind}" was not flagged`),
+      // Check 74 (photographed.mjs), and its forced cases on AFTER.
+      ...(r.photo74?.finding ? [`photographed: ${r.photo74.finding}`] : []),
+      ...(r.photo74Plant || []).filter((x) => !x.caught).map((x) => `photographed: check 74 is blind: the forced case "${x.kind}" was not flagged`),
       // Check 35 (legal.mjs), and its forced cases on AFTER.
       ...(r.legal35?.finding ? [`legal: ${r.legal35.finding}`] : []),
       ...(r.legal35Plant || []).filter((x) => !x.caught).map((x) => `legal: check 35 is blind: the forced case "${x.kind}" was not flagged`),
@@ -2161,6 +2179,7 @@ for (const job of MERGE_DIR ? [] : JOBS) {
     if (side === 'after' && r.voice27Plant?.caught) voiceForced[r.voice27Plant.kind]++;
     if (side === 'after' && r.voice28Plant?.forced) { stackForced.ran++; if (r.voice28Plant.caught) stackForced.caught++; }
     if (side === 'after') for (const x of r.apple30Plant || []) { const c = (appleForced[x.kind] ||= { ran: 0, caught: 0 }); c.ran++; if (x.caught) c.caught++; }
+    if (side === 'after') for (const x of r.photo74Plant || []) { const c = (photoForced[x.kind] ||= { ran: 0, caught: 0 }); c.ran++; if (x.caught) c.caught++; }
     if (side === 'after') for (const x of r.terms34Plant || []) { const c = (termsForced[x.kind] ||= { ran: 0, caught: 0 }); c.ran++; if (x.caught) c.caught++; }
     if (side === 'after' && r.shift49Plant) { shiftForced.ran++; if (r.shift49Plant.caught) shiftForced.caught++; }
     if (side === 'after' && r.shift49Late) { shiftForced.lateRan++; if (r.shift49Late.caught) shiftForced.lateCaught++; }
@@ -2213,6 +2232,7 @@ for (const job of MERGE_DIR ? [] : JOBS) {
       ...(r.rate31 ? { rate: { expect: job.s.rate, ...r.rate31.measured, finding: r.rate31.finding, ...(r.rate31Plant ? { forced: r.rate31Plant.map((x) => ({ kind: x.kind, caught: x.caught })) } : {}) } } : {}),
       ...(r.shift49 ? { shift49: { expect: { home: job.s.iap.home, stub: !!job.s.store?.stub }, judged: side === 'after', rowNow: r.shift49.row, recorder: r.shift49.rec, finding: r.shift49.finding, ...(r.shift49Plant ? { forced: { px: SHIFT49_PX, caught: r.shift49Plant.caught, maxStep: r.shift49Plant.rec?.maxStep ?? null, moves: r.shift49Plant.rec?.moves ?? null } } : {}), ...(r.shift49Late ? { forcedLate: { caught: r.shift49Late.caught, finding: r.shift49Late.finding, first: r.shift49Late.rec?.first ?? null, moves: r.shift49Late.rec?.moves ?? null } } : {}) } } : {}),
       ...(r.offer50 ? { offer50: { expect: job.s.offer50, ...r.offer50.measured, finding: r.offer50.finding, ...(r.offer50Plant ? { forced: r.offer50Plant } : {}) } } : {}),
+      ...(r.photo74 ? { photographed: { ...r.photo74.measured, finding: r.photo74.finding, forced: r.photo74Plant.map((x) => ({ kind: x.kind, caught: x.caught })) } } : {}),
       ...(r.terms34 ? { terms: { expect: job.s.terms, ...r.terms34.measured, finding: r.terms34.finding, ...(r.terms34Plant ? { forced: r.terms34Plant.map((x) => ({ kind: x.kind, caught: x.caught })) } : {}) } } : {}),
       ...(r.legal35 ? { legal: { expect: job.s.legal, ...r.legal35.measured, finding: r.legal35.finding, ...(r.legal35Plant ? { forced: r.legal35Plant.map((x) => ({ kind: x.kind, caught: x.caught })) } : {}) } } : {}),
       ...(r.pricing40 ? { pricing: { expect: job.s.pricing, ...r.pricing40.measured, finding: r.pricing40.finding, ...(r.pricing40Plant ? { forced: r.pricing40Plant.map((x) => ({ kind: x.kind, caught: x.caught })) } : {}) } } : {}),
@@ -2335,7 +2355,7 @@ if (SHARD) {
     commits: { before: process.env.KF_DESIGN_C_BEFORE_SHA || null, after: process.env.KF_DESIGN_C_AFTER_SHA || null },
     done: JOBS.map((j) => j.name),
     scalars: { failures, dottedForced, authForced, askwForced, cameraForced, iapForced, priceForced, splitForced, adjacentForced },
-    counters: { sampleForced, wholeForced, a360Forced, asksForced, shift22Seen, askpForced, pill22Seen, same22Forced, keepForced, sameSeen, webOfferForced, voiceForced, stackForced, phraseForced, appleForced, rateForced, termsForced, shiftForced, offerForced, legalForced, pricingForced, mistakesForced, ssForced, skelForced, tapSeen, askcMain },
+    counters: { sampleForced, wholeForced, a360Forced, asksForced, shift22Seen, askpForced, pill22Seen, same22Forced, keepForced, sameSeen, webOfferForced, voiceForced, stackForced, phraseForced, appleForced, rateForced, termsForced, photoForced, shiftForced, offerForced, legalForced, pricingForced, mistakesForced, ssForced, skelForced, tapSeen, askcMain },
     fontSets: [...fontSets], results,
     passes: SHARD.kind === 'passes' ? { sheetPortal, subjectDelete, consentScrim, authInset, cameraFirst, landingTwo, accountPage, proMoments } : null,
   };
@@ -2437,6 +2457,13 @@ for (const k of TERMS_KINDS) {
   if (!c || !c.ran) never(`check 34 was never forced for "${k}": no AFTER terms render ran it`);
   else if (c.caught !== c.ran) never(`check 34 is blind for "${k}": caught on ${c.caught} of ${c.ran} AFTER render(s)`);
   else console.log(`check 34 (the App Store terms), forced case "${k}": caught on ${c.caught} of ${c.ran} AFTER render(s)`);
+}
+// Check 74 (photographed.mjs): every forced kind ran and was caught on every AFTER render it ran on.
+for (const k of PHOTO_KINDS) {
+  const c = photoForced[k];
+  if (!c || !c.ran) never(`check 74 was never forced for "${k}": no AFTER render of a photographed material ran it`);
+  else if (c.caught !== c.ran) never(`check 74 is blind for "${k}": caught on ${c.caught} of ${c.ran} AFTER render(s)`);
+  else console.log(`check 74 (the photographed material's line), forced case "${k}": caught on ${c.caught} of ${c.ran} AFTER render(s)`);
 }
 // Check 35 (legal.mjs): every forced kind ran and was caught on every AFTER render it ran on.
 for (const k of LEGAL_KINDS) {
