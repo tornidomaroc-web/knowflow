@@ -878,6 +878,20 @@ jobs:
       - name: Verify the page reader keeps the model's text exactly, refuses unsafe photos and reserves before it reads
         run: node --experimental-strip-types scripts/verify-page-reader.mjs && node --experimental-strip-types scripts/verify-page-reader.mjs --self-test
 
+      # fix/page-reader-maths: a page still sideways or upside down after EXIF
+      # is turned upright from its own pixels (no model call). Held on four
+      # pages drawn for this check: both lessons turned right from every side,
+      # a digit table and an answer sheet never turned wrongly, and an upright
+      # page's JPEG byte for byte what was sent before.
+      - name: Verify a sideways page is turned upright and an upright one is left alone
+        run: node --experimental-strip-types scripts/verify-page-orientation.mjs && node --experimental-strip-types scripts/verify-page-orientation.mjs --self-test
+
+      # "[?]" is what the reader writes where it could not read. Held: Ask, the
+      # summary and the quiz are told so only when the text holds one (every
+      # other request unchanged), and no stored summary or quiz carries it.
+      - name: Verify the reader's unread mark is never shown as content
+        run: node --experimental-strip-types scripts/verify-unread-mark.mjs && node --experimental-strip-types scripts/verify-unread-mark.mjs --self-test
+
       # fix/page-photo-sweep: a camera batch whose POST never came stays in
       # storage (no delete policy). After the answer, /api/page-read (once the
       # keys are the caller's) and /api/ingest (once the session is checked)

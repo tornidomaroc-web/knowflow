@@ -22,7 +22,7 @@
  *      counter, then the provider); the allowance refusal (429
  *      ai-allowance-used, nothing sent, nothing recorded, nothing counted);
  *      an unreadable ledger (503, nothing sent); the mocked model call
- *      (exactly the G2 request, one call per photo, each billed call recorded
+ *      (exactly the pinned request, one call per photo, each billed call recorded
  *      at its real price, nothing recorded for a call that never returned);
  *      one batch is one upload; the photos deleted on every outcome once
  *      they are known to be the caller's; one failed page never loses the
@@ -330,8 +330,9 @@ const G2_LIBRE_SHA = '7225010c92fd08f913631ae4d58b8f77ac290bf4358465bd0a7a8c3e93
 const PRINTED_MARKS = 'عددًا كبيرًا كثيرًا مِنْ';
 const PRINTED_LIBRE_LINE = 'سنة 1665 فحص روبرت هوك شريحة من الفلين.';
 const MODEL_LIBRE_LINE = 'فحص روبرت هوك شريحة من الفلين سنة 1665.';
-// run.py `PROMPT`, sha256 of its UTF-8 bytes (computed from the file with Python's ast).
-const G2_PROMPT_SHA = 'c7b935a975a53a30d1623ac704452f58a6e988b9d617833a5db4f1671c7b93cd';
+// The reader's prompt, sha256 of its UTF-8 bytes. It was G2's (c7b935a9...) until the 40-page reading
+// test. A new value here means a prompt no reading test has measured: run one before you change it.
+const PROMPT_SHA = 'b31664bbfa97f3f092bee792974e19cb4b66f7143ac2054c015bf490ae95ec48';
 // G2's measured calls: input tokens = image tokens + 175 (4,931 for 1623x2295, 4,915 for 1653x2205).
 const G2_USAGE = { input_tokens: 4915, output_tokens: 535, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
 
@@ -501,7 +502,22 @@ await attempt('src/lib/page-reader.ts loads', async () => {
   H = await load('src/lib/page-reader.ts');
   const A = await load('src/lib/ai-allowance.ts');
   check('the model is claude-haiku-5-5 (a fixed id: no dated snapshot exists to pin)', H.PAGE_READ_MODEL === 'claude-haiku-5-5', H.PAGE_READ_MODEL);
-  check('the prompt is G2\'s, byte for byte (run.py PROMPT sha256)', sha256(H.PAGE_READ_PROMPT) === G2_PROMPT_SHA, sha256(H.PAGE_READ_PROMPT ?? ''));
+  check('the prompt is the pinned one, byte for byte', sha256(H.PAGE_READ_PROMPT) === PROMPT_SHA, sha256(H.PAGE_READ_PROMPT ?? ''));
+  for (const [rule, text] of [
+    ['every heading, box and label is copied, repeated ones too', 'Copy every printed line, also one that is printed more than once: page headings, headers, boxes, labels, notes and marks too.'],
+    ['no translation, no corrections', 'no commentary, no translation, no corrections'],
+    ['what cannot be read is marked, never guessed or completed', 'cannot be read, write [?] in its place, exactly so. Never guess it and never complete a sentence yourself.'],
+    ['Arabic letters stay Arabic', 'stay Arabic letters, never x, y, n or a digit'],
+    ['Arabic-Indic digits stay', '٠١٢٣٤٥٦٧٨٩ stay as they are'],
+    ['the printed order, from the right', 'in the order it is read, from its right end: (٢ن − ٤)! and not (4 − 2n)!'],
+    ['one plain-text notation, no LaTeX', 'plain text only, no LaTeX, no $ around a formula and no HTML'],
+    ['powers, indices, fractions and roots keep their structure', 'Power ^( ), index _( ), fraction (top)/(bottom), roots √( ) and ∛( )'],
+    ['limits and integrals too', 'Limit نها_(س → ٢), integral ∫_(١)^(٣)'],
+  ]) check(`the prompt's rule: ${rule}`, H.PAGE_READ_PROMPT.includes(text));
+  // No tokenizer runs here, so the estimate is cautious: a token for every 3 ASCII characters, 2 for every
+  // other one. On G2's prompt, which the API counted at 175 tokens with the call's own, it says 237.
+  const estimate = (t) => { const other = [...t].filter((c) => c.codePointAt(0) > 127).length; return Math.ceil(([...t].length - other) / 3 + other * 2); };
+  check(`the prompt's cautious estimate (${estimate(H.PAGE_READ_PROMPT)} tokens) is within PAGE_READ_PROMPT_TOKENS, ${H.PAGE_READ_PROMPT_TOKENS}`, estimate(H.PAGE_READ_PROMPT) <= H.PAGE_READ_PROMPT_TOKENS);
   check('the tier is the high-resolution one G2 used: 2576 px long edge, 4784 image tokens', H.TIER_LONG_EDGE === 2576 && H.TIER_IMAGE_TOKENS === 4784);
   // run.py fit(), run by Python on these sizes; the last two are G2's own images.
   const ORACLE = [[3024, 4032, 1653, 2205], [4032, 3024, 2205, 1653], [2480, 3508, 1622, 2295], [4000, 3000, 2205, 1653], [1000, 1400, 1000, 1400], [8064, 6048, 2205, 1653], [1653, 2205, 1653, 2205], [100, 100, 100, 100], [2576, 2576, 1926, 1926], [12000, 9000, 2205, 1653], [2481, 3508, 1623, 2295], [3000, 4000, 1653, 2205]];
@@ -509,12 +525,12 @@ await attempt('src/lib/page-reader.ts loads', async () => {
   check('fitToTier reproduces run.py fit() on 12 sizes, G2\'s two image sizes among them', wrong.length === 0, JSON.stringify(wrong));
   const fits = ORACLE.every(([w, h]) => { const f = H.fitToTier(w, h); return Math.max(f.width, f.height) <= 2576 && H.imageTokens(f.width, f.height) <= 4784 && f.width <= w && f.height <= h; });
   check('every fitted size is within the tier and never enlarged', fits);
-  check('image tokens: one per 28 x 28 patch (G2: 1623x2295 = 4,756, 4,931 input = 4,756 + 175)', H.imageTokens(1623, 2295) === 4756 && H.imageTokens(1653, 2205) === 4740 && H.PAGE_READ_PROMPT_TOKENS === 175);
+  check('image tokens: one per 28 x 28 patch (G2: 1623x2295 = 4,756); 700 kept for the prompt', H.imageTokens(1623, 2295) === 4756 && H.imageTokens(1653, 2205) === 4740 && H.PAGE_READ_PROMPT_TOKENS === 700);
   const r = A.HAIKU_55_USD_PER_MTOK?.short;
   check('Haiku 5.5 short-prompt card: 0.10 / 0.50 USD per million tokens (a new constant, not usageUsd)', r && r.input === 0.1 && r.output === 0.5);
   const worst = (maxTokens) => ((H.TIER_IMAGE_TOKENS + H.PAGE_READ_PROMPT_TOKENS) * r.input + maxTokens * r.output) / 1e6;
-  check(`max_tokens ${H.PAGE_READ_MAX_TOKENS}: one page costs at most ${worst(H.PAGE_READ_MAX_TOKENS).toFixed(7)} USD, within the 0.0025 reserved`, H.PAGE_READ_MAX_TOKENS === 4000 && worst(H.PAGE_READ_MAX_TOKENS) <= H.PAGE_READ_RESERVE_USD && H.PAGE_READ_RESERVE_USD === 0.0025);
-  check('...where run.py\'s 8192 and the report\'s 4096 would not be (0.0045919, 0.0025439)', worst(8192) > 0.0025 && worst(4096) > 0.0025);
+  check(`max_tokens ${H.PAGE_READ_MAX_TOKENS}: one page costs at most ${worst(H.PAGE_READ_MAX_TOKENS).toFixed(7)} USD, within the 0.0025 reserved`, H.PAGE_READ_MAX_TOKENS === 3900 && worst(H.PAGE_READ_MAX_TOKENS) <= H.PAGE_READ_RESERVE_USD && H.PAGE_READ_RESERVE_USD === 0.0025);
+  check('...where the 4,000 of the short prompt would not be (0.0025484)', worst(4000) > 0.0025);
   check('a page at G2\'s measured usage (4,915 in, 535 out) is priced 0.000759 USD', A.haiku55Usd(G2_USAGE) === 0.000759, String(A.haiku55Usd(G2_USAGE)));
   check('above 100,000 prompt tokens the long card applies (0.50 / 2.50)', A.haiku55Usd({ input_tokens: 200000, output_tokens: 1000 }) === 0.1025, String(A.haiku55Usd({ input_tokens: 200000, output_tokens: 1000 })));
   check('missing or bad counts price as 0, never NaN', A.haiku55Usd(null) === 0 && A.haiku55Usd({ input_tokens: -5, output_tokens: NaN }) === 0 && A.haiku55Usd({ input_tokens: 1.5 }) === 0);
@@ -673,7 +689,7 @@ await attempt('the image path', async () => {
   const codes = (out.body.photos ?? []).map((p) => (p.read ? 'read' : p.code)).join(',');
   check('one batch of ten: the two good pages read, each bad photo fails alone with its own code',
     codes === 'read,photo-too-many-pixels,photo-too-many-pixels,photo-heic,read,photo-too-many-pixels,photo-type,photo-type,photo-odd-shape,photo-unreadable', codes);
-  check('only the two good photos and the truncated one reached sharp (2 calls each: header, then the pipeline); the bombs, the strip, the HEIC, the progressive and the interlaced file never did', state.sharpCalls - sharpBefore === 6, `sharp calls: ${state.sharpCalls - sharpBefore}`);
+  check('only the two good photos and the truncated one reached sharp (3 calls each: header, which way up, then the pipeline); the bombs, the strip, the HEIC, the progressive and the interlaced file never did', state.sharpCalls - sharpBefore === 9, `sharp calls: ${state.sharpCalls - sharpBefore}`);
   check('...nor the model: two calls, one per good page', state.modelCalls.length === 2);
   check('...and the material holds pages 1 and 5 under their own numbers', state.calls.ingest[0]?.text === '## Page 1\n\nfirst page\n\n## Page 5\n\nfifth page\n', JSON.stringify(state.calls.ingest[0]?.text));
   check('two page_read rows in the ledger, one per billed call', ownRows().filter((r) => r.kind === 'page_read').length === 2);
@@ -698,7 +714,7 @@ await attempt('the image path', async () => {
   state.sharpInputs = [];
   await Promise.all([image.photoForModel(first), image.photoForModel(second)]);
   const order = state.sharpInputs.map((n) => (n === first.length ? 'A' : n === second.length ? 'B' : '?')).join('');
-  check('two photos prepared at once are decoded one after the other (AABB), not side by side', order === 'AABB', order);
+  check('two photos prepared at once are decoded one after the other (AAABBB), not side by side', order === 'AAABBB', order);
   // Only the JPEG and PNG buffer loaders are on in libvips (GHSA-f88m-g3jw-g9cj): even bytes that got
   // past the header check reach no other parser.
   for (const [label, bytes] of [
@@ -958,8 +974,8 @@ await attempt('the route, its order and its refusals', async () => {
   const call = state.modelCalls[0];
   const p = call.params;
   savedRouteParams = p;
-  check('the request is G2\'s: claude-haiku-5-5, thinking disabled, max_tokens 4000', p.model === 'claude-haiku-5-5' && JSON.stringify(p.thinking) === '{"type":"disabled"}' && p.max_tokens === 4000, JSON.stringify({ model: p.model, thinking: p.thinking, max_tokens: p.max_tokens }));
-  check('...one user turn: the image first (base64 JPEG), then the G2 prompt', p.messages.length === 1 && p.messages[0].role === 'user' && p.messages[0].content.length === 2 && p.messages[0].content[0].type === 'image' && p.messages[0].content[0].source.type === 'base64' && p.messages[0].content[0].source.media_type === 'image/jpeg' && p.messages[0].content[1].type === 'text' && sha256(p.messages[0].content[1].text) === G2_PROMPT_SHA);
+  check('the request: claude-haiku-5-5, thinking disabled, max_tokens 3900', p.model === 'claude-haiku-5-5' && JSON.stringify(p.thinking) === '{"type":"disabled"}' && p.max_tokens === 3900, JSON.stringify({ model: p.model, thinking: p.thinking, max_tokens: p.max_tokens }));
+  check('...one user turn: the image first (base64 JPEG), then the pinned prompt', p.messages.length === 1 && p.messages[0].role === 'user' && p.messages[0].content.length === 2 && p.messages[0].content[0].type === 'image' && p.messages[0].content[0].source.type === 'base64' && p.messages[0].content[0].source.media_type === 'image/jpeg' && p.messages[0].content[1].type === 'text' && sha256(p.messages[0].content[1].text) === PROMPT_SHA);
   check('...and nothing else: no system, tools, temperature, top_p, top_k or stream', Object.keys(p).sort().join(',') === 'max_tokens,messages,model,thinking', Object.keys(p).sort().join(','));
   check('...with the deadline\'s signal, 2 retries, and an attempt limit equal to what is left of the 120 s deadline (so the SDK never gives up on a slow page and sends it again)',
     call.options?.signal instanceof AbortSignal && call.options?.maxRetries === 2 && Number.isInteger(call.options?.timeout) && call.options.timeout > 100000 && call.options.timeout <= 120000 && state.modelCalls.every((c) => c.options.timeout <= 120000),

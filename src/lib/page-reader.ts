@@ -18,9 +18,10 @@
  * THE MODEL SETTINGS ARE G2'S (D:\Temp\kf-research\ocr-g2\report.md, measured
  * 2026-11-16 on 99 images): `claude-haiku-5-5` at its high-resolution image
  * tier (long edge at most 2576 px and at most 4784 image tokens of 28x28 px),
- * thinking disabled, one page per call, the G2 prompt byte for byte, the image
- * EXIF-oriented, fitted to that tier with the G2 runner's own rule and sent as
- * JPEG quality 90. One setting differs, on purpose: `max_tokens` (below).
+ * thinking disabled, one page per call, the image EXIF-oriented, fitted to that
+ * tier with the G2 runner's own rule and sent as JPEG quality 90. Three things
+ * differ, on purpose: the prompt and `max_tokens` (both below), and a page that
+ * is still sideways or upside down after EXIF is turned (src/lib/page-orientation.ts).
  *
  * Pure: no I/O, so scripts/verify-page-reader.mjs checks every rule here
  * without a network, a database or a model call.
@@ -38,35 +39,69 @@ import type { Locale } from '@/lib/i18n';
 export const PAGE_READ_MODEL = 'claude-haiku-5-5';
 
 /**
- * The G2 prompt, byte for byte (run.py `PROMPT`, sha256 c7b935a9…7b93cd, held
- * by scripts/verify-page-reader.mjs). It asks for [?] where a word cannot be
- * read; G2 never saw one, so the model gives no "retake" signal (report,
- * objection 2): capture quality has to come from the camera side.
+ * The G2 prompt plus the rules the 40-page reading test asked for (2026-12-27,
+ * D:\Temp\kf-research\booklets\run\report.md: Arabic-letter formulas 64.2%
+ * right, text lines 89.5%). Its bytes are held by scripts/verify-page-reader.mjs:
+ * a change here needs a new reading test, because no CI run calls the model.
+ *
+ * WHAT EACH NEW RULE ANSWERS, from that test's errors:
+ *   every heading, box and label   41 of the 104 wrong lines, left out or not matched
+ *   own letters and digits         (٢ن − ٤) came back as (4 - 2n); أ as 2 or 4
+ *   reading order                  !(ن − ١) came back as !(١ − ن)
+ *   one notation, brackets         10⁻¹⁴ came back as 10-14; a root's end lost
+ *   [?] and never a guess          sentences changed or invented on a sideways page
+ *   no remark, no drawing          "The page is rotated…" stored as page text
+ *
+ * WHY PLAIN TEXT AND NOT LATEX. On the 13 Arabic-letter pages the model chose
+ * freely: where it wrote plain text 87 of 112 formulas were right, where it
+ * wrote LaTeX 24 of 61. And no screen of this app draws LaTeX: Ask renders
+ * Markdown only (src/lib/plain-formulas.ts keeps its _( ) from becoming
+ * italics), the summary and the quiz show literal text, so a \frac that a model
+ * copies from the page is what the student would see. (a)/(b), ^( ), _( ) and
+ * √( ) can be read by a student as they stand, and the brackets say where a
+ * power, a root or a fraction ends.
+ *
+ * [?] is src/lib/unread-mark.ts's UNREAD_MARK, which says what Ask, the summary
+ * and the quiz do with it.
  */
 export const PAGE_READ_PROMPT =
   'Transcribe this photographed study page exactly, in reading order. Arabic reads right to left; ' +
   'if the page has two columns, transcribe the right column completely, then the left column.\n' +
+  '- Copy every printed line, also one that is printed more than once: page headings, headers, boxes, labels, notes and marks too.\n' +
   '- Keep tables as Markdown tables.\n' +
   '- Keep headings, numbered and bulleted lists, English terms, digits and diacritics (harakat) exactly as printed.\n' +
-  '- Add nothing: no commentary, no translation, no corrections, no description of the image.\n' +
-  '- If a word cannot be read, write [?] in its place.\n' +
+  '- Add nothing: no commentary, no translation, no corrections (copy a misprint as it is), no description of the image or of a drawing.\n' +
+  '- If a word, number or symbol cannot be read, write [?] in its place, exactly so. Never guess it and never complete a sentence yourself.\n' +
+  '- Formulas: plain text only, no LaTeX, no $ around a formula and no HTML. Keep the printed letters and digits: Arabic letters (س ص ن ر ق أ ب) stay Arabic letters, ' +
+  'never x, y, n or a digit, and ٠١٢٣٤٥٦٧٨٩ stay as they are. Latin letters stay Latin.\n' +
+  '- Write an Arabic-letter formula in the order it is read, from its right end: (٢ن − ٤)! and not (4 − 2n)!, س − ٢ = ٥ and not ٥ = ٢ − س.\n' +
+  '- Never flatten a formula. Power ^( ), index _( ), fraction (top)/(bottom), roots √( ) and ∛( ), with everything the line or root covers inside the brackets: ' +
+  'س^(٢), (ن + ١)/(٢ر), √(س + ٤), 10^(-14). Limit نها_(س → ٢), integral ∫_(١)^(٣), permutation ^(ن)ل_(ر), ن over ر in tall brackets binom(ن, ر), ' +
+  'bar(س), vec(AB). Chemistry as H₂O, SO₄²⁻. Keep signs such as ∑ μ σ ± ≤ and the derivative ءص/ءس.\n' +
   'Output only the transcription.';
 
 /**
- * 4,000, not run.py's 8,192 or the report's 4,096, so that the reservation
+ * 3,900, not run.py's 8,192 or the report's 4,096, so that the reservation
  * below is a true upper bound on what one page can cost:
- *   input  at most 4,784 image tokens + 175 = 4,959 (G2: every call's input was
- *          its image tokens + 175, e.g. 4,931 = 4,756 + 175)
- *   output at most 4,000
- *   (4,959 x 0.10 + 4,000 x 0.50) / 1e6 = 0.0024959 USD <= 0.0025.
- * At 4,096 a page could cost 0.0025439 and at 8,192 0.0045919, more than the
- * route reserves for it. The longest G2 transcription was 1,001 tokens.
+ *   input  at most 4,784 image tokens + 700 for the prompt = 5,484
+ *   output at most 3,900
+ *   (5,484 x 0.10 + 3,900 x 0.50) / 1e6 = 0.0024984 USD <= 0.0025.
+ * It was 4,000 while the prompt was 175 tokens. The longer prompt has to be
+ * paid from somewhere and the 0.0025 USD bound stays: at 4,000 a page could
+ * now cost 0.0025484. The longest page of the 40-page test, prose with every
+ * vowel mark, cost 0.002105 USD, about 3,225 tokens of output.
  * A page that stops at this cap is a failed page, never partial text.
  */
-export const PAGE_READ_MAX_TOKENS = 4000;
+export const PAGE_READ_MAX_TOKENS = 3900;
 
-/** What the model call adds to the image's tokens (G2: 4,931 - 4,756 and 4,915 - 4,740). */
-export const PAGE_READ_PROMPT_TOKENS = 175;
+/**
+ * The most the model call adds to the image's tokens. G2 measured 175 for its
+ * 710-character prompt. This prompt has not been counted by the API yet: 700 is
+ * a bound above a cautious estimate that scripts/verify-page-reader.mjs works
+ * out from its characters. The `kf-usage` line of the first live read gives
+ * the true number (input_tokens less imageTokens of the image sent).
+ */
+export const PAGE_READ_PROMPT_TOKENS = 700;
 
 /** Pages read at once. G2: "sequential or at concurrency <= 3". */
 export const PAGE_READ_CONCURRENCY = 3;

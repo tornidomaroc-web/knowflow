@@ -14,6 +14,12 @@
  *      angle, the same as `autoOrient()`), so the model reads lines the right
  *      way up and the fit below uses the upright size (sharp swaps the resize
  *      target for a quarter turn, so the output is exactly that size);
+ *      EXIF can be missing or wrong (a page photographed flat on a desk, a
+ *      scanned page), so a small grey copy of the EXIF-turned photo is then
+ *      looked at (src/lib/page-orientation.ts) and a page that is plainly
+ *      sideways or upside down is turned too. No model call, no cost. A page
+ *      it is not sure of, and every page already upright, is sent exactly as
+ *      before, byte for byte;
  *   3. resized to exactly the size `fitToTier` gives (the model's image tier;
  *      sharp's default kernel is lanczos3), never enlarged;
  *   4. flattened on white (a PNG with transparency), in sRGB, written as JPEG
@@ -41,6 +47,7 @@
  * `block` is process-wide; nothing else in this app decodes images with sharp.
  */
 import sharp from 'sharp';
+import { ORIENTATION_SIDE, pageTurn, type PageTurn } from '@/lib/page-orientation';
 import { fitToTier, MAX_PHOTO_PIXELS, sizeRefusal } from '@/lib/page-reader';
 
 sharp.block({ operation: ['VipsForeignLoad'] });
@@ -57,6 +64,8 @@ export interface ModelPhoto {
   jpeg: Buffer;
   width: number;
   height: number;
+  /** Clockwise degrees the page was turned after EXIF, from its own lines; 0 for a page left as it came. */
+  turned: PageTurn;
 }
 
 // The process-wide queue: each photo waits for the one before it to finish.
@@ -78,6 +87,28 @@ export function photoForModel(bytes: Uint8Array, signal?: AbortSignal): Promise<
   );
 }
 
+/**
+ * The turn a page still needs after EXIF, read from a grey copy on white. This
+ * check may only help: whatever goes wrong in it, the photo is sent as it came
+ * (a photo that cannot be decoded fails in the step after, as before).
+ */
+async function turnAfterExif(input: Buffer, options: sharp.SharpOptions): Promise<PageTurn> {
+  try {
+    const { data, info } = await sharp(input, options)
+      .rotate()
+      .resize(ORIENTATION_SIDE, ORIENTATION_SIDE, { fit: 'inside', withoutEnlargement: true })
+      .flatten({ background: '#ffffff' })
+      .greyscale()
+      .timeout({ seconds: PHOTO_TIMEOUT_S })
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    return info.channels === 1 ? pageTurn(data, info.width, info.height) : 0;
+  } catch (e) {
+    console.error(JSON.stringify({ tag: 'kf-page-orientation-error', error: e instanceof Error ? e.message.slice(0, 200) : String(e) }));
+    return 0;
+  }
+}
+
 async function prepare(bytes: Uint8Array): Promise<ModelPhoto> {
   const input = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const options = { limitInputPixels: MAX_PHOTO_PIXELS, failOn: 'error' as const };
@@ -88,16 +119,18 @@ async function prepare(bytes: Uint8Array): Promise<ModelPhoto> {
   const refusal = sizeRefusal(meta.width, meta.height);
   if (refusal) throw new Error(`${refusal} to libvips: ${meta.width} x ${meta.height}`);
   // EXIF orientations 5 to 8 turn the photo a quarter: its upright width is its stored height.
-  const quarterTurn = (meta.orientation ?? 1) >= 5;
+  // A quarter turn of the page's own on top of one turns it back.
+  const turned = await turnAfterExif(input, options);
+  const quarterTurn = ((meta.orientation ?? 1) >= 5) !== (turned === 90 || turned === 270);
   const upright = quarterTurn ? { width: meta.height, height: meta.width } : { width: meta.width, height: meta.height };
   const size = fitToTier(upright.width, upright.height);
-  const jpeg = await sharp(input, options)
-    .rotate()
+  const exifTurned = sharp(input, options).rotate();
+  const jpeg = await (turned === 0 ? exifTurned : exifTurned.rotate(turned))
     .resize(size.width, size.height, { fit: 'fill' })
     .flatten({ background: '#ffffff' })
     .toColourspace('srgb')
     .jpeg({ quality: 90 })
     .timeout({ seconds: PHOTO_TIMEOUT_S })
     .toBuffer();
-  return { jpeg, width: size.width, height: size.height };
+  return { jpeg, width: size.width, height: size.height, turned };
 }

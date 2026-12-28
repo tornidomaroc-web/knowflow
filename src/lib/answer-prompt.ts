@@ -41,6 +41,7 @@
  * needs them to know which [n] is which, and the pills read the same values.
  */
 import { contextPageLabel, type ChunkPages } from '@/lib/citation-pages';
+import { unreadNoteForAnswer } from '@/lib/unread-mark';
 
 export const SYSTEM_INSTRUCTIONS = `You are KnowFlow, an intelligent assistant that answers a student's questions strictly from the passages of the student's own files provided in the user message.
 
@@ -73,6 +74,7 @@ export function buildContextBlock(chunks: PromptChunk[]): string {
     : '(no relevant passages found)';
 }
 
+/** The note on "[?]" is there only when a passage holds one (src/lib/unread-mark.ts); otherwise the turn is unchanged. */
 export function buildUserTurn(contextBlock: string, message: string): string {
-  return `Passages from the student's files:\n\n${contextBlock}\n\n---\n\nQuestion: ${message}`;
+  return `${unreadNoteForAnswer(contextBlock)}Passages from the student's files:\n\n${contextBlock}\n\n---\n\nQuestion: ${message}`;
 }
