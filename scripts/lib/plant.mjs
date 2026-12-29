@@ -40,8 +40,12 @@ export function installPlant(ROOT, plants, name) {
   return (p) => (p === plant.file ? change(raw(p)) : raw(p));
 }
 
-/** Runs `script` once per plant (`env` names the variable) and exits 0 only when each one is caught by its own finding. */
-export function runPlants(script, env, plants, summary) {
+/**
+ * Runs `script` once per plant (`env` names the variable) and exits 0 only when each one is caught by its own finding.
+ * `control`, for plants that share a database or a server: the variables for one more run, after the last plant and with
+ * none, which must pass. If it does not, something a run left behind changes the next one's answers.
+ */
+export function runPlants(script, env, plants, summary, { control = null } = {}) {
   let blind = 0;
   for (const [name, { want }] of Object.entries(plants)) {
     const r = spawnSync(process.execPath, ['--experimental-strip-types', script], { env: { ...process.env, [env]: name }, encoding: 'utf8' });
@@ -49,6 +53,14 @@ export function runPlants(script, env, plants, summary) {
     const said = out.split('\n').filter((l) => /^\s*(FAIL|!)/.test(l));
     const why = r.status === 0 ? 'the run PASSED' : !summary.test(out) ? 'the run did not reach its summary' : !said.some((l) => l.includes(want)) ? `the run failed for another reason, not "${want}"` : null;
     if (why) { blind += 1; console.log(`BLIND  ${name}: ${why}\n${out.split('\n').slice(-12).join('\n')}`); } else console.log(`caught ${name}: ${said.find((l) => l.includes(want)).trim().slice(0, 200)}`);
+  }
+  if (control) {
+    const r = spawnSync(process.execPath, ['--experimental-strip-types', script], { env: { ...process.env, ...control, [env]: '' }, encoding: 'utf8' });
+    if (r.status !== 0) {
+      console.log(`FAIL: after the plants, a run with no plant does not pass: what an earlier run left behind changes the answers\n${`${r.stdout}\n${r.stderr}`.split('\n').filter((l) => /^\s*(FAIL|!)|Error/.test(l)).slice(0, 12).join('\n')}`);
+      process.exit(1);
+    }
+    console.log('ok     after the plants, a run with no plant passes on the same stack');
   }
   console.log(blind ? `FAIL: ${blind} planted fault(s) not caught` : `PASS: ${Object.keys(plants).length} planted fault(s), each caught by its own finding`);
   process.exit(blind ? 1 : 0);

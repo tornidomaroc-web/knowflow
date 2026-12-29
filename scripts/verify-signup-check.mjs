@@ -94,7 +94,7 @@ const AUTH_IMAGE = 'supabase/gotrue:v2.200.0@sha256:d802683e59043f37d2e08be01cdb
 const BASE = Number(process.env.KF_CHECK_PORT ?? 4760);
 const P = { rest: BASE, on: BASE + 1, off: BASE + 2, idp: BASE + 3, api: BASE + 4 };
 const N = `kf-check-verify-${BASE}`;
-const CHILD = !!process.env.KF_CHECK_PLANT;
+const CHILD = !!(process.env.KF_CHECK_PLANT || process.env.KF_CHECK_CONTROL);
 const SECRET = process.env.KF_CHECK_SECRET ?? randomBytes(32).toString('hex');
 const docker = (args, input) => execFileSync('docker', args, { encoding: 'utf8', input, stdio: ['pipe', 'pipe', 'pipe'] }).trim();
 const psql = (sql, user = 'postgres') => docker(['exec', '-i', `${N}-pg`, 'psql', '-h', '127.0.0.1', '-U', user, '-d', 'postgres', '-v', 'ON_ERROR_STOP=1', '-qtA'], sql);
@@ -133,11 +133,12 @@ async function startStack() {
 if (!CHILD) await startStack();
 const plantsArg = process.argv.find((a) => a.startsWith('--plants'));
 if (plantsArg) {
-  // One stack for all of them: each run lays its own copy of the migration over the last.
+  // One stack for all of them: each run lays its own copy of the migration over the last, and
+  // a token serves once for good, so every token below carries its run's own name (RUN).
   // `--plants=2/3` takes the second third, so that three can run side by side, each on its own KF_CHECK_PORT.
   process.env.KF_CHECK_SECRET = SECRET;
   const [part, of] = (plantsArg.split('=')[1] ?? '1/1').split('/').map(Number);
-  runPlants(SELF, 'KF_CHECK_PLANT', Object.fromEntries(Object.entries(PLANTS).filter((_, i) => i % of === part - 1)), /\d+ passed, \d+ failed/);
+  runPlants(SELF, 'KF_CHECK_PLANT', Object.fromEntries(Object.entries(PLANTS).filter((_, i) => i % of === part - 1)), /\d+ passed, \d+ failed/, { control: { KF_CHECK_CONTROL: '1' } });
 }
 
 // --- the app's own code -------------------------------------------------------------
@@ -255,7 +256,7 @@ out('\n1. permissions');
   check(psql(`select rolsuper from pg_roles where rolname = 'supabase_auth_admin'`) === 'f', 'the auth server\'s role is not a superuser');
   for (const role of ['anon', 'authenticated']) {
     const c = client(jwt(role));
-    check(['42501', 'PGRST202'].includes((await c.rpc('kf_signup_pass_give', { p_email: mail(role), p_token: 'x' })).error?.code) && passes(mail(role)) === 0, `${role} cannot give itself a pass`);
+    check(['42501', 'PGRST202'].includes((await c.rpc('kf_signup_pass_give', { p_email: mail(role), p_token: `x.${RUN}` })).error?.code) && passes(mail(role)) === 0, `${role} cannot give itself a pass`);
     check(['42501', 'PGRST202'].includes((await c.rpc('kf_signup_pass_hook', { event: {} })).error?.code), `${role} cannot run the hook`);
     check((await c.from('signup_passes').select('*')).error?.code === '42501' && (await c.from('signup_passes').insert({ token_hash: 'x', email_hash: 'x', expires_at: '2099-01-01' })).error?.code === '42501', `${role} cannot read or write the passes`);
   }
@@ -278,7 +279,7 @@ const answers = new Set();
   };
   const t = goodToken();
   await one('a token Cloudflare accepts gives a pass', mail('r1'), { email: mail('R1').replace('example', 'Example'), token: t, blocked: false }, 'pass', true);
-  await one('a wrong token gets no pass', mail('r2'), { email: mail('r2'), token: 'anything-else', blocked: false }, 'refused', false);
+  await one('a wrong token gets no pass', mail('r2'), { email: mail('r2'), token: `anything-else.${RUN}`, blocked: false }, 'refused', false);
   await one('no token gets no pass', mail('r3'), { email: mail('r3'), token: null, blocked: false }, 'no-token', false);
   await one('"it did not load" is no token gets no pass either', mail('r4'), { email: mail('r4'), token: null, blocked: true }, 'script-blocked', false);
   check((await one('the app is told apart in the log', mail('r5'), { email: mail('r5'), token: goodToken(), blocked: false }, 'pass', true, 'Mozilla/5.0 (iPhone) KnowFlowApp/2')).platform === 'native', 'by the shell\'s user agent');
@@ -293,11 +294,11 @@ const answers = new Set();
   await signUp(mail(['t1', 't2', 't3'].find((n) => passes(mail(n)))));
   await one('nor a second one once the first is spent', mail('t4'), { email: mail('t4'), token: twice, blocked: false }, 'refused', false);
   cf.mode = 'silent';
-  await one('Cloudflare not answering us, for a token we received: a pass', mail('r6'), { email: mail('r6'), token: 'whatever-1', blocked: false }, 'unreachable', true);
+  await one('Cloudflare not answering us, for a token we received: a pass', mail('r6'), { email: mail('r6'), token: `whatever-1.${RUN}`, blocked: false }, 'unreachable', true);
   cf.mode = '503';
-  await one('the same when it answers 503', mail('r7'), { email: mail('r7'), token: 'whatever-2', blocked: false }, 'unreachable', true);
+  await one('the same when it answers 503', mail('r7'), { email: mail('r7'), token: `whatever-2.${RUN}`, blocked: false }, 'unreachable', true);
   cf.mode = '429';
-  await one('Cloudflare answering 429 gets no pass', mail('r8'), { email: mail('r8'), token: 'whatever-3', blocked: false }, 'refused', false);
+  await one('Cloudflare answering 429 gets no pass', mail('r8'), { email: mail('r8'), token: `whatever-3.${RUN}`, blocked: false }, 'refused', false);
   cf.mode = 'up';
   delete process.env.TURNSTILE_SECRET_KEY;
   await one('no secret key gets no pass, and says so in the log', mail('r9'), { email: mail('r9'), token: goodToken(), blocked: false }, 'no-key', false);
@@ -418,7 +419,7 @@ out('\n4. the sign-up page');
 
   // A bad token first, then the page's new one.
   let n = 0;
-  v = await visit({ email: mail('p3'), token: () => (n++ ? goodToken() : 'spent') });
+  v = await visit({ email: mail('p3'), token: () => (n++ ? goodToken() : `spent.${RUN}`) });
   await v.submit();
   check(!v.in() && v.text().includes(E.check) && !v.text().includes('signup_check_required'), `hook on, check not passed: the page says the check did not finish, not Supabase's English`);
   v.renders[0]['expired-callback'] && (await new Promise((r) => setTimeout(r, 30)));
@@ -462,7 +463,7 @@ out('\n4. the sign-up page');
   v.leave();
 
   hook = 'off';
-  for (const [label, opt, mode] of [['the script blocked', { script: 'blocked' }, 'up'], ['a refused token', { token: () => 'rubbish' }, 'up'], ['our route down', {}, 'route-down'], ['Cloudflare down', {}, 'silent']]) {
+  for (const [label, opt, mode] of [['the script blocked', { script: 'blocked' }, 'up'], ['a refused token', { token: () => `rubbish.${RUN}` }, 'up'], ['our route down', {}, 'route-down'], ['Cloudflare down', {}, 'silent']]) {
     v = await visit({ email: mail(`off-${label.replace(/\W/g, '')}`), ...opt });
     cf.mode = mode;
     let threw = null;
