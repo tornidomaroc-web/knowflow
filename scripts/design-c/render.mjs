@@ -721,11 +721,12 @@ console.log(`check 22, released on purpose (Pro at 20 summaries and 20 quizzes):
 photographedScreens(add, { SAFARI, PHONE, A360: A360_VIEW });
 const WORDS74 = photographedWords(resolve('.'));
 // Confirm-email off, PR 1 (signupconfirm.mjs, check 75): the line at the foot of the sign-up form is new and shorter, and
-// /privacy's Resend line loses four words, so exactly the held screens of those two pages leave check 22. Every other
+// /privacy's Resend line loses four words, and sign-in says "not confirmed yet" in new words, so exactly the held screens
+// of those two pages and that one sign-in state leave check 22. Every other
 // screen stays held. Once this is on main, this release can go. Then the new screens.
-const SU_RELEASED = SCREENS.filter((s) => s.same && (s.path === 'signup' || s.path === 'privacy'));
+const SU_RELEASED = SCREENS.filter((s) => s.same && (s.path === 'signup' || s.path === 'privacy' || s.key === 'auth-login-unconfirmed-app'));
 for (const s of SU_RELEASED) s.same = false;
-console.log(`check 22, released on purpose (confirm-email off, /signup and /privacy): ${SU_RELEASED.length} screen(s): ${SU_RELEASED.map((s) => s.key).join(', ') || 'none'}`);
+console.log(`check 22, released on purpose (confirm-email off, /signup, /privacy and the unconfirmed sign-in): ${SU_RELEASED.length} screen(s): ${SU_RELEASED.map((s) => s.key).join(', ') || 'none'}`);
 signupConfirmScreens(add, { SAFARI, PHONE, A360: A360_VIEW });
 const WORDS75 = signupConfirmWords(resolve('.'));
 // Check 45's refusal line, both locales, read from the dictionaries (askcited.mjs).
