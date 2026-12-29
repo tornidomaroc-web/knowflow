@@ -35,7 +35,7 @@ export const YOUNG_ACCOUNT_DAYS = 7;
 /** The refusal's stable code, beside status 429 (`code` in JSON, `X-KF-Refusal` on Ask). */
 export const FREE_CEILING_REFUSAL = 'free-day-full';
 
-/** The student's line: whose limit it is, and when it ends. No "free" in it: the app may not say the word. */
+/** The student's line: whose limit it is, and when it ends (approved 2026-12-29, app v28). */
 export function freeCeilingMessage(locale: Locale, now: Date = new Date()): string {
   return `${dictionaryFor(locale).dashboard.freeDay.full} ${resetClause(locale, nextDailyReset(now), now)}`;
 }

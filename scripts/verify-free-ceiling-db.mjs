@@ -220,7 +220,7 @@ try {
   check('the account that spent 6.00 is deleted: the pool stays full', (await reserve(YOUNG[0], 0.01)).body?.reason === 'full');
   said.length = 0;
   const r = await openFreeHold(YOUNG[0], 'free', 'en', 0.02);
-  check('openFreeHold: 429, code free-day-full, the sentence', r.status === 429 && r.code === 'free-day-full' && /^KnowFlow has reached today's limit\. It resets in about \d+ (hour|hours|minute|minutes)\.$/.test(r.error), r);
+  check('openFreeHold: 429, code free-day-full, the sentence', r.status === 429 && r.code === 'free-day-full' && /^The Free plan has reached today's limit\. It resets in about \d+ (hour|hours|minute|minutes)\.$/.test(r.error), r);
   const line = said.find((l) => l.startsWith('[free-ceiling-hit] ')) ?? '';
   check('...one [free-ceiling-hit] line: the pool, the total, the ceiling, and no account', said.length === 1 && JSON.parse(line.slice(19)).pool === 'young' && JSON.parse(line.slice(19)).spent_usd === 6 && JSON.parse(line.slice(19)).ceiling_usd === 6 && !line.includes(YOUNG[0]), said);
   const o = await openFreeHold(OLD[0], 'free', 'en', 0.02);

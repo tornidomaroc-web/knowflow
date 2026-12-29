@@ -86,8 +86,8 @@
  *     2026-12-28 in app v27; 658 after sign-up with confirm-email off added
  *     auth.errors.accountExists and auth.emailHint and changed five strings,
  *     approved by the owner 2026-12-29 in public v12; 659 after the Free
- *     daily ceiling added dashboard.freeDay.full, PROPOSED in app v28 on
- *     2026-12-29 and awaiting the owner's review.
+ *     daily ceiling added dashboard.freeDay.full, approved by the owner
+ *     2026-12-29 in app v28.
  *  7. RETIRED KEYS. A key the app no longer has is listed in RETIRED with the
  *     ruling that removed it. Its rows stay in the batch files, which are the
  *     owner's approved record and are never edited; they are read and checked

@@ -693,7 +693,7 @@ file is not read by the app.
 
 | Key | العربية | English |
 |---|---|---|
-| `dashboard.freeDay.full` | بلغ KnowFlow حده اليومي. | KnowFlow has reached today's limit. |
+| `dashboard.freeDay.full` | بلغت الخطة المجانية حدها اليومي. | The Free plan has reached today's limit. |
 
 ## Signed-in app: aiAllowance (`dashboard.aiAllowance`)
 

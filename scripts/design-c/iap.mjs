@@ -114,7 +114,7 @@ export const REFUSALS = {
       quiz: 'بلغت حدك اليومي من الاختبارات: 5. يتجدد الحد بعد نحو 5 ساعات. الباقة الاحترافية تتيح حدودًا أعلى.',
     },
     allowance: 'وصلت إلى حد استخدام الذكاء الاصطناعي المتاح لحسابك خلال آخر 30 يومًا. لم يُرسَل شيء. يعود الرفع والأسئلة والملخصات والاختبارات تدريجيًا كلما مضى 30 يومًا على استخدامك السابق.',
-    ceiling: 'بلغ KnowFlow حده اليومي. يتجدد الحد بعد نحو 5 ساعات.',
+    ceiling: 'بلغت الخطة المجانية حدها اليومي. يتجدد الحد بعد نحو 5 ساعات.',
   },
   en: {
     native: {
@@ -130,7 +130,7 @@ export const REFUSALS = {
       quiz: "You've reached today's limit of 5 quizzes. It resets in about 5 hours. Pro has higher limits.",
     },
     allowance: 'You have reached the AI use available to your account in the last 30 days. Nothing was sent. Uploading, asking, summaries and quizzes come back gradually as your earlier use passes 30 days.',
-    ceiling: "KnowFlow has reached today's limit. It resets in about 5 hours.",
+    ceiling: "The Free plan has reached today's limit. It resets in about 5 hours.",
   },
 };
 

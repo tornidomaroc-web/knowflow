@@ -691,9 +691,9 @@ export const ar: Translation = {
       allowButton: "اسمح",
       withdrawFailed: "لم ينجح ذلك، وبقي كل شيء كما هو. جرّب مرة أخرى."
     },
-    // PROPOSED: docs/copy/ARABIC_STRINGS_app_v28.md
+    // Approved by the owner 2026-12-29: docs/copy/ARABIC_STRINGS_app_v28.md
     freeDay: {
-      full: "بلغ KnowFlow حده اليومي."
+      full: "بلغت الخطة المجانية حدها اليومي."
     },
     // DRAFT: docs/copy-drafts/ai_monthly_allowance.md
     aiAllowance: {

@@ -195,7 +195,7 @@ check('10 USD for every Free account, 6 of it for accounts under 7 days', F.FREE
 }
 
 say('2. a full pool');
-const { enSays, arSays } = { enSays: /^KnowFlow has reached today's limit\. It resets in about \d+ hours?\.$/, arSays: /^بلغ KnowFlow حده اليومي\. يتجدد الحد بعد نحو .+\.$/ };
+const { enSays, arSays } = { enSays: /^The Free plan has reached today's limit\. It resets in about \d+ hours?\.$/, arSays: /^بلغت الخطة المجانية حدها اليومي\. يتجدد الحد بعد نحو .+\.$/ };
 for (const r of ROUTES) for (const locale of ['en', 'ar']) {
   reset({ spent: 6 });
   const out = await call(r, locale);
@@ -235,7 +235,7 @@ for (const r of ROUTES.slice(0, 3)) {
 }
 reset({ cut: true });
 await call(ROUTES[0]);
-check('an answer cut half way: the whole hold counts as spent, the ledger has what was reported', near(S.pool[0].spent, S.pool[0].held) && S.ledger < S.pool[0].held, S.pool);
+check('an answer cut half way: the whole hold counts as spent, the ledger has what was reported', S.pool.length === 1 && near(S.pool[0].spent, S.pool[0].held) && S.ledger < S.pool[0].held, S.pool);
 
 say('6. Pro');
 for (const r of ROUTES) for (const [state, o] of [['full', { spent: 10 }], ['missing', { missing: true }]]) {
