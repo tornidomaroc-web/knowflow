@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import type { EmailOtpType } from '@supabase/supabase-js';
+import type { EmailOtpType, SupabaseClient, User } from '@supabase/supabase-js';
 import { createRouteClient } from '@/lib/supabase/route';
 import {
   RECOVERY_COOKIE,
@@ -11,6 +11,8 @@ import {
   PASSWORD_REPLACED_COOKIE,
   detectPasswordReplaced,
 } from '@/lib/auth/password-replaced';
+import { claimAccount, needsClaim, resetNeedsClaim } from '@/lib/auth/claim-account';
+import { claimTools } from '@/lib/auth/claim-account-server';
 import { LOCALE_COOKIE, landingLocale, localisePath } from '@/lib/auth/landing-locale';
 import { NEXT_COOKIE, nextPath, readNext, type NextKey } from '@/lib/auth/next-path';
 import { platformFromRequest } from '@/lib/platform';
@@ -133,6 +135,9 @@ export async function GET(request: NextRequest) {
       return NextResponse.redirect(loginWith(origin, failedLinkNotice(rawType), refusedLocale));
     }
     console.log('[auth/callback] verifyOtp ok', { type: rawType });
+    if (rawType === 'recovery' && !(await readyForReset(supabase, data?.user))) {
+      return NextResponse.redirect(loginWith(origin, 'link_expired', refusedLocale));
+    }
     // The verified user is known now, so the account's stored choice counts
     // (after this device's own cookie; `landingLocale` says why in that order).
     const locale = landingLocale({
@@ -170,6 +175,10 @@ export async function GET(request: NextRequest) {
     return applyCookies(forgetNext(request, NextResponse.redirect(loginWith(origin, 'signin_required', refusedLocale, undefined, googleNext))));
   }
 
+  if (request.cookies.get(RECOVERY_COOKIE)?.value === '1' && !(await readyForReset(supabase, data.user))) {
+    return NextResponse.redirect(loginWith(origin, 'link_expired', refusedLocale));
+  }
+
   // An unconfirmed password user who arrives here via Google has just had their
   // password destroyed by GoTrue, silently. `detectPasswordReplaced` explains
   // the mechanism and why the test is an age gap rather than provider absence.
@@ -192,9 +201,21 @@ export async function GET(request: NextRequest) {
   // The catch degrades to the same silent no-fire every other wrong shape
   // produces: no notice, and the landing proceeds untouched. Losing a notice is
   // the failure this whole feature already accepts; losing the sign-in is not.
+  //
+  // With confirm-email OFF the auth server destroys nothing, so the account is
+  // claimed here instead (src/lib/auth/claim-account.ts), at the first moment
+  // the student's session exists. A claim that fails is retried by the dashboard.
   let passwordReplaced = false;
   try {
-    passwordReplaced = detectPasswordReplaced(data.user);
+    if (needsClaim(data.user, data.session?.access_token)) {
+      const { result } = await claimAccount(supabase, claimTools(), data.user.id);
+      if (result === 'signed-out') {
+        return forgetNext(request, NextResponse.redirect(loginWith(origin, 'signin_again', refusedLocale, undefined, googleNext)));
+      }
+      passwordReplaced = result === 'claimed';
+    } else {
+      passwordReplaced = detectPasswordReplaced(data.user);
+    }
   } catch (detectError) {
     console.error('[auth/callback] password-replaced detector threw', {
       error: detectError instanceof Error ? detectError.message : String(detectError),
@@ -280,6 +301,20 @@ function landing(
   return forgetNext(request, response);
 }
 
+/**
+ * False only when shutting someone else out ended this session too, or removed
+ * the account they had made (`resetNeedsClaim`): "Sign in, or sign up again".
+ */
+async function readyForReset(supabase: SupabaseClient, user: User | null | undefined): Promise<boolean> {
+  if (!user || !resetNeedsClaim(user)) return true;
+  try {
+    return (await claimAccount(supabase, claimTools(), user.id)).result !== 'signed-out';
+  } catch (e) {
+    console.error('[auth/callback] reset claim threw', { error: e instanceof Error ? e.message : String(e) });
+    return true;
+  }
+}
+
 /** The return key is used once: cleared on the way out, only when this browser sent one. */
 function forgetNext(request: NextRequest, response: NextResponse) {
   if (request.cookies.has(NEXT_COOKIE)) response.cookies.set(NEXT_COOKIE, '', { path: '/', maxAge: 0 });
@@ -288,7 +323,7 @@ function forgetNext(request: NextRequest, response: NextResponse) {
 
 function loginWith(
   origin: string,
-  notice: 'signin_required' | FailedLinkNotice,
+  notice: 'signin_required' | 'signin_again' | FailedLinkNotice,
   locale: Locale | null,
   detail?: Record<string, string | null | undefined>,
   next?: NextKey | null

@@ -24,8 +24,10 @@
  * generic sentence.
  *
  * DISCLOSURE: never more than before (docs/copy-drafts/auth_errors.md has the
- * review). An existing account is never named: `user_already_exists`,
- * `email_exists` and `identity_already_exists` show the generic sentence. A
+ * review), with one change (PR 1 of confirm-email off): sign-up now says when
+ * the address already has an account. The auth server's own answer says it to
+ * anyone who asks, so a vague sentence here hid nothing and left a returning
+ * student stuck. Sign-in and reset still never name an account: a
  * wrong password and an unknown address are the same reply
  * (`invalid_credentials`). The send limit says nothing of an earlier mail.
  */
@@ -37,6 +39,7 @@ export type AuthErrorKey =
   | 'weakPassword'
   | 'samePassword'
   | 'invalidEmail'
+  | 'accountExists'
   | 'emailRateLimit'
   | 'requestRateLimit'
   | 'sessionMissing'
@@ -59,9 +62,9 @@ const BY_CODE: Record<string, AuthErrorKey> = {
   refresh_token_not_found: 'sessionMissing',
   refresh_token_already_used: 'sessionMissing',
   request_timeout: 'network',
-  // Never named: an existing account is not disclosed (see above).
-  user_already_exists: 'generic',
-  email_exists: 'generic',
+  // Named on sign-up only (ALLOWED below; see above).
+  user_already_exists: 'accountExists',
+  email_exists: 'accountExists',
   identity_already_exists: 'generic',
 };
 
@@ -74,7 +77,7 @@ const BY_NAME: Record<string, AuthErrorKey> = {
 };
 
 const ALLOWED: Record<AuthForm, readonly AuthErrorKey[]> = {
-  signup: ['weakPassword', 'invalidEmail', 'emailRateLimit', 'requestRateLimit', 'network', 'generic'],
+  signup: ['weakPassword', 'invalidEmail', 'accountExists', 'emailRateLimit', 'requestRateLimit', 'network', 'generic'],
   login: ['invalidCredentials', 'emailNotConfirmed', 'requestRateLimit', 'network', 'generic'],
   reset: ['weakPassword', 'samePassword', 'sessionMissing', 'requestRateLimit', 'network', 'generic'],
 };

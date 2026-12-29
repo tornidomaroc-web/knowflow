@@ -1,7 +1,7 @@
 # Every Arabic UI string, by screen
 
-Generated 2026-12-28 by `scripts/export-arabic-strings.mjs` from
-`src/lib/i18n/locales/ar.ts` and `en.ts`. **656 Arabic strings.**
+Generated 2026-12-29 by `scripts/export-arabic-strings.mjs` from
+`src/lib/i18n/locales/ar.ts` and `en.ts`. **658 Arabic strings.**
 
 How to use it: rewrite the Arabic column in a friendly voice for young
 students; keep every `{placeholder}` exactly as it is (it is filled by the
@@ -244,10 +244,11 @@ file is not read by the app.
 | `auth.checkInboxTitle` | تفقد بريدك الإلكتروني | Check your inbox |
 | `auth.checkInboxBody` | أرسلنا رابط تأكيد إلى بريدك الإلكتروني. افتحه لتفعيل حسابك. | We sent a confirmation link to your email address. Open it to activate your account. |
 | `auth.checkInboxApp` | بعد التأكيد، عد إلى التطبيق وادخل. | After confirming, come back to the app and sign in. |
-| `auth.signupRepeatPassword` | إن سجّلت مرة أخرى ببريد استعملته من قبل، يصلك رابط تأكيد جديد، وتبقى كلمة المرور الأولى كما هي. | Signing up again with an email you already used sends a new confirmation link, but keeps your first password. |
+| `auth.signupRepeatPassword` | سجّلت من قبل؟ كلمة مرورك القديمة لا تتغير. | Signed up before? Your old password stays the same. |
 | `auth.signupRepeatPasswordLink` | نسيتها؟ اختر كلمة مرور جديدة | Forgot it? Reset your password |
+| `auth.emailHint` | هل تقصد {domain}؟ | Did you mean {domain}? |
 | `auth.noticeSigninRequired` | لم يعمل هذا الرابط. سجّل الدخول من الأسفل. | We could not finish that link. Please sign in below. |
-| `auth.noticeLinkExpired` | هذا الرابط استُعمل من قبل أو انتهت صلاحيته. إن كنت فتحته من قبل، فبريدك مؤكد: سجّل الدخول بكلمة مرورك. وإن لم تفتحه، فسجّل من جديد بالبريد نفسه لتصلك رسالة جديدة. | This link has already been used or has expired. If you have opened it before, your email is confirmed: sign in with your password. If you never opened it, sign up again to get a new link. |
+| `auth.noticeLinkExpired` | هذا الرابط لم يعد يعمل. سجّل الدخول، أو أنشئ حسابًا من جديد. | This link no longer works. Sign in, or sign up again. |
 | `auth.noticeRecoveryExpired` | انتهى الرابط. اطلب رابطًا جديدًا. | This link has expired. Ask for a new one. |
 | `auth.forgotLink` | نسيت كلمة المرور؟ | Forgot your password? |
 | `auth.googleAccountHint` | سجّلت بحساب Google؟ استعمل «{forgot}» مرة واحدة لتعيّن كلمة مرور للحساب نفسه، ثم سجّل الدخول هنا. | Signed up with Google? Use “{forgot}” once to set a password for the same account, then sign in here. |
@@ -266,10 +267,11 @@ file is not read by the app.
 | `auth.resetCancel` | إلغاء وتسجيل الخروج | Cancel and sign out |
 | `auth.backToLogin` | ارجع إلى تسجيل الدخول | Back to sign in |
 | `auth.errors.invalidCredentials` | البريد أو كلمة المرور غير صحيحة. | The email or password is incorrect. |
-| `auth.errors.emailNotConfirmed` | لم تؤكد بريدك بعد. افتح رابط التأكيد ثم ادخل. | Your email is not confirmed yet. Open the confirmation link, then sign in. |
+| `auth.errors.emailNotConfirmed` | لم يؤكَّد هذا البريد بعد. سجّل من جديد. | This email is not confirmed yet. Sign up again. |
 | `auth.errors.weakPassword` | كلمة المرور ضعيفة. اختر كلمة أطول. | Weak password. Choose a longer one. |
 | `auth.errors.samePassword` | هذه كلمة مرورك الحالية. اختر غيرها. | That is your current password. Choose another. |
 | `auth.errors.invalidEmail` | هذا البريد غير صالح. تحقق منه. | This email is not valid. Check it. |
+| `auth.errors.accountExists` | لهذا البريد حساب. | This email already has an account. |
 | `auth.errors.emailRateLimit` | تعذّر إرسال الرسالة. حاول بعد دقائق. | Could not send the email. Try again in a few minutes. |
 | `auth.errors.requestRateLimit` | محاولات كثيرة. حاول بعد دقائق. | Too many attempts. Try again in a few minutes. |
 | `auth.errors.network` | تعذّر الاتصال. تحقق من الإنترنت. | Could not connect. Check your internet. |
@@ -322,8 +324,8 @@ file is not read by the app.
 
 | Key | العربية | English |
 |---|---|---|
-| `dashboard.passwordReplaced.title` | أصبحت تدخل الآن عبر Google | You are now signing in with Google |
-| `dashboard.passwordReplaced.body` | لم تؤكد بريدك الإلكتروني من قبل، لذلك صار حسابك يُفتح عبر Google. كل ما حفظته موجود كما هو. كلمة المرور القديمة لم تعد تعمل، ويمكنك اختيار كلمة جديدة متى شئت. | Your email address was never confirmed, so signing in with Google took over this account. Everything you saved is still here, but the password you chose earlier no longer works. You can set a new one whenever you like. |
+| `dashboard.passwordReplaced.title` | أوقفنا كلمة المرور القديمة | We turned off the old password |
+| `dashboard.passwordReplaced.body` | لم يؤكَّد هذا البريد من قبل. ملفاتك كما هي. | This email was never confirmed. Your files are still here. |
 | `dashboard.passwordReplaced.action` | اختر كلمة مرور | Set a password |
 | `dashboard.passwordReplaced.dismiss` | حسنًا | Dismiss |
 

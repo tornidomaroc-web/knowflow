@@ -28,6 +28,8 @@ export function isAuthErrorFragment(hash: string): boolean {
 
 export function loginNotice(code: string | null, t: Dictionary, locale: string): LoginNotice | null {
   if (code === 'signin_required') return { text: t.auth.noticeSigninRequired, link: null };
+  // A claim that ended the student's own session too (claim-account.ts): no link was involved.
+  if (code === 'signin_again') return { text: t.auth.errors.generic, link: null };
   if (code === 'link_expired') return { text: t.auth.noticeLinkExpired, link: null };
   if (code === 'recovery_expired') {
     return { text: t.auth.noticeRecoveryExpired, link: { href: `/${locale}/forgot-password`, label: t.auth.forgotLink } };

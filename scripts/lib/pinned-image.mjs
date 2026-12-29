@@ -48,6 +48,9 @@ export const SOURCES = {
   // fix/storage-server-writes (scripts/verify-storage-lockdown.mjs): v1.89.5,
   // sha256:da559326…; all three served that digest on 2026-11-18.
   'supabase/storage-api': ['mirror.gcr.io/supabase/storage-api', 'public.ecr.aws/supabase/storage-api', 'docker.io/supabase/storage-api'],
+  // scripts/verify-signup-confirm.mjs: v2.200.0, sha256:d802683e…; all three served that
+  // digest on 2026-12-29.
+  'supabase/gotrue': ['mirror.gcr.io/supabase/gotrue', 'public.ecr.aws/supabase/gotrue', 'docker.io/supabase/gotrue'],
 };
 
 const ROUNDS = 3;

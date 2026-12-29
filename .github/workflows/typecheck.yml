@@ -704,10 +704,11 @@ jobs:
       # Audit cause #8: sign-up, sign-in and the new-password page show a
       # sentence of ours in the page's language, chosen by the error's code
       # (src/lib/auth/auth-error.ts), never GoTrue's English; the real
-      # supabase-js client against design-c's fixtures; no account is named.
+      # supabase-js client against design-c's fixtures; only sign-up says that
+      # an address has an account.
       # Cause #3: the app's line under the check-inbox notice. 9 failures on
       # main 155cff5 (no mapper, the three pages show `.message`).
-      - name: Verify auth errors are ours, in the page's language, and name no account
+      - name: Verify auth errors are ours, in the page's language, and only sign-up names an account
         run: node --experimental-strip-types scripts/verify-auth-errors.mjs
 
       # Audit cause 9 (docs/plans/sample-file.md): the sample file's embeddings
@@ -1278,6 +1279,38 @@ jobs:
             echo "KF_MISTAKES_PLANT=skip PASSED: the proof does not depend on the migration"; cat plant-skip.log; exit 1
           fi
           echo "KF_MISTAKES_PLANT=skip failed, as it must:"; grep -E 'FAIL|passed,|Error' plant-skip.log | head -40
+
+  # Confirm-email off, PR 1. Sign-up with Supabase's "Confirm email" ON and OFF,
+  # one build for both, against the real auth server at production's version
+  # (v2.200.0) on a throwaway Postgres: what the page says is true in both, and
+  # whoever signed up first with a student's address is locked out once the
+  # student enters with Google or Apple, however they prepared the account. Then
+  # the planted faults, each of which must fail. Everything is on 127.0.0.1 and no
+  # mail leaves the runner. Its own job, NOT required (a new check proves
+  # itself on main first).
+  signup-confirm:
+    needs: detect
+    if: ${{ !cancelled() && needs.detect.outputs.code != 'no' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+
+      - name: Set up Node
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: 22.23.1
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify sign-up with confirm-email ON and OFF, and the lock-out of whoever came first
+        run: node --experimental-strip-types scripts/verify-signup-confirm.mjs
+
+      - name: Each planted fault must fail
+        run: node --experimental-strip-types scripts/verify-signup-confirm.mjs --plants
 
   # Big item 6, subject settings PR 1 of 2: supabase/migrations/20261203_subject_settings.sql
   # (applied to production BY HAND before the merge, after its read-only

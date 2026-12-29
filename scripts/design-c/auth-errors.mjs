@@ -35,7 +35,7 @@ export const AUTH_ERROR_FIXTURES = [
   { form: 'signup', id: 'bad-email', status: 400, code: 'email_address_invalid', msg: 'Email address "student@example.com" is invalid', key: 'invalidEmail' },
   { form: 'signup', id: 'mail-limit', status: 429, code: 'over_email_send_rate_limit', msg: 'email rate limit exceeded', key: 'emailRateLimit' },
   { form: 'signup', id: 'rate', status: 429, code: 'over_request_rate_limit', msg: 'Request rate limit reached', key: 'requestRateLimit' },
-  { form: 'signup', id: 'exists', status: 422, code: 'user_already_exists', msg: 'User already registered', key: 'generic' },
+  { form: 'signup', id: 'exists', status: 422, code: 'user_already_exists', msg: 'User already registered', key: 'accountExists' },
   { form: 'signup', id: 'network', status: 0, key: 'network' },
   { form: 'login', id: 'wrong', status: 400, code: 'invalid_credentials', msg: 'Invalid login credentials', key: 'invalidCredentials' },
   { form: 'login', id: 'unconfirmed', status: 400, code: 'email_not_confirmed', msg: 'Email not confirmed', key: 'emailNotConfirmed' },
