@@ -58,6 +58,7 @@ import { pathToFileURL, fileURLToPath } from 'node:url';
 import { dirname, resolve as resolvePath } from 'node:path';
 import { existsSync, readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { FREE_CEILING_OPEN_URL } from './lib/free-ceiling-stub.mjs';
 
 const ROOT = resolvePath(dirname(fileURLToPath(import.meta.url)), '..');
 const SRC_URL = pathToFileURL(resolvePath(ROOT, 'src')).href;
@@ -273,6 +274,7 @@ const fromSrc = (ctx) => typeof ctx.parentURL === 'string' && ctx.parentURL.star
 const DOC_STORAGE_STUB = `export async function storeOwnDocumentFile({ session, key, body, contentType }) { const { error } = await session.storage.from(\x27documents\x27).upload(key, body, contentType === undefined ? { upsert: false } : { upsert: false, contentType }); return error ? { ok: false, reason: \x27storage\x27, message: error.message } : { ok: true, message: \x27\x27 }; } export async function removeOwnDocumentFile() { return true; } export function ownDocumentKey() { return true; } export async function deleteOwnNewSubject(userId, kbId) { globalThis.__pr.calls.subjectUndo.push([userId, kbId]); return true; }`;
 registerHooks({
   resolve(spec, ctx, next) {
+    if (spec === '@/lib/free-ceiling-server') return { url: FREE_CEILING_OPEN_URL, shortCircuit: true };
     if (spec === 'next/server') return { url: inline(NEXT_SERVER), shortCircuit: true };
     if (spec === '@anthropic-ai/sdk' && fromSrc(ctx)) return { url: inline(ANTHROPIC_STUB), shortCircuit: true };
     if (spec === 'sharp' && fromSrc(ctx)) return { url: inline(SHARP_COUNTED), shortCircuit: true };
@@ -1076,7 +1078,7 @@ await attempt('the deadline', async () => {
   const anthropic = { messages: { create: (params, options) => { calls += 1; return new Promise((_, reject) => options.signal.addEventListener('abort', () => reject(Object.assign(new Error('Request was aborted.'), { name: 'APIUserAbortError' })))); } } };
   const names = ['1.jpg', '2.jpg', '3.jpg', '4.jpg'];
   // 2 s: room for the three small photos to be prepared, so three calls are in flight when it passes.
-  const r = await R.readPagePhotos({ supabase, anthropic, userId: USER, folder: FOLDER, names, keys: names.map((n) => key(n)), deadlineMs: 2000 });
+  const r = await R.readPagePhotos({ hold: { add() {}, keep() {} }, supabase, anthropic, userId: USER, folder: FOLDER, names, keys: names.map((n) => key(n)), deadlineMs: 2000 });
   check('at the deadline the three pages in flight fail as read-timeout and the fourth is never sent', r.outcomes.map((o) => o.code).join(',') === 'read-timeout,read-timeout,read-timeout,read-timeout' && calls === 3, JSON.stringify({ outcomes: r.outcomes, calls }));
   check('...nothing recorded for calls that returned no usage', ownRows().length === 0);
   check('...and the photos were already out of storage', r.photosRemoved === true && state.objects.size === 0);
@@ -1095,7 +1097,7 @@ await attempt('the deadline', async () => {
     },
   });
   const started = Date.now();
-  const r429 = await R.readPagePhotos({ supabase, anthropic: limited, userId: USER, folder: FOLDER, names: ['1.jpg'], keys: [key('1.jpg')], deadlineMs: 1000 });
+  const r429 = await R.readPagePhotos({ hold: { add() {}, keep() {} }, supabase, anthropic: limited, userId: USER, folder: FOLDER, names: ['1.jpg'], keys: [key('1.jpg')], deadlineMs: 1000 });
   const took = Date.now() - started;
   check('a 429 asking for a 5 s wait cannot carry the page past a 1 s deadline: read-timeout in about 1 s, one request sent, nothing recorded',
     r429.outcomes[0].code === 'read-timeout' && took < 2500 && sent === 1 && ownRows().length === 0, JSON.stringify({ outcome: r429.outcomes[0], took, sent }));
@@ -1106,7 +1108,7 @@ await attempt('the deadline', async () => {
   state.stallKeys.add(key('2.jpg'));
   const quick = { messages: { create: async (params) => { state.modelCalls.push({ params }); return defaultReply(params); } } };
   const t2 = Date.now();
-  const rs = await R.readPagePhotos({ supabase, anthropic: quick, userId: USER, folder: FOLDER, names, keys: names.map((n) => key(n)), deadlineMs: 10000, downloadTimeoutMs: 300 });
+  const rs = await R.readPagePhotos({ hold: { add() {}, keep() {} }, supabase, anthropic: quick, userId: USER, folder: FOLDER, names, keys: names.map((n) => key(n)), deadlineMs: 10000, downloadTimeoutMs: 300 });
   const tookStall = Date.now() - t2;
   check('a stalled download fails that photo alone (photo-missing) after its own time limit; the three others are read',
     rs.outcomes.map((o) => (o.read ? 'read' : o.code)).join(',') === 'read,photo-missing,read,read' && state.modelCalls.length === 3 && tookStall < 5000, JSON.stringify({ outcomes: rs.outcomes, tookStall }));
@@ -1122,14 +1124,14 @@ await attempt('the deadline', async () => {
   for (let n = 1; n <= 3; n++) put(`${n}.jpg`, await solidJpeg(1200 + 10 * n, 1600));
   state.listStall = true;
   const three = ['1.jpg', '2.jpg', '3.jpg'];
-  const wl = await within(R.readPagePhotos({ supabase, anthropic: quick, userId: USER, folder: FOLDER, names: three, keys: three.map((n) => key(n)), deadlineMs: 800 }), 4000);
+  const wl = await within(R.readPagePhotos({ hold: { add() {}, keep() {} }, supabase, anthropic: quick, userId: USER, folder: FOLDER, names: three, keys: three.map((n) => key(n)), deadlineMs: 800 }), 4000);
   check('a listing that never answers is ended by the 800 ms deadline: every photo read-timeout, nothing downloaded, and the photos still removed',
     wl.done && wl.value?.outcomes.every((o) => o.code === 'read-timeout') && state.calls.download.length === 0 && state.calls.remove.length === 1,
     wl.done ? JSON.stringify(wl.value?.outcomes ?? String(wl.error)) : 'still waiting 4 s later: the deadline did not end the listing');
   reset();
   for (let n = 1; n <= 3; n++) put(`${n}.jpg`, await solidJpeg(1200 + 10 * n, 1600));
   state.stallKeys.add(key('2.jpg'));
-  const wd = await within(R.readPagePhotos({ supabase, anthropic: quick, userId: USER, folder: FOLDER, names: three, keys: three.map((n) => key(n)), deadlineMs: 800, downloadTimeoutMs: 60000 }), 4000);
+  const wd = await within(R.readPagePhotos({ hold: { add() {}, keep() {} }, supabase, anthropic: quick, userId: USER, folder: FOLDER, names: three, keys: three.map((n) => key(n)), deadlineMs: 800, downloadTimeoutMs: 60000 }), 4000);
   check('a stalled download whose own timer is a minute away is ended by the 800 ms deadline (read-timeout), not by its timer',
     wd.done && wd.value?.outcomes[1].code === 'read-timeout',
     wd.done ? JSON.stringify(wd.value?.outcomes ?? String(wd.error)) : 'still waiting 4 s later: the deadline did not end the download');
@@ -1144,7 +1146,7 @@ await attempt('the deadline', async () => {
   put('1.jpg', await solidJpeg(1210, 1600));
   const small = state.objects.get(key('1.jpg')).bytes.length;
   const t5 = Date.now();
-  const rq = await R.readPagePhotos({ supabase, anthropic: quick, userId: USER, folder: FOLDER, names: ['1.jpg'], keys: [key('1.jpg')], deadlineMs: 150 });
+  const rq = await R.readPagePhotos({ hold: { add() {}, keep() {} }, supabase, anthropic: quick, userId: USER, folder: FOLDER, names: ['1.jpg'], keys: [key('1.jpg')], deadlineMs: 150 });
   const tookQ = Date.now() - t5;
   await Promise.allSettled(busy);
   const busyMs = Date.now() - busyStart;
@@ -1205,7 +1207,7 @@ await attempt('the wiring', async () => {
   const pos = order.map(at);
   check('the route\'s order: session, keys, consent, subject, subject cap, allowance with the reserve, counter, read, ingest', pos.every((x, i) => x > 0 && (i === 0 || pos[i - 1] < x)), order.map((s, i) => `${s}@${pos[i]}`).join(' '));
   const ingest = read('src/app/api/ingest/route.ts');
-  check('/api/ingest uses the same shared path and day\'s-uploads reader (no fork)', /return await ingestMaterial\(\{ supabase, user, kbId, file, fileType: ext, safeLocale, trace \}\)/.test(ingest) && /enforceUploadLimit\(user\.id, safeLocale, platformFromRequest\(request\), \(\) => todaysKeptUploads\(supabase\)\)/.test(ingest) && /todaysKeptUploads\(supabase\)/.test(route));
+  check('/api/ingest uses the same shared path and day\'s-uploads reader (no fork)', /return await ingestMaterial\(\{ supabase, user, kbId, file, fileType: ext, safeLocale, trace, hold \}\)/.test(ingest) && /enforceUploadLimit\(user\.id, safeLocale, platformFromRequest\(request\), \(\) => todaysKeptUploads\(supabase\)\)/.test(ingest) && /todaysKeptUploads\(supabase\)/.test(route));
   // sharp comes through Next's optional dependency (the lockfile pins 0.34.5). It is not added to
   // package.json: a package.json change starts the macOS ios-smoke job on every push of the PR.
   // 0.35.x must not arrive by accident: its entry point (dist/index.cjs) is not followed by Next's

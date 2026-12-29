@@ -212,6 +212,9 @@ const server = createServer(async (req, res) => {
       return w ? json(200, w.user) : json(401, { code: 401, error_code: 'bad_jwt', msg: 'invalid JWT' });
     }
     if (url.pathname === '/rest/v1/rpc/ai_spend_since') return json(200, 0);
+    // The Free daily ceiling, open (verify-free-ceiling.mjs proves it).
+    if (url.pathname === '/rest/v1/rpc/free_ai_reserve') return json(200, { ok: true, id: randomUUID() });
+    if (url.pathname === '/rest/v1/rpc/free_ai_settle') return json(200, true);
     // The server's own role, on the day's count alone (question-count-server.ts).
     if (url.pathname === '/rest/v1/usage_counters' && req.headers.authorization === 'Bearer stub-service') {
       const eq = (k) => url.searchParams.get(k)?.replace(/^eq\./, '');

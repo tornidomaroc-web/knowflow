@@ -10,6 +10,8 @@ import { modelUsd } from '@/lib/ai-allowance';
 import { responseBilled } from '@/lib/page-reader';
 import { checkAiAllowance, recordAiSpend } from '@/lib/ai-allowance-server';
 import type { ClientQuizItem, Quiz } from '@/types';
+import { documentHoldUsd } from '@/lib/free-ceiling';
+import { NO_HOLD, openFreeHold } from '@/lib/free-ceiling-server';
 import { withServerTiming } from '@/lib/server-timing';
 import { itemsToSave, unreadNoteForQuiz } from '@/lib/unread-mark';
 
@@ -210,6 +212,8 @@ async function fetchClientQuiz(
 }
 
 async function handlePOST(request: Request) {
+  // The Free daily ceiling: what this request set aside, settled in `finally`.
+  let hold = NO_HOLD;
   try {
     // 1. Body.
     const { document_id, locale } = await request.json();
@@ -305,15 +309,24 @@ async function handlePOST(request: Request) {
       return NextResponse.json({ error: allowance.error, code: allowance.code }, { status: allowance.status });
     }
 
+    // 9. Long-document handling: single pass within the input cap; the model is
+    //    told explicitly it is seeing only the first part — never a silent cut.
+    const isPartial = content.length > INPUT_CHAR_CAP;
+    const sourceText = isPartial ? content.slice(0, INPUT_CHAR_CAP) : content;
+
+    // The daily ceiling of every Free account together (src/lib/free-ceiling.ts),
+    // before the counter too: a refused quiz is not one of the day's quizzes.
+    const ceiling = await openFreeHold(user.id, allowance.tier, lang, documentHoldUsd(QUIZ_MODEL, sourceText, MAX_QUIZ_TOKENS));
+    if (!ceiling.allowed) {
+      return NextResponse.json({ error: ceiling.error, code: ceiling.code }, { status: ceiling.status });
+    }
+    hold = ceiling.hold;
+
     const limit = await enforceLimit(user.id, 'quiz', lang, platformFromRequest(request));
     if (!limit.allowed) {
       return NextResponse.json({ error: limit.error, code: limit.code }, { status: limit.status });
     }
 
-    // 9. Long-document handling: single pass within the input cap; the model is
-    //    told explicitly it is seeing only the first part — never a silent cut.
-    const isPartial = content.length > INPUT_CHAR_CAP;
-    const sourceText = isPartial ? content.slice(0, INPUT_CHAR_CAP) : content;
     const partialNote = isPartial
       ? '\n\nNote: this is only the FIRST PART of a longer document. Write questions ONLY about the part provided below; do not ask about content that is not shown.'
       : '';
@@ -341,7 +354,7 @@ async function handlePOST(request: Request) {
     let refused = false;
     let cutOff = false;
     try {
-      const resp = await anthropic.messages.create({
+      const resp = await hold.paid(anthropic.messages.create({
         model: QUIZ_MODEL,
         max_tokens: MAX_QUIZ_TOKENS,
         system: [
@@ -353,7 +366,7 @@ async function handlePOST(request: Request) {
         ],
         thinking: { type: 'disabled' },
         messages: [{ role: 'user', content: userTurn }],
-      });
+      }));
       completion = resp.content.map((b) => (b.type === 'text' ? b.text : '')).join('');
       // SDK 0.39 types neither the `refusal` stop reason nor `stop_details`.
       const answer = resp as unknown as Parameters<typeof responseBilled>[0];
@@ -370,6 +383,7 @@ async function handlePOST(request: Request) {
       // The AI allowance: billed, so recorded, before any check on the text.
       // A refusal before any output is billed only in some categories
       // (responseBilled, src/lib/page-reader.ts); an unbilled one records 0.
+      hold.add(responseBilled(answer) ? usd : 0);
       await recordAiSpend(user.id, 'quiz', responseBilled(answer) ? usd : 0);
       console.log(
         JSON.stringify({
@@ -521,6 +535,8 @@ async function handlePOST(request: Request) {
   } catch (error) {
     console.error('Quiz generate API error:', error);
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
+  } finally {
+    await hold.close();
   }
 }
 

@@ -10,6 +10,8 @@ import { usageTokens } from '@/lib/usage-cost';
 import { modelUsd } from '@/lib/ai-allowance';
 import { responseBilled } from '@/lib/page-reader';
 import { checkAiAllowance, recordAiSpend } from '@/lib/ai-allowance-server';
+import { documentHoldUsd } from '@/lib/free-ceiling';
+import { NO_HOLD, openFreeHold } from '@/lib/free-ceiling-server';
 import { withServerTiming } from '@/lib/server-timing';
 import { keptSummariesToday, SUMMARY_NOT_COUNTED } from '@/lib/summary-allowance';
 import { utcDayStart } from '@/lib/upload-allowance';
@@ -116,6 +118,8 @@ Rules:
 - Output the summary text only — no preamble such as "Here is a summary".`;
 
 async function handlePOST(request: Request) {
+  // The Free daily ceiling: what this request set aside, settled in `finally`.
+  let hold = NO_HOLD;
   try {
     const { document_id, locale } = await request.json();
     if (!document_id || typeof document_id !== 'string') {
@@ -205,6 +209,21 @@ async function handlePOST(request: Request) {
       return NextResponse.json({ error: allowance.error, code: allowance.code }, { status: allowance.status });
     }
 
+    // Long-document handling: single pass within the input cap. If the source is
+    // larger we summarize its first INPUT_CHAR_CAP chars and mark the result
+    // partial — an explicit, surfaced label (see summary_is_partial), never a
+    // silent cut. The model is also told it is seeing only the first part.
+    const isPartial = content.length > INPUT_CHAR_CAP;
+    const sourceText = isPartial ? content.slice(0, INPUT_CHAR_CAP) : content;
+
+    // The daily ceiling of every Free account together (src/lib/free-ceiling.ts),
+    // before the counter too: a refused summary is not one of the day's tries.
+    const ceiling = await openFreeHold(user.id, allowance.tier, lang, documentHoldUsd(SUMMARY_MODEL, sourceText, MAX_SUMMARY_TOKENS));
+    if (!ceiling.allowed) {
+      return NextResponse.json({ error: ceiling.error, code: ceiling.code }, { status: ceiling.status });
+    }
+    hold = ceiling.hold;
+
     // Today's SAVED summaries are the day's count; a try that was not saved
     // (the ceiling, a refusal, a failed call) is not one of them. The atomic
     // counter still takes every try, held to the attempt ceiling
@@ -235,12 +254,6 @@ async function handlePOST(request: Request) {
         { status: 502 }
       );
 
-    // Long-document handling: single pass within the input cap. If the source is
-    // larger we summarize its first INPUT_CHAR_CAP chars and mark the result
-    // partial — an explicit, surfaced label (see summary_is_partial), never a
-    // silent cut. The model is also told it is seeing only the first part.
-    const isPartial = content.length > INPUT_CHAR_CAP;
-    const sourceText = isPartial ? content.slice(0, INPUT_CHAR_CAP) : content;
     const partialNote = isPartial
       ? '\n\nNote: this is only the FIRST PART of a longer document. Summarize just the part provided below; do not guess at the rest.'
       : '';
@@ -262,7 +275,7 @@ async function handlePOST(request: Request) {
     let summaryText = '';
     let stopReason: string | null = null;
     try {
-      const resp = await anthropic.messages.create({
+      const resp = await hold.paid(anthropic.messages.create({
         model: SUMMARY_MODEL,
         max_tokens: MAX_SUMMARY_TOKENS,
         // Extended thinking off, as the measured arm sent it and as
@@ -277,7 +290,7 @@ async function handlePOST(request: Request) {
           },
         ],
         messages: [{ role: 'user', content: userTurn }],
-      });
+      }));
       summaryText = resp.content
         .map((b) => (b.type === 'text' ? b.text : ''))
         .join('')
@@ -297,6 +310,7 @@ async function handlePOST(request: Request) {
       // (responseBilled, src/lib/page-reader.ts); an unbilled one records 0.
       // SDK 0.39 types neither the `refusal` stop reason nor `stop_details`.
       const billed = responseBilled(resp as unknown as Parameters<typeof responseBilled>[0]);
+      hold.add(billed ? usd : 0);
       await recordAiSpend(user.id, 'summary', billed ? usd : 0);
       console.log(
         JSON.stringify({
@@ -395,6 +409,8 @@ async function handlePOST(request: Request) {
   } catch (error) {
     console.error('Summarize API error:', error);
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
+  } finally {
+    await hold.close();
   }
 }
 

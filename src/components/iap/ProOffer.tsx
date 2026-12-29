@@ -45,8 +45,8 @@ function offerMark(web: boolean, name: string) {
   return web ? { 'data-kf-web-offer': name } : { 'data-kf-iap': name };
 }
 
-/** The refusal codes the offer follows (src/lib/rate-limit.ts, src/lib/ai-allowance.ts). */
-export const OFFER_REFUSALS: readonly string[] = ['daily-limit', 'ai-allowance-used'];
+/** The refusal codes the offer follows (src/lib/rate-limit.ts, src/lib/ai-allowance.ts, src/lib/free-ceiling.ts). */
+export const OFFER_REFUSALS: readonly string[] = ['daily-limit', 'ai-allowance-used', 'free-day-full'];
 
 /** Whether a refusal code is one Pro lifts. */
 export function offersPro(code: unknown): boolean {
@@ -59,9 +59,8 @@ export function isSubjectFilesRefusal(status: number, code: unknown): boolean {
 }
 
 /**
- * THE BUTTON UNDER A DAILY-LIMIT OR AI-ALLOWANCE REFUSAL (shell 2, and the web).
- * Rendered by the refusal surfaces whenever the refusal carries the code
- * `daily-limit` or `ai-allowance-used`; it shows nothing in build 8, for a Pro
+ * THE BUTTON UNDER A REFUSAL PRO LIFTS (shell 2, and the web). Rendered by the
+ * refusal surfaces whenever the refusal carries a code of `OFFER_REFUSALS`; it shows nothing in build 8, for a Pro
  * account, or in a shell without the plugin. In the app it links to the
  * paywall inside the app, never to a web purchase page (3.1.1). `from` is the
  * screen, noted for the paywall's events when the link is pressed (the web
@@ -185,8 +184,8 @@ export function ProLimitOffer({ kind, className }: { kind: 'subjects' | 'files';
  * dark Pro card, which names the limit that was met and what Pro makes of it:
  * "With Pro", the row's name, "Up to {n}", "See Pro", all approved words, the
  * figure read from the table that enforces it (src/lib/daily-caps.ts). The
- * 30-day AI allowance has no figure a student could count, so its refusal
- * keeps the plain button. Any other refusal gets nothing, and so does a day's
+ * 30-day AI allowance and the day's ceiling of every Free account have no
+ * figure a student could count, so their refusals keep the plain button. Any other refusal gets nothing, and so does a day's
  * limit Pro does not raise: an offer there would sell what Pro does not give.
  *
  * Who sees it is `useOfferVisible`, as for the other two: never a Pro student,
@@ -206,7 +205,7 @@ export function StudyLimitOffer({ kind, refusal }: { kind: 'summary' | 'quiz'; r
   // The buttons under the card go to their new place; they do not jump from under the student's finger.
   const card = useRef<HTMLElement>(null);
   useLayoutEffect(() => (shows && card.current ? makeRoom(card.current) : undefined), [shows]);
-  if (refusal === 'ai-allowance-used') return <ProOfferButton from={from} />;
+  if (refusal === 'ai-allowance-used' || refusal === 'free-day-full') return <ProOfferButton from={from} />;
   if (!shows) return null;
   const figure = DAILY_CAPS.pro[kind];
   return (

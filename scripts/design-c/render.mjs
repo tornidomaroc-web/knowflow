@@ -728,6 +728,12 @@ const SU_RELEASED = SCREENS.filter((s) => s.same && (s.path === 'signup' || s.pa
 for (const s of SU_RELEASED) s.same = false;
 console.log(`check 22, released on purpose (confirm-email off, /signup, /privacy and the unconfirmed sign-in): ${SU_RELEASED.length} screen(s): ${SU_RELEASED.map((s) => s.key).join(', ') || 'none'}`);
 signupConfirmScreens(add, { SAFARI, PHONE, A360: A360_VIEW });
+// The Free daily ceiling: main does not know the code `free-day-full`, so it draws the sentence with no way to Pro. The
+// shell-2 screens of that one refusal are new pictures, and an upload's has no "try again" in any shell; in build 8
+// (app1) the other surfaces stay held to main's picture.
+const CEILING_RELEASED = SCREENS.filter((s) => s.same && /^refusal-([a-z]+-ceiling-app2|upload-ceiling-)/.test(s.key));
+for (const s of CEILING_RELEASED) s.same = false;
+console.log(`check 22, released on purpose (the Free daily ceiling's refusal, new): ${CEILING_RELEASED.length} screen(s): ${CEILING_RELEASED.map((s) => s.key).join(', ') || 'none'}`);
 const WORDS75 = signupConfirmWords(resolve('.'));
 // Check 45's refusal line, both locales, read from the dictionaries (askcited.mjs).
 const REFUSED45 = refusalLines(resolve('.'), readFileSync, join);

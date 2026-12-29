@@ -10,8 +10,9 @@
  * `usd` even from the service role, and the service role itself holds only
  * SELECT and INSERT, so the ledger is append-only for the server too.
  *
- * ORDER IN EVERY ROUTE: consent, then `checkAiAllowance`, then the daily
- * counter, then the provider. A refused call is never recorded and never
+ * ORDER IN EVERY ROUTE: consent, then `checkAiAllowance`, then the Free daily
+ * ceiling (src/lib/free-ceiling-server.ts), then the daily counter, then the
+ * provider. A refused call is never recorded and never
  * counted against the day. /api/page-read sends several calls per request, so
  * it reserves their worst case up front (`reserveUsd`) and records each call
  * as it is billed.
@@ -24,6 +25,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { getEntitlement } from '@/lib/entitlement';
 import type { Locale } from '@/lib/i18n';
+import type { Tier } from '@/types';
 import { TEMPORARILY_UNAVAILABLE } from '@/lib/limit-messages';
 import {
   AI_ALLOWANCE_REFUSAL,
@@ -43,6 +45,8 @@ function serviceClient(): SupabaseClient | null {
 
 export interface AllowanceCheck {
   allowed: boolean;
+  /** The tier this check read, for the Free daily ceiling that follows it (src/lib/free-ceiling-server.ts). */
+  tier?: Tier;
   status?: 429 | 503;
   error?: string;
   code?: string;
@@ -76,7 +80,7 @@ export async function spentInWindow(userId: string, now: Date = new Date()): Pro
 export async function checkAiAllowance(userId: string, locale: Locale, reserveUsd = 0): Promise<AllowanceCheck> {
   const { tier } = await getEntitlement(userId);
   const verdict = allowanceVerdict(await spentInWindow(userId), tier, reserveUsd);
-  if (verdict.allowed) return { allowed: true };
+  if (verdict.allowed) return { allowed: true, tier };
   if (verdict.reason === 'unread') {
     return { allowed: false, status: 503, error: TEMPORARILY_UNAVAILABLE[locale] };
   }

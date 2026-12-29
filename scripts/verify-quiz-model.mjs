@@ -64,6 +64,7 @@ import { registerHooks } from 'node:module';
 import { existsSync, readFileSync } from 'node:fs';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { dirname, resolve as resolvePath } from 'node:path';
+import { FREE_CEILING_OPEN_URL } from './lib/free-ceiling-stub.mjs';
 
 const ROOT = resolvePath(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -192,6 +193,7 @@ const withTs = (base) => (/\.[a-z]+$/i.test(base) ? base : existsSync(base + '.t
 
 registerHooks({
   resolve(spec, ctx, next) {
+    if (spec === '@/lib/free-ceiling-server') return { url: FREE_CEILING_OPEN_URL, shortCircuit: true };
     if (STUBS[spec] !== undefined) return { url: inline(STUBS[spec]), shortCircuit: true };
     if (spec.startsWith('@/')) return { url: pathToFileURL(withTs(resolvePath(ROOT, 'src', spec.slice(2)))).href, shortCircuit: true };
     if (spec.startsWith('.') && ctx.parentURL && ctx.parentURL.startsWith('file:')) {

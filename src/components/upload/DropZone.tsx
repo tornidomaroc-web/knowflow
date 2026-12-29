@@ -94,7 +94,8 @@ export function DropZone({ kbId, onSuccess, previewFile, previewCamera }: DropZo
     ps === 'failed' ? uploadRefusalMessage(safeLocale, 'unconfirmed')
       : ps === 'limit' ? subjectMaterialsMessage(safeLocale, FREE_LIMITS.documents, 'free', platform) : null
   );
-  const [offer, setOffer] = useState(false);
+  // The refusal's code when it is one Pro lifts (`offersPro`), or ''.
+  const [offer, setOffer] = useState('');
   // Commercial gap, step 2: the subject holds its limit of files (403,
   // `subject-files-limit`). Not a day's cap: its own offer, what Pro holds.
   const [filesOffer, setFilesOffer] = useState(ps === 'limit');
@@ -153,7 +154,7 @@ export function DropZone({ kbId, onSuccess, previewFile, previewCamera }: DropZo
   const handleFile = async (picked: File) => {
     // A new try: an offer left by the refusal before it (the day's cap, the
     // files limit) does not belong under whatever this one says.
-    setOffer(false);
+    setOffer('');
     setFilesOffer(false);
     // #50: refused here, before anything is sent. This check, the line under the
     // drop zone and the route's own guard all read `@/lib/upload-limits`.
@@ -180,7 +181,7 @@ export function DropZone({ kbId, onSuccess, previewFile, previewCamera }: DropZo
     // nothing and releases it (src/lib/upload-consent.ts).
     setNotice(null);
     setErrorMsg(null);
-    setOffer(false);
+    setOffer('');
     setFilesOffer(false);
     if (!consented) {
       setFile({ name: picked.name, size: picked.size });
@@ -199,7 +200,7 @@ export function DropZone({ kbId, onSuccess, previewFile, previewCamera }: DropZo
     setPagesNoText(null);
     setSent(0);
     setErrorMsg(null);
-    setOffer(false);
+    setOffer('');
     setFilesOffer(false);
     setState('uploading');
 
@@ -232,7 +233,8 @@ export function DropZone({ kbId, onSuccess, previewFile, previewCamera }: DropZo
     if (status < 200 || status >= 300 || !data?.success) {
       setErrorMsg(uploadFailureMessage(safeLocale, status, data, picked.size, u.uploadFailed));
       // In-app Pro, shell 2: the offer under a refusal Pro lifts.
-      setOffer(status === 429 && offersPro((data as { code?: unknown } | null)?.code));
+      const code = (data as { code?: unknown } | null)?.code;
+      setOffer(status === 429 && offersPro(code) ? String(code) : '');
       setFilesOffer(isSubjectFilesRefusal(status, (data as { code?: unknown } | null)?.code));
       noteSetback();
       setState('error');
@@ -275,7 +277,7 @@ export function DropZone({ kbId, onSuccess, previewFile, previewCamera }: DropZo
     setCameraOpen(false);
     setNotice(null);
     setErrorMsg(null);
-    setOffer(false);
+    setOffer('');
     setFilesOffer(false);
     setNoText(doc.chunk_count === 0);
     setPagesNoText(null);
@@ -356,7 +358,8 @@ export function DropZone({ kbId, onSuccess, previewFile, previewCamera }: DropZo
         <div data-kf-upload-error="" role="alert" className="w-full rounded-3xl border border-danger-border bg-danger-subtle p-6">
           <p className="text-sm font-medium text-danger"><LatinText text={u.error} /></p>
           <p className="mt-1 text-xs text-danger">{errorMsg && <LatinText text={errorMsg} />}</p>
-          <p className="mt-2 text-xs text-muted-foreground"><LatinText text={u.tryAnother} /></p>
+          {/* The Free daily ceiling (`free-day-full`): no file passes today, so no "try again" (#406). */}
+          {offer !== 'free-day-full' && <p className="mt-2 text-xs text-muted-foreground"><LatinText text={u.tryAnother} /></p>}
           {offer && <ProOfferButton from="refusal-upload" />}
           {filesOffer && <ProLimitOffer kind="files" />}
         </div>
