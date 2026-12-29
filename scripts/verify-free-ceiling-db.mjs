@@ -92,7 +92,7 @@ await waitFor('postgres', () => {
 });
 console.log(`  ${since()} postgres ready`);
 const manifest = readFileSync(resolvePath(ROOT, 'supabase/migration-order.txt'), 'utf8').split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#')).map((l) => l.split(/\s+/));
-check(`supabase/migration-order.txt lists ${MIG}, apply, last`, manifest.at(-1)[0] === MIG && manifest.at(-1)[1] === 'apply');
+check(`supabase/migration-order.txt lists ${MIG}, apply, once`, manifest.filter(([f, a]) => f === MIG && a === 'apply').length === 1);
 // One psql for all of them: an exec per file takes minutes under a slow container runtime.
 psqlAs('postgres', manifest.filter(([file, action]) => action === 'apply' && file !== MIG).map(([file]) => readFileSync(resolvePath(ROOT, 'supabase/migrations', file), 'utf8')).join('\n;\n'));
 console.log(`  ${since()} migrations applied`);

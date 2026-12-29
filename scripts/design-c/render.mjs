@@ -431,6 +431,7 @@ import { rateScreens, rateExpect, rateStubSrc, rateCheck, ratePlant, rateHref, r
 import { tapScreens, realUrl, skelRead, realRead, skelVerdict, skelPlant, skelPlantCaught, tapHold, tapAct, tapVerdict } from './tap.mjs';
 import { mistakesScreens, mistakesExpect, mistakesMock, mistakesAct, mistakesCheck, mistakesPlant, MISTAKES_KINDS } from './mistakes.mjs';
 import { signupConfirmScreens, signupConfirmWords, suPrepare, suAct, suTakeHint, signupConfirmCheck, signupConfirmPlant, SU_KINDS } from './signupconfirm.mjs';
+import { signupCheckScreens, signupCheckWords, turnstileMock, hcPrepare, hcAct, signupCheckCheck, signupCheckPlant, HC_KINDS, CF_UNREACHABLE } from './signupcheck.mjs';
 import { photographedScreens, photographedWords, photographedCheck, photographedPlant, PHOTO_KINDS } from './photographed.mjs';
 import { subjectSettingsScreens, subjectSettingsData, subjectSettingsExpect, subjectSettingsAct, subjectSettingsCheck, subjectSettingsPlant, SS_KINDS } from './subjectsettings.mjs';
 import { RENDER_SHARDS, allSpecs, parseShard, sliceNames, namesDigest, assertUnique, addInto, loadStates, declaredCounters, STATE_VERSION } from './shards.mjs';
@@ -685,16 +686,16 @@ console.log(`check 22, released on purpose (the consent PR, new screens): ${CONS
 const SHELL_HELD = SCREENS.filter((s) => /KnowFlowApp\//.test(s.ua));
 for (const s of SHELL_HELD) s.same = true;
 console.log(`check 22, every app-shell screen held to main's picture (the web limit offer): ${SHELL_HELD.length} screen(s)`);
-// The minimum age (2026-12-24): one new line on /terms and one on /privacy, in the app as on the web, so exactly these
-// app-shell screens leave check 22, by key. /refund has no such line and stays held. Once this is on main, main's own
-// picture has the line and this release can go.
-const AGE_RELEASED = ['terms-app2', 'terms-app2-360', 'terms-app2-nostub', 'terms-app1', 'privacy-app2', 'privacy-app2-360', 'privacy-app2-nostub', 'privacy-app1', 'privacy-app1-360'];
+// The human check on sign-up (2026-12-29): the app's /privacy names Cloudflare, one new line, so its held screens leave
+// check 22, by name; /terms, released once for the minimum age, is on main and held again. The sign-up screens stay held:
+// Cloudflare is unreachable in this run, and they must be main's. Once this is on main, this release can go.
+const CF_RELEASED = ['privacy-app2', 'privacy-app2-360', 'privacy-app2-nostub', 'privacy-app1', 'privacy-app1-360'];
 {
-  const drawn = SHELL_HELD.filter((s) => s.path === 'terms' || s.path === 'privacy').map((s) => s.key);
-  if (drawn.join() !== AGE_RELEASED.join()) throw new Error(`the minimum age releases ${AGE_RELEASED.join(', ')} from check 22, but the app's /terms and /privacy screens are ${drawn.join(', ')}`);
+  const drawn = SHELL_HELD.filter((s) => s.path === 'privacy').map((s) => s.key);
+  if (drawn.join() !== CF_RELEASED.join()) throw new Error(`the human check releases ${CF_RELEASED.join(', ')} from check 22, but the app's /privacy screens are ${drawn.join(', ')}`);
 }
-for (const s of SHELL_HELD) if (AGE_RELEASED.includes(s.key)) s.same = false;
-console.log(`check 22, released on purpose (the minimum age on /terms and /privacy): ${AGE_RELEASED.length} screen(s): ${AGE_RELEASED.join(', ')}`);
+for (const s of SHELL_HELD) if (CF_RELEASED.includes(s.key)) s.same = false;
+console.log(`check 22, released on purpose (Cloudflare on /privacy): ${CF_RELEASED.length} screen(s): ${CF_RELEASED.join(', ')}`);
 // PRO AT 20 SUMMARIES AND 20 QUIZZES (2026-12-27): new pictures on purpose, by key, found by comparing every one of them
 // with main's. Two more plan rows and the new lead on the paywall and the account page; the two rows and the note on the
 // home page's plans; the new line on the free home's Pro row; the Pro card under a day's summaries or quizzes. Every
@@ -720,13 +721,9 @@ console.log(`check 22, released on purpose (Pro at 20 summaries and 20 quizzes):
 // screen shows a scan's card, so not one is released: check 22 holding them all is the proof that nothing else moved.
 photographedScreens(add, { SAFARI, PHONE, A360: A360_VIEW });
 const WORDS74 = photographedWords(resolve('.'));
-// Confirm-email off, PR 1 (signupconfirm.mjs, check 75): the line at the foot of the sign-up form is new and shorter, and
-// /privacy's Resend line loses four words, and sign-in says "not confirmed yet" in new words, so exactly the held screens
-// of those two pages and that one sign-in state leave check 22. Every other
-// screen stays held. Once this is on main, this release can go. Then the new screens.
-const SU_RELEASED = SCREENS.filter((s) => s.same && (s.path === 'signup' || s.path === 'privacy' || s.key === 'auth-login-unconfirmed-app'));
-for (const s of SU_RELEASED) s.same = false;
-console.log(`check 22, released on purpose (confirm-email off, /signup, /privacy and the unconfirmed sign-in): ${SU_RELEASED.length} screen(s): ${SU_RELEASED.map((s) => s.key).join(', ') || 'none'}`);
+// The human check's own screens (signupcheck.mjs, check 76), then the confirm-email ones (signupconfirm.mjs, check 75).
+signupCheckScreens(add, { SAFARI, PHONE, A360: A360_VIEW });
+const WORDS76 = signupCheckWords(resolve('.'));
 signupConfirmScreens(add, { SAFARI, PHONE, A360: A360_VIEW });
 // The Free daily ceiling: main does not know the code `free-day-full`, so it draws the sentence with no way to Pro. The
 // shell-2 screens of that one refusal are new pictures, and an upload's has no "try again" in any shell; in build 8
@@ -816,7 +813,7 @@ if (SHARD?.kind === 'render' && SHARD.n !== RENDER_SHARDS) { console.log(`FAIL $
 // declared in the block before shoot() must be here (declaredCounters reads
 // the source), or no run starts: an unregistered counter would read zero in
 // the gate.
-const COUNTER_NAMES = ['results', 'failures', 'fontSets', 'dottedForced', 'authForced', 'sampleForced', 'wholeForced', 'a360Forced', 'askwForced', 'asksForced', 'shift22Seen', 'askpForced', 'pill22Seen', 'same22Forced', 'cameraForced', 'iapForced', 'webOfferForced', 'priceForced', 'splitForced', 'adjacentForced', 'keepForced', 'sameSeen', 'voiceForced', 'stackForced', 'phraseForced', 'appleForced', 'rateForced', 'termsForced', 'photoForced', 'suForced', 'shiftForced', 'offerForced', 'legalForced', 'pricingForced', 'mistakesForced', 'ssForced', 'skelForced', 'tapSeen'];
+const COUNTER_NAMES = ['results', 'failures', 'fontSets', 'dottedForced', 'authForced', 'sampleForced', 'wholeForced', 'a360Forced', 'askwForced', 'asksForced', 'shift22Seen', 'askpForced', 'pill22Seen', 'same22Forced', 'cameraForced', 'iapForced', 'webOfferForced', 'priceForced', 'splitForced', 'adjacentForced', 'keepForced', 'sameSeen', 'voiceForced', 'stackForced', 'phraseForced', 'appleForced', 'rateForced', 'termsForced', 'photoForced', 'suForced', 'hcForced', 'shiftForced', 'offerForced', 'legalForced', 'pricingForced', 'mistakesForced', 'ssForced', 'skelForced', 'tapSeen'];
 {
   const declared = declaredCounters(readFileSync(new URL(import.meta.url), 'utf8'));
   const unregistered = declared.filter((x) => !COUNTER_NAMES.includes(x));
@@ -1504,7 +1501,7 @@ function appChecks() {
 }
 
 // The gate renders nothing: no browser.
-const browser = MERGE_DIR ? null : await puppeteer.launch({ executablePath: process.env.CHROME || 'google-chrome', args: ['--no-sandbox', '--hide-scrollbars', '--font-render-hinting=none'] });
+const browser = MERGE_DIR ? null : await puppeteer.launch({ executablePath: process.env.CHROME || 'google-chrome', args: ['--no-sandbox', '--hide-scrollbars', '--font-render-hinting=none', CF_UNREACHABLE] });
 mkdirSync(join(out, 'before'), { recursive: true });
 mkdirSync(join(out, 'after'), { recursive: true });
 const results = [];
@@ -1559,6 +1556,8 @@ const rateForced = {};
 const termsForced = {};
 // Check 75's forced cases (signupconfirm.mjs): per kind (SU_KINDS), the AFTER renders it ran on and those flagged.
 const suForced = {};
+// Check 76's forced cases (signupcheck.mjs): the same, per kind of HC_KINDS.
+const hcForced = {};
 // Check 74's forced cases (photographed.mjs): per kind (PHOTO_KINDS), the AFTER renders it ran on and those flagged.
 const photoForced = {};
 // Check 49's forced case (homeshift.mjs): the AFTER home renders where a 103 px push was planted, and those it flagged.
@@ -1591,6 +1590,8 @@ async function shoot(side, job) {
   tab.on('request', (r) => {
     const u = r.url();
     if (tapHold(r, tapState, held)) return;
+    // Check 76 (signupcheck.mjs): Cloudflare's script, answered here on its screens; nowhere else can Chrome reach it.
+    if (turnstileMock(job, r)) return;
     // #338 review: a refusal Pro lifts, the route's 429 answered in the page (iap.mjs).
     if (job.s.refusal && refusalMock(job, r)) return;
     // Voice input: the 413 of the toolong view, answered in the page (voice.mjs).
@@ -1619,6 +1620,7 @@ async function shoot(side, job) {
   await authPrepare(tab, job, SIDES[side]);
   // Check 75 (signupconfirm.mjs): the auth server's sign-up answer with confirm-email ON, given in the page.
   await suPrepare(tab, job);
+  await hcPrepare(tab, job);
   // Voice input: the KnowFlowSpeech plugin stubbed before the page loads (voice.mjs), on both sides.
   if (job.s.voice?.stub) await tab.evaluateOnNewDocument(voiceStubSrc(job));
   // Sign in with Apple: the KnowFlowApple plugin stubbed before the page loads (apple.mjs), on both sides.
@@ -1654,6 +1656,7 @@ async function shoot(side, job) {
   const acted = job.s.askc && job.s.askc !== 'reopen' ? await askCitedAct(tab, job).catch((e) => ({ act: `askc-${job.s.askc}`, error: String(e).slice(0, 200) }))
     : job.s.act ? await pr4Act(tab, job, LONG).catch((e) => ({ act: job.s.act, error: String(e).slice(0, 200) }))
     : job.s.su ? await suAct(tab, job, side).catch((e) => ({ act: `su-${job.s.su}`, error: String(e).slice(0, 200) }))
+    : job.s.hc ? await hcAct(tab, job, side).catch((e) => ({ act: `hc-${job.s.hc}`, error: String(e).slice(0, 200) }))
     : job.s.a5 ? await a5Act(tab, job).catch((e) => ({ act: job.s.a5, error: String(e).slice(0, 200) }))
     : job.s.authErr ? await authAct(tab, job).catch((e) => ({ act: `auth-${job.s.authErr.form}-${job.s.authErr.id}`, error: String(e).slice(0, 200) }))
     : job.s.refusal ? await refusalAct(tab, job, side).catch((e) => ({ act: `refusal-${job.s.refusal.surface}`, error: String(e).slice(0, 200) }))
@@ -1785,6 +1788,11 @@ async function shoot(side, job) {
   if (job.s.su && side === 'after') await tab.evaluate(`window.signupConfirmCheck = ${signupConfirmCheck.toString()};`);
   const su75 = job.s.su && side === 'after' ? await tab.evaluate(signupConfirmCheck, job.s.su, WORDS75[job.locale]) : null;
   const su75Plant = job.s.su && side === 'after' ? await tab.evaluate(signupConfirmPlant, job.s.su, WORDS75[job.locale]) : null;
+  // Check 76 (signupcheck.mjs) and its forced cases, AFTER only.
+  if (job.s.hc && side === 'after') await tab.evaluate(`window.signupCheckCheck = ${signupCheckCheck.toString()};`);
+  const hc76Args = [job.s.hc, WORDS76[job.locale], job.locale, job.theme || 'light'];
+  const hc76 = job.s.hc && side === 'after' ? await tab.evaluate(signupCheckCheck, ...hc76Args) : null;
+  const hc76Plant = job.s.hc && side === 'after' ? await tab.evaluate(signupCheckPlant, ...hc76Args) : null;
   // Check 74 (photographed.mjs) and its forced cases, AFTER only.
   if (job.s.photographed && side === 'after') await tab.evaluate(`window.photographedCheck = ${photographedCheck.toString()};`);
   const photo74 = job.s.photographed && side === 'after' ? await tab.evaluate(photographedCheck, WORDS74[job.locale]) : null;
@@ -2014,7 +2022,7 @@ async function shoot(side, job) {
   const su75Take = job.s.su === 'hint' && side === 'after' ? await suTakeHint(tab) : null;
   for (const h of held) h.abort().catch(() => {});
   await ctx.close();
-  return { url, su75: su75 || su75Take, su75Plant, landed, webOffer24Plant, status: res.status(), fonts, anim, theme, a, home, lines, gate, tiles, pr3, picker, review, plant, acted, pr4, hidden, shotCard: job.s.shot ? !!card : undefined, phrases, ring, labelPlant, latin, markers, orphans, firstView, firstPlant, stepsView, stepsPlant, crossLink, askPath, askPlant, dzError, dzPlant, runs15, runs15Plant, auth16, auth16Plant, sample17, sample17Plant, whole18, whole18Plant, whole18Revert, stats19, stats19Plant, note20, note20Plant, term20Plant, chipCut, camera21, camera21Plant, iap24, iap24Plant, price25, price25Plant, split24Plant, adjacent24Plant, paywall26, keep26Plant, voice27, voice27Plant, voice28, voice28Plant, voice29, voice29Plant, apple30, apple30Plant, rate31, rate31Plant, terms34, terms34Plant, photo74, photo74Plant, legal35, legal35Plant, pricing40, pricing40Plant, mistakes36, mistakes36Plant, ss37, ss37Plant, skel32, tap33, askw41, askw41Plant, same22, asks42, asks42Plant, shift22, pill22, askp44, askp44Plant, askc45, shift49, shift49Plant, shift49Late, offer50, offer50Plant };
+  return { url, su75: su75 || su75Take, su75Plant, hc76, hc76Plant, landed, webOffer24Plant, status: res.status(), fonts, anim, theme, a, home, lines, gate, tiles, pr3, picker, review, plant, acted, pr4, hidden, shotCard: job.s.shot ? !!card : undefined, phrases, ring, labelPlant, latin, markers, orphans, firstView, firstPlant, stepsView, stepsPlant, crossLink, askPath, askPlant, dzError, dzPlant, runs15, runs15Plant, auth16, auth16Plant, sample17, sample17Plant, whole18, whole18Plant, whole18Revert, stats19, stats19Plant, note20, note20Plant, term20Plant, chipCut, camera21, camera21Plant, iap24, iap24Plant, price25, price25Plant, split24Plant, adjacent24Plant, paywall26, keep26Plant, voice27, voice27Plant, voice28, voice28Plant, voice29, voice29Plant, apple30, apple30Plant, rate31, rate31Plant, terms34, terms34Plant, photo74, photo74Plant, legal35, legal35Plant, pricing40, pricing40Plant, mistakes36, mistakes36Plant, ss37, ss37Plant, skel32, tap33, askw41, askw41Plant, same22, asks42, asks42Plant, shift22, pill22, askp44, askp44Plant, askc45, shift49, shift49Plant, shift49Late, offer50, offer50Plant };
 }
 
 // THE GATE (--merge): every shard's state checked (shards.mjs loadStates), then
@@ -2022,7 +2030,7 @@ async function shoot(side, job) {
 let MERGED_PASSES = null;
 if (MERGE_DIR) {
   const states = loadStates(MERGE_DIR, { names: ALL_NAMES, fontHashes });
-  const counters = { sampleForced, wholeForced, a360Forced, asksForced, shift22Seen, askpForced, pill22Seen, same22Forced, keepForced, sameSeen, webOfferForced, voiceForced, stackForced, phraseForced, appleForced, rateForced, termsForced, photoForced, suForced, shiftForced, offerForced, legalForced, pricingForced, mistakesForced, ssForced, skelForced, tapSeen, askcMain };
+  const counters = { sampleForced, wholeForced, a360Forced, asksForced, shift22Seen, askpForced, pill22Seen, same22Forced, keepForced, sameSeen, webOfferForced, voiceForced, stackForced, phraseForced, appleForced, rateForced, termsForced, photoForced, suForced, hcForced, shiftForced, offerForced, legalForced, pricingForced, mistakesForced, ssForced, skelForced, tapSeen, askcMain };
   for (const st of states) {
     addInto(counters, st.counters, `${st.shard}.counters`);
     failures += st.scalars.failures; dottedForced += st.scalars.dottedForced; authForced += st.scalars.authForced; askwForced += st.scalars.askwForced;
@@ -2138,6 +2146,9 @@ for (const job of MERGE_DIR ? [] : JOBS) {
       // Check 75 (signupconfirm.mjs), and its forced cases on AFTER.
       ...(r.su75 ? [r.su75] : []),
       ...(r.su75Plant || []).filter((x) => !x.caught).map((x) => `check 75 is blind: the forced case "${x.kind}" was not flagged`),
+      // Check 76 (signupcheck.mjs), and its forced cases on AFTER.
+      ...(r.hc76 ? [r.hc76] : []),
+      ...(r.hc76Plant || []).filter((x) => !x.caught).map((x) => `check 76 is blind: the forced case "${x.kind}" was not flagged`),
       // Check 74 (photographed.mjs), and its forced cases on AFTER.
       ...(r.photo74?.finding ? [`photographed: ${r.photo74.finding}`] : []),
       ...(r.photo74Plant || []).filter((x) => !x.caught).map((x) => `photographed: check 74 is blind: the forced case "${x.kind}" was not flagged`),
@@ -2210,6 +2221,7 @@ for (const job of MERGE_DIR ? [] : JOBS) {
     if (side === 'after' && r.voice27Plant?.caught) voiceForced[r.voice27Plant.kind]++;
     if (side === 'after' && r.voice28Plant?.forced) { stackForced.ran++; if (r.voice28Plant.caught) stackForced.caught++; }
     if (side === 'after') for (const x of r.apple30Plant || []) { const c = (appleForced[x.kind] ||= { ran: 0, caught: 0 }); c.ran++; if (x.caught) c.caught++; }
+    if (side === 'after') for (const x of r.hc76Plant || []) { const c = (hcForced[x.kind] ||= { ran: 0, caught: 0 }); c.ran++; if (x.caught) c.caught++; }
     if (side === 'after') for (const x of r.su75Plant || []) { const c = (suForced[x.kind] ||= { ran: 0, caught: 0 }); c.ran++; if (x.caught) c.caught++; }
     if (side === 'after') for (const x of r.photo74Plant || []) { const c = (photoForced[x.kind] ||= { ran: 0, caught: 0 }); c.ran++; if (x.caught) c.caught++; }
     if (side === 'after') for (const x of r.terms34Plant || []) { const c = (termsForced[x.kind] ||= { ran: 0, caught: 0 }); c.ran++; if (x.caught) c.caught++; }
@@ -2387,7 +2399,7 @@ if (SHARD) {
     commits: { before: process.env.KF_DESIGN_C_BEFORE_SHA || null, after: process.env.KF_DESIGN_C_AFTER_SHA || null },
     done: JOBS.map((j) => j.name),
     scalars: { failures, dottedForced, authForced, askwForced, cameraForced, iapForced, priceForced, splitForced, adjacentForced },
-    counters: { sampleForced, wholeForced, a360Forced, asksForced, shift22Seen, askpForced, pill22Seen, same22Forced, keepForced, sameSeen, webOfferForced, voiceForced, stackForced, phraseForced, appleForced, rateForced, termsForced, photoForced, suForced, shiftForced, offerForced, legalForced, pricingForced, mistakesForced, ssForced, skelForced, tapSeen, askcMain },
+    counters: { sampleForced, wholeForced, a360Forced, asksForced, shift22Seen, askpForced, pill22Seen, same22Forced, keepForced, sameSeen, webOfferForced, voiceForced, stackForced, phraseForced, appleForced, rateForced, termsForced, photoForced, suForced, hcForced, shiftForced, offerForced, legalForced, pricingForced, mistakesForced, ssForced, skelForced, tapSeen, askcMain },
     fontSets: [...fontSets], results,
     passes: SHARD.kind === 'passes' ? { sheetPortal, subjectDelete, consentScrim, authInset, cameraFirst, landingTwo, accountPage, proMoments } : null,
   };
@@ -2491,6 +2503,12 @@ for (const k of TERMS_KINDS) {
   else console.log(`check 34 (the App Store terms), forced case "${k}": caught on ${c.caught} of ${c.ran} AFTER render(s)`);
 }
 // Check 75 (signupconfirm.mjs): every forced kind ran and was caught on every AFTER render it ran on.
+for (const k of HC_KINDS) {
+  const c = hcForced[k];
+  if (!c || !c.ran) never(`check 76 was never forced for "${k}": no AFTER sign-up render ran it`);
+  else if (c.caught !== c.ran) never(`check 76 is blind for "${k}": caught on ${c.caught} of ${c.ran} AFTER render(s)`);
+  else console.log(`check 76 (the human check on sign-up), forced case "${k}": caught on ${c.caught} of ${c.ran} AFTER render(s)`);
+}
 for (const k of SU_KINDS) {
   const c = suForced[k];
   if (!c || !c.ran) never(`check 75 was never forced for "${k}": no AFTER sign-up render ran it`);

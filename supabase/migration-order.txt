@@ -229,3 +229,10 @@
 # free_ai_settle. Proved by scripts/verify-free-ceiling-db.mjs. Applied to
 # production by hand BEFORE the merge: without it every Free AI call is refused.
 20261229_free_daily_ceiling.sql  apply
+# 20261229_signup_pass: the human check on sign-up (src/app/api/signup-check).
+# One table no API role may read or write, and two SECURITY DEFINER functions:
+# kf_signup_pass_give (service_role only) and kf_signup_pass_hook (only
+# supabase_auth_admin, for Supabase's "Before User Created" hook). Does nothing
+# until the owner switches that hook on. Proved by
+# scripts/verify-signup-check.mjs. Applied to production by hand BEFORE the merge.
+20261229_signup_pass.sql  apply

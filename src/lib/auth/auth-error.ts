@@ -42,6 +42,8 @@ export type AuthErrorKey =
   | 'accountExists'
   | 'emailRateLimit'
   | 'requestRateLimit'
+  | 'check'
+  | 'checkBlocked'
   | 'sessionMissing'
   | 'network'
   | 'generic';
@@ -77,7 +79,7 @@ const BY_NAME: Record<string, AuthErrorKey> = {
 };
 
 const ALLOWED: Record<AuthForm, readonly AuthErrorKey[]> = {
-  signup: ['weakPassword', 'invalidEmail', 'accountExists', 'emailRateLimit', 'requestRateLimit', 'network', 'generic'],
+  signup: ['weakPassword', 'invalidEmail', 'accountExists', 'emailRateLimit', 'requestRateLimit', 'check', 'network', 'generic'],
   login: ['invalidCredentials', 'emailNotConfirmed', 'requestRateLimit', 'network', 'generic'],
   reset: ['weakPassword', 'samePassword', 'sessionMissing', 'requestRateLimit', 'network', 'generic'],
 };
@@ -85,6 +87,10 @@ const ALLOWED: Record<AuthForm, readonly AuthErrorKey[]> = {
 /** The message key for a Supabase auth error on this form. */
 export function authErrorKey(error: AuthErrorLike, form: AuthForm): AuthErrorKey {
   const key = pick(error);
+  // A 403 on sign-up is our own hook's: no pass from the human check
+  // (supabase/migrations/20261229_signup_pass.sql). The auth server gives it no
+  // code of ours, so the status says it. `checkBlocked` is the page's to choose.
+  if (form === 'signup' && key === 'generic' && error?.status === 403) return 'check';
   return ALLOWED[form].includes(key) ? key : 'generic';
 }
 

@@ -6,7 +6,7 @@
  * no production contact.
  *
  * WHAT IS ASSERTED.
- *   1. THE MATRIX. For each of the 17 tables and each API role (`anon`,
+ *   1. THE MATRIX. For each of the 20 tables and each API role (`anon`,
  *      `authenticated`, `service_role`), which of SELECT, INSERT, UPDATE,
  *      DELETE the role holds, read with `has_table_privilege` by the SAME
  *      statement the production read uses (`scripts/sql/read-public-grants.sql`,
@@ -95,6 +95,7 @@ const INTENDED = {
   quiz_items:               { anon: 'r',    authenticated: 'rawd', service_role: 'rawd' },
   quiz_mistakes:            { anon: '',     authenticated: 'rawd', service_role: 'rawd' }, // 20261201, G3 (RLS own rows)
   quizzes:                  { anon: 'r',    authenticated: 'rawd', service_role: 'rawd' },
+  signup_passes:            { anon: '',     authenticated: '',     service_role: '' },     // 20261229, the human check on sign-up: nobody, only its two functions
   study_events:             { anon: 'r',    authenticated: 'r',    service_role: 'rawd' }, // PR A
   subscriptions:            { anon: 'r',    authenticated: 'r',    service_role: 'rawd' }, // 20261004
   usage_counters:           { anon: 'r',    authenticated: 'r',    service_role: 'rawd' }, // PR A
@@ -129,6 +130,7 @@ const POLICIES = {
   quiz_items: ['Users can manage own quiz_items'],
   quiz_mistakes: ['Users can delete own quiz_mistakes', 'Users can insert own quiz_mistakes', 'Users can read own quiz_mistakes', 'Users can update own quiz_mistakes'],
   quizzes: ['Users can manage own quizzes'],
+  signup_passes: [],
   study_events: ['Users can read own study events'],
   subscriptions: ['Users can view own subscription'],
   usage_counters: ['Users can read own usage'],
@@ -371,7 +373,7 @@ await refused('A INSERTs into subscriptions (20261004)', () => asA.from('subscri
 const probeRow = {
   account_deletion_orphans: {}, ai_consent_events: { user_id: A, event: 'agreed', source: 'ask' }, ai_spend: { user_id: A, kind: 'answer', usd: 0 }, apple_subscriptions: { user_id: A, status: 'active' }, chunks: { chunk_index: 0, content: 'x' }, conversations: { user_id: A }, documents: { filename: 'x' }, free_ai_pool: { day: '2026-12-29', young: false, held_usd: 0.01 }, iap_events: { user_id: A, event: 'paywall_opened' },
   knowledge_bases: { user_id: A, name: 'x' }, messages: { role: 'user', content: 'x' }, profiles: { id: A, email: 'x@example.invalid' },
-  quiz_items: { question: 'x', options: ['a'], correct_index: 0, position: 0 }, quiz_mistakes: { user_id: A, quiz_item_id: A, due_on: '2026-12-02' }, quizzes: {}, study_events: { user_id: A, kind: 'quiz_submitted' },
+  quiz_items: { question: 'x', options: ['a'], correct_index: 0, position: 0 }, quiz_mistakes: { user_id: A, quiz_item_id: A, due_on: '2026-12-02' }, quizzes: {}, signup_passes: { token_hash: 'x', email_hash: 'y', expires_at: '2099-01-01' }, study_events: { user_id: A, kind: 'quiz_submitted' },
   subscriptions: { user_id: A, status: 'active' }, usage_counters: { user_id: A }, waitlist: { email: 'anon@example.invalid' },
 };
 // PostgREST refuses an UPDATE or DELETE with no filter (21000) before Postgres
@@ -379,7 +381,7 @@ const probeRow = {
 // the one table without `id`. The value matches nothing; the grant, not the
 // row, is what answers.
 const NOBODY = '00000000-0000-4000-8000-000000000000';
-const keyOf = (t) => (t === 'usage_counters' || t === 'quiz_mistakes' ? 'user_id' : 'id');
+const keyOf = (t) => (t === 'usage_counters' || t === 'quiz_mistakes' ? 'user_id' : t === 'signup_passes' ? 'token_hash' : 'id');
 const probeSet = (t) => (t === 'quizzes' ? { model: 'x' } : t === 'account_deletion_orphans' ? { user_id: NOBODY } : probeRow[t]);
 for (const t of tables) {
   await refused(`anon INSERTs into ${t}`, () => anon.from(t).insert(probeRow[t]));
@@ -823,6 +825,25 @@ console.log('9. the real giveBackQuestion, as the server, among questions being 
   delete process.env.NEXT_PUBLIC_SUPABASE_URL;
   delete process.env.SUPABASE_SERVICE_ROLE_KEY;
   admin(`delete from public.profiles where id = '${E}'; delete from auth.users where id = '${E}';`);
+}
+
+// --- 10. the human check on sign-up (20261229): who may give a pass, who may run the hook ---
+console.log('');
+console.log('10. the pass on sign-up:');
+{
+  const FNS = { give: ['kf_signup_pass_give(text, text)', 'service_role'], hook: ['kf_signup_pass_hook(jsonb)', 'supabase_auth_admin'] };
+  for (const [fn, only] of Object.values(FNS)) {
+    const who = admin(`select coalesce(string_agg(case a.grantee when 0 then 'PUBLIC' else a.grantee::regrole::text end, ',' order by 1), '') from pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where p.oid = 'public.${fn}'::regprocedure and a.grantee <> p.proowner;`).trim();
+    check(`${fn}: only ${only} may execute it, beside its owner`, who === only, who);
+  }
+  const asService = clientFor(tokenFor(null, 'service_role'));
+  const CALLS = [['anon', anon, 'give'], ['A', asA, 'give'], ['anon', anon, 'hook'], ['A', asA, 'hook'], ['the server', asService, 'hook']];
+  for (const [who, c, fn] of CALLS) {
+    const res = await (fn === 'give' ? c.rpc('kf_signup_pass_give', { p_email: 'a@example.invalid', p_token: 'x' }) : c.rpc('kf_signup_pass_hook', { event: {} }));
+    check(`${who} calls ${FNS[fn][0]}: 42501 permission denied for function`, res.error?.code === '42501' && /permission denied for function/.test(res.error.message), res.error ? `${res.error.code} ${res.error.message}` : 'it ran');
+  }
+  check('no pass was written', admin('select count(*) from public.signup_passes;').trim() === '0');
+  await allowed('the server gives a pass', () => asService.rpc('kf_signup_pass_give', { p_email: 'a@example.invalid', p_token: 'x' }), (d) => d === true);
 }
 
 const total = pass + failures.length;

@@ -15,6 +15,8 @@ import { useTranslation, Locale } from '@/lib/i18n';
 import { keepDotWithBefore } from '@/lib/separator';
 import { authErrorText } from '@/lib/auth/auth-error';
 import { signupOutcome } from '@/lib/auth/signup-outcome';
+import { HumanCheck } from '@/components/auth/HumanCheck';
+import { humanCheckBlocked, passHumanCheck, renewHumanCheck, startHumanCheck } from '@/lib/auth/human-check';
 import { suggestedDomain, withDomain } from '@/lib/auth/email-hint';
 import { nextPath, readNext, withNext, type NextKey } from '@/lib/auth/next-path';
 
@@ -85,6 +87,11 @@ export default function SignupPage({ params }: { params: Promise<{ locale: Local
     setExists(false);
     setNotice(null);
 
+    // The human check. Whatever it finds, the sign-up below is asked for:
+    // only Supabase's hook refuses an account, so while that is off this
+    // changes nothing (src/lib/auth/human-check.ts).
+    await passHumanCheck(email);
+
     const answer = await supabase.auth.signUp({
       email,
       password,
@@ -114,8 +121,9 @@ export default function SignupPage({ params }: { params: Promise<{ locale: Local
     } else {
       // Audit cause #8: our sentence in the page's language, by code, never GoTrue's English.
       setExists(outcome === 'accountExists');
-      setError(authErrorText(outcome, t));
+      setError(authErrorText(outcome === 'check' && humanCheckBlocked() ? 'checkBlocked' : outcome, t));
     }
+    renewHumanCheck();
     setLoading(false);
   };
 
@@ -201,7 +209,8 @@ export default function SignupPage({ params }: { params: Promise<{ locale: Local
           </div>
         )}
 
-        <div className="kf-card flex flex-col gap-3 rounded-[1.75rem] p-[1.125rem]">
+        {/* Cloudflare is first contacted here, at a touch of a field: not by Apple's or Google's button above. */}
+        <div onFocus={startHumanCheck} className="kf-card flex flex-col gap-3 rounded-[1.75rem] p-[1.125rem]">
           <AuthField
             variant="clay"
             label={t.auth.name}
@@ -258,6 +267,7 @@ export default function SignupPage({ params }: { params: Promise<{ locale: Local
             onChange={(e) => setConfirmPassword(e.target.value)}
             required
           />
+          <HumanCheck locale={locale} label={t.auth.checkBox} />
           <button type="submit" data-kf-kb-action="stick" disabled={loading} className="pressable kf-gold mt-1 flex min-h-[3.375rem] w-full items-center justify-center rounded-full px-4 text-[1.0625rem] font-extrabold transition-colors disabled:opacity-60">
             {loading ? t.auth.creating : t.auth.createBtn}
           </button>

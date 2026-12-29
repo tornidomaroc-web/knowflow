@@ -1363,8 +1363,46 @@ jobs:
       - name: Verify sign-up with confirm-email ON and OFF, and the lock-out of whoever came first
         run: node --experimental-strip-types scripts/verify-signup-confirm.mjs
 
+      - name: The same, with the human check on
+        run: KF_SIGNUP_HOOK=1 node --experimental-strip-types scripts/verify-signup-confirm.mjs
+
       - name: Each planted fault must fail
         run: node --experimental-strip-types scripts/verify-signup-confirm.mjs --plants
+
+  # The human check on sign-up (supabase/migrations/20261229_signup_pass.sql,
+  # src/app/api/signup-check): Supabase's own Postgres image, PostgREST and the
+  # auth server at production's version with the "Before User Created" hook on
+  # and off, our route and the page's own handler, Cloudflare answered by a
+  # stand-in. Then the planted faults, each of which must be reported by its own
+  # finding. Cloudflare's public test keys last, over the network, and that step
+  # blocks nothing. No secret. Its own job, NOT required.
+  signup-check:
+    needs: detect
+    if: ${{ !cancelled() && needs.detect.outputs.code != 'no' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+
+      - name: Set up Node
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: 22.23.1
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify that a new email account needs a pass, and that nobody else meets the check
+        run: node --experimental-strip-types scripts/verify-signup-check.mjs
+
+      - name: Each planted fault must be caught by its own finding
+        run: node --experimental-strip-types scripts/verify-signup-check.mjs --plants
+
+      - name: Cloudflare's public test keys (over the network, blocks nothing)
+        continue-on-error: true
+        run: node --experimental-strip-types scripts/verify-signup-check.mjs --cloudflare
 
   # Big item 6, subject settings PR 1 of 2: supabase/migrations/20261203_subject_settings.sql
   # (applied to production BY HAND before the merge, after its read-only

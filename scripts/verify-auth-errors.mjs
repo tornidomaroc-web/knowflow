@@ -94,7 +94,7 @@ for (const fx of AUTH_ERROR_FIXTURES) {
 // 2. Every sentence, both languages.
 const BANNED = /\b(plan|upgrade|price|pricing|free|pro|premium|subscri\w*)\b|باق|ترقي|سعر|مجان|اشتراك/i;
 if (M) {
-  const keys = ['invalidCredentials', 'emailNotConfirmed', 'weakPassword', 'samePassword', 'invalidEmail', 'accountExists', 'emailRateLimit', 'requestRateLimit', 'sessionMissing', 'network', 'generic'];
+  const keys = ['invalidCredentials', 'emailNotConfirmed', 'weakPassword', 'samePassword', 'invalidEmail', 'accountExists', 'emailRateLimit', 'requestRateLimit', 'check', 'checkBlocked', 'sessionMissing', 'network', 'generic'];
   for (const k of keys) for (const loc of ['ar', 'en']) {
     const s = M.authErrorText(k, T[loc]);
     check(typeof s === 'string' && s.trim().length > 0, `${k}/${loc}: empty`);
@@ -148,7 +148,7 @@ for (const loc of ['ar', 'en']) {
 check(!existsSync(resolvePath(ROOT, 'src/lib/auth/auth-copy-drafts.ts')), 'src/lib/auth/auth-copy-drafts.ts still exists');
 for (const p of [mapperPath, ...Object.values(PAGES)]) check(!/auth-copy-drafts|_DRAFT\b/.test(src(p)), `${p} still reads a draft`);
 if (M) {
-  const ERR_KEYS = ['invalidCredentials', 'emailNotConfirmed', 'weakPassword', 'samePassword', 'invalidEmail', 'accountExists', 'emailRateLimit', 'requestRateLimit', 'network', 'generic'];
+  const ERR_KEYS = ['invalidCredentials', 'emailNotConfirmed', 'weakPassword', 'samePassword', 'invalidEmail', 'accountExists', 'emailRateLimit', 'requestRateLimit', 'check', 'checkBlocked', 'network', 'generic'];
   for (const loc of ['ar', 'en']) {
     const got = Object.keys(T[loc].auth.errors || {}).sort().join();
     check(got === [...ERR_KEYS].sort().join(), `auth.errors/${loc} holds ${got}`);

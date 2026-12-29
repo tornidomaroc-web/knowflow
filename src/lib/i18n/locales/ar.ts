@@ -249,6 +249,8 @@ export const ar: Translation = {
     name: "الاسم الكامل",
     createBtn: "أنشئ حسابي",
     creating: "ننشئ حسابك…",
+    // Above Turnstile's box, on the rare sign-up that needs a tick (components/auth/HumanCheck.tsx).
+    checkBox: "ضع علامة في المربع للمتابعة.",
     checkInboxTitle: "تفقد بريدك الإلكتروني",
     checkInboxBody: "أرسلنا رابط تأكيد إلى بريدك الإلكتروني. افتحه لتفعيل حسابك.",
     checkInboxApp: "بعد التأكيد، عد إلى التطبيق وادخل.",
@@ -284,6 +286,8 @@ export const ar: Translation = {
       accountExists: "لهذا البريد حساب.",
       emailRateLimit: "تعذّر إرسال الرسالة. حاول بعد دقائق.",
       requestRateLimit: "محاولات كثيرة. حاول بعد دقائق.",
+      check: "لم يكتمل فحص الأمان. حاول مرة أخرى.",
+      checkBlocked: "تعذّر تحميل فحص الأمان. جرّب شبكة أخرى.",
       network: "تعذّر الاتصال. تحقق من الإنترنت.",
       generic: "حدث خطأ. حاول مرة أخرى."
     }

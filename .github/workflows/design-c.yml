@@ -90,6 +90,9 @@ jobs:
       NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder-not-a-key
       NEXT_PUBLIC_SITE_URL: http://127.0.0.1:3000
       KF_DESIGN_C_SHARD: ${{ matrix.spec }}
+      # Cloudflare's PUBLIC test site key, so the sign-up page runs its human check
+      # (scripts/design-c/signupcheck.mjs). Chrome cannot reach Cloudflare in this run.
+      NEXT_PUBLIC_TURNSTILE_SITE_KEY: 1x00000000000000000000AA
     steps:
       - name: Check out this commit
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
