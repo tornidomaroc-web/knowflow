@@ -1,7 +1,7 @@
 # Every Arabic UI string, by screen
 
 Generated 2026-12-29 by `scripts/export-arabic-strings.mjs` from
-`src/lib/i18n/locales/ar.ts` and `en.ts`. **660 Arabic strings.**
+`src/lib/i18n/locales/ar.ts` and `en.ts`. **663 Arabic strings.**
 
 How to use it: rewrite the Arabic column in a friendly voice for young
 students; keep every `{placeholder}` exactly as it is (it is filled by the
@@ -241,6 +241,7 @@ file is not read by the app.
 | `auth.name` | الاسم الكامل | Full Name |
 | `auth.createBtn` | أنشئ حسابي | Create Account |
 | `auth.creating` | ننشئ حسابك… | Creating... |
+| `auth.checkBox` | ضع علامة في المربع للمتابعة. | Tick the box to continue. |
 | `auth.checkInboxTitle` | تفقد بريدك الإلكتروني | Check your inbox |
 | `auth.checkInboxBody` | أرسلنا رابط تأكيد إلى بريدك الإلكتروني. افتحه لتفعيل حسابك. | We sent a confirmation link to your email address. Open it to activate your account. |
 | `auth.checkInboxApp` | بعد التأكيد، عد إلى التطبيق وادخل. | After confirming, come back to the app and sign in. |
@@ -274,6 +275,8 @@ file is not read by the app.
 | `auth.errors.accountExists` | لهذا البريد حساب. | This email already has an account. |
 | `auth.errors.emailRateLimit` | تعذّر إرسال الرسالة. حاول بعد دقائق. | Could not send the email. Try again in a few minutes. |
 | `auth.errors.requestRateLimit` | محاولات كثيرة. حاول بعد دقائق. | Too many attempts. Try again in a few minutes. |
+| `auth.errors.check` | لم يكتمل فحص الأمان. حاول مرة أخرى. | The security check did not finish. Try again. |
+| `auth.errors.checkBlocked` | تعذّر تحميل فحص الأمان. جرّب شبكة أخرى. | The security check could not load. Try another network. |
 | `auth.errors.network` | تعذّر الاتصال. تحقق من الإنترنت. | Could not connect. Check your internet. |
 | `auth.errors.generic` | حدث خطأ. حاول مرة أخرى. | Something went wrong. Try again. |
 

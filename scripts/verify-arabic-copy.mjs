@@ -87,7 +87,9 @@
  *     auth.errors.accountExists and auth.emailHint and changed five strings,
  *     approved by the owner 2026-12-29 in public v12; 660 after the Free
  *     daily ceiling added dashboard.freeDay.web and app, approved by the
- *     owner 2026-12-29 in app v28.
+ *     owner 2026-12-29 in app v28; 663 after the human check on sign-up added
+ *     auth.errors.check, auth.errors.checkBlocked and auth.checkBox, approved
+ *     by the owner 2026-12-29 in public v13.
  *  7. RETIRED KEYS. A key the app no longer has is listed in RETIRED with the
  *     ruling that removed it. Its rows stay in the batch files, which are the
  *     owner's approved record and are never edited; they are read and checked
@@ -234,7 +236,7 @@ console.error(`${approved.size} keys asserted, ${superseded} earlier rows supers
   const onlyEn = [...E.keys()].filter((k) => !A.has(k)).sort();
   check(onlyAr.join() === [...pluralOnly].sort().join(), `keys only in ar.ts: ${onlyAr.join(', ') || '(none)'}; expected the eight Arabic-only plural forms`);
   check(onlyEn.length === 0, `keys missing from ar.ts: ${onlyEn.join(', ')}`);
-  check(A.size === 660, `ar.ts has ${A.size} leaves, expected 660`);
+  check(A.size === 663, `ar.ts has ${A.size} leaves, expected 663`);
 }
 
 // 3. Placeholders on every key.

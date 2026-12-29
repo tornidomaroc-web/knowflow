@@ -15,6 +15,11 @@ and `email_exists` now show `auth.errors.accountExists`
 tells anyone who asks. Sign-in, the new-password page and forgot-password are
 unchanged and still name no account.
 
+**Changed 2026-12-29 (the human check on sign-up):** a 403 on sign-up is our own
+hook's refusal and shows `auth.errors.check`, or `auth.errors.checkBlocked` when
+Cloudflare's script never loaded (`docs/copy/ARABIC_STRINGS_public_v13.md`). It
+says nothing about the address.
+
 Rules held: Modern Standard Arabic, short, no Latin word inside an Arabic
 sentence, no plan, upgrade, price or free word, no em dash, Western digits.
 

@@ -15,6 +15,10 @@
  *   KF_SIGNUP_PLANT=<name> breaks one rule in memory (PLANTS below); the run
  *   must then fail. `--plants` runs each of them and checks that it does.
  *
+ * KF_SIGNUP_HOOK=1 runs all of it again with the human check on (the "Before
+ * User Created" hook of 20261229_signup_pass.sql), each sign-up of the form
+ * getting its pass first, as our route gives it: nothing above may change.
+ *
  * Requires Docker on Linux (host networking).
  * Usage: node --experimental-strip-types scripts/verify-signup-confirm.mjs [--plants]
  */
@@ -55,6 +59,7 @@ const PLANTS = {
   'false-mail': ['src/lib/auth/signup-outcome.ts', `return 'accountExists';`, `return 'check-inbox';`],
 };
 
+const HOOK = process.env.KF_SIGNUP_HOOK === '1';
 const BASE = Number(process.env.KF_SIGNUP_PORT ?? 4310);
 
 if (process.argv.includes('--plants')) {
@@ -179,6 +184,7 @@ const env = (port, x) => Object.entries({
   GOTRUE_JWT_SECRET: SECRET, GOTRUE_JWT_AUD: 'authenticated', GOTRUE_JWT_ADMIN_ROLES: 'service_role', GOTRUE_JWT_DEFAULT_GROUP_NAME: 'authenticated', GOTRUE_JWT_EXP: 3600,
   GOTRUE_EXTERNAL_EMAIL_ENABLED: true, GOTRUE_SMTP_HOST: '127.0.0.1', GOTRUE_SMTP_PORT: P.smtp, GOTRUE_SMTP_ADMIN_EMAIL: 'lab@example.test', GOTRUE_SMTP_MAX_FREQUENCY: '1s', GOTRUE_RATE_LIMIT_EMAIL_SENT: 1000,
   GOTRUE_EXTERNAL_KEYCLOAK_ENABLED: true, GOTRUE_EXTERNAL_KEYCLOAK_CLIENT_ID: 'a', GOTRUE_EXTERNAL_KEYCLOAK_SECRET: 'b', GOTRUE_EXTERNAL_KEYCLOAK_URL: `http://127.0.0.1:${P.idp}`, GOTRUE_EXTERNAL_KEYCLOAK_REDIRECT_URI: `http://127.0.0.1:${port}/callback`,
+  ...(HOOK ? { GOTRUE_HOOK_BEFORE_USER_CREATED_ENABLED: true, GOTRUE_HOOK_BEFORE_USER_CREATED_URI: 'pg-functions://postgres/public/kf_signup_pass_hook' } : {}),
   GOTRUE_LOG_LEVEL: 'error', ...x,
 }).flatMap(([k, v]) => ['-e', `${k}=${v}`]);
 
@@ -191,6 +197,7 @@ const psql = (sql) => docker('exec', NAME('pg'), 'psql', '-h', '127.0.0.1', '-p'
 await until('postgres', () => psql('select 1') === '1');
 psql(`create role supabase_auth_admin superuser login password 'x'; create role anon; create role authenticated; create role service_role; create schema auth authorization supabase_auth_admin; alter role supabase_auth_admin set search_path = auth;`);
 docker('run', '--rm', '--network', 'host', ...env(P.on, { GOTRUE_MAILER_AUTOCONFIRM: false }), authImage, 'auth', 'migrate');
+if (HOOK) psql(readFileSync(resolvePath(ROOT, 'supabase/migrations/20261229_signup_pass.sql'), 'utf8'));
 const OFF = { GOTRUE_MAILER_AUTOCONFIRM: true, GOTRUE_MAILER_SECURE_EMAIL_CHANGE_ENABLED: false };
 for (const [n, x] of [['on', { GOTRUE_MAILER_AUTOCONFIRM: false }], ['off', OFF],
   // As "off", with "Secure email change" left ON: the setting that must go first.
@@ -228,7 +235,7 @@ const silent = async (f) => { console.log = () => {}; try { return await f(); } 
 const FIRST = 'First-pass-1';
 const OWN = 'Students-own-2';
 const person = () => createClient(API, 'local-only', { auth: { persistSession: false, autoRefreshToken: false } });
-const signUp = async (email, password = FIRST, data = {}) => { const c = person(); const a = await c.auth.signUp({ email, password, options: { data } }); return { c, a, outcome: signupOutcome(a) }; };
+const signUp = async (email, password = FIRST, data = {}) => { if (HOOK) psql(`select public.kf_signup_pass_give('${email}', '${randomBytes(8).toString('hex')}')`); const c = person(); const a = await c.auth.signUp({ email, password, options: { data } }); return { c, a, outcome: signupOutcome(a) }; };
 const canSignIn = async (email, password) => !(await person().auth.signInWithPassword({ email, password })).error;
 const refreshes = async (session) => !(await person().auth.refreshSession({ refresh_token: session.refresh_token })).error;
 const accepted = async (session) => !(await person().auth.getUser(session.access_token)).error;
@@ -279,6 +286,11 @@ const staysIn = async (label, b) => {
   const s = await session(b);
   check(!!s && (await accepted(s)) && (await refreshes(s)), `${label}: the student is signed in and their session renews`);
 };
+
+if (HOOK) for (mode of ['on', 'off']) {
+  const a = await person().auth.signUp({ email: 'nopass@example.test', password: FIRST });
+  check(a.error?.status === 403 && signupOutcome(a) === 'check', `the hook is on, "Confirm email" ${mode.toUpperCase()}: no pass, no account (${a.error?.status})`);
+}
 
 // --- 1. The sign-up form's answer, both settings -------------------------------------
 console.log('\n1. what the sign-up page says');
@@ -577,5 +589,6 @@ console.log('\n4. the typo hint');
 }
 
 console.log(`\n${passed} passed, ${failures.length} failed`);
+console.log(`(human check ${HOOK ? 'ON' : 'off'})`);
 if (!failures.length) console.log('PASS: sign-up tells the truth with "Confirm email" ON and OFF, and whoever signed up first with a student\'s address is locked out while the student stays in.');
 process.exit(failures.length ? 1 : 0);

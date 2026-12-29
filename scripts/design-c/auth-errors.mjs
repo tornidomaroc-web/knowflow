@@ -36,6 +36,8 @@ export const AUTH_ERROR_FIXTURES = [
   { form: 'signup', id: 'mail-limit', status: 429, code: 'over_email_send_rate_limit', msg: 'email rate limit exceeded', key: 'emailRateLimit' },
   { form: 'signup', id: 'rate', status: 429, code: 'over_request_rate_limit', msg: 'Request rate limit reached', key: 'requestRateLimit' },
   { form: 'signup', id: 'exists', status: 422, code: 'user_already_exists', msg: 'User already registered', key: 'accountExists' },
+  // The "Before User Created" hook's refusal, as the auth server passes it on (scripts/verify-signup-check.mjs measures it).
+  { form: 'signup', id: 'check', status: 403, code: 'unknown', msg: 'signup_check_required', key: 'check', screen: false },
   { form: 'signup', id: 'network', status: 0, key: 'network' },
   { form: 'login', id: 'wrong', status: 400, code: 'invalid_credentials', msg: 'Invalid login credentials', key: 'invalidCredentials' },
   { form: 'login', id: 'unconfirmed', status: 400, code: 'email_not_confirmed', msg: 'Email not confirmed', key: 'emailNotConfirmed' },
@@ -81,6 +83,7 @@ const PAGE = { signup: 'signup', login: 'login', reset: 'reset-password' };
 
 export function authErrorScreens(add, { APP, SAFARI, DESK, DESKTOP }) {
   for (const fx of AUTH_ERROR_FIXTURES) {
+    if (fx.screen === false) continue; // drawn by signupcheck.mjs
     const authErr = { form: fx.form, id: fx.id };
     if (fx.form === 'reset') add(`auth-reset-${fx.id}-web`, PAGE.reset, {}, SAFARI, { authErr });
     else add(`auth-${fx.form}-${fx.id}-app`, PAGE[fx.form], {}, APP, { authErr });

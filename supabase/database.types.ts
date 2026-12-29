@@ -570,6 +570,24 @@ export type Database = {
           },
         ]
       }
+      signup_passes: {
+        Row: {
+          email_hash: string | null
+          expires_at: string
+          token_hash: string
+        }
+        Insert: {
+          email_hash?: string | null
+          expires_at: string
+          token_hash: string
+        }
+        Update: {
+          email_hash?: string | null
+          expires_at?: string
+          token_hash?: string
+        }
+        Relationships: []
+      }
       study_events: {
         Row: {
           id: string
@@ -709,6 +727,11 @@ export type Database = {
       }
       has_unresolved_deletion_orphan: { Args: never; Returns: boolean }
       increment_usage: { Args: { p_kind: string }; Returns: number }
+      kf_signup_pass_give: {
+        Args: { p_email: string; p_token: string }
+        Returns: boolean
+      }
+      kf_signup_pass_hook: { Args: { event: Json }; Returns: Json }
       match_chunks: {
         Args: {
           match_count?: number

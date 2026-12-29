@@ -87,7 +87,7 @@ export async function suAct(tab, job, side) {
     document.querySelector('form button[type="submit"]').click();
   }, kind);
   if (side === 'after') {
-    const want = kind === 'hint' ? '[data-kf-email-hint]' : kind === 'exists' ? '[data-kf-account-exists]' : 'form .border-accent-border, form [role="status"], form .bg-accent-subtle, form .bg-primary-subtle';
+    const want = kind === 'hint' ? '[data-kf-email-hint]' : kind === 'exists' ? '[data-kf-account-exists]' : 'form .border-primary-border p + p';
     await tab.waitForSelector(want, { timeout: 15000 });
   } else await new Promise((r) => setTimeout(r, 1500));
   return { act: `su-${kind}` };

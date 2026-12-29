@@ -259,6 +259,8 @@ export const en = {
     name: "Full Name",
     createBtn: "Create Account",
     creating: "Creating...",
+    // Above Turnstile's box, on the rare sign-up that needs a tick (components/auth/HumanCheck.tsx).
+    checkBox: "Tick the box to continue.",
     checkInboxTitle: "Check your inbox",
     checkInboxBody: "We sent a confirmation link to your email address. Open it to activate your account.",
     checkInboxApp: "After confirming, come back to the app and sign in.",
@@ -295,6 +297,8 @@ export const en = {
       accountExists: "This email already has an account.",
       emailRateLimit: "Could not send the email. Try again in a few minutes.",
       requestRateLimit: "Too many attempts. Try again in a few minutes.",
+      check: "The security check did not finish. Try again.",
+      checkBlocked: "The security check could not load. Try another network.",
       network: "Could not connect. Check your internet.",
       generic: "Something went wrong. Try again."
     }
