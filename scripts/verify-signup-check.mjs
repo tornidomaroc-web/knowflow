@@ -483,6 +483,8 @@ out('\n5. only on /signup, and the approved words');
   for (const [l, d] of [['en', en], ['ar', ar]]) check(JSON.stringify([d.auth.errors.check, d.auth.errors.checkBlocked, d.auth.checkBox].map(md5)) === JSON.stringify(WANT[l]), `${l}: the three strings are the approved ones`);
   const li = /<li><p>(<strong>Cloudflare<\/strong>.*?)<\/p><\/li>/.exec(read('src/app/[locale]/(site)/privacy/page.tsx'))?.[1] ?? '';
   check(md5(li.replace(/<[^>]+>/g, '')) === 'd376b7b04275193d047991d59b4ef79a' && li.includes('href="https://www.cloudflare.com/turnstile-privacy-policy/"'), '/privacy: the approved line, with Cloudflare\'s addendum linked');
+  const rule = /We require each of them[^<.]*\./.exec(read('src/app/[locale]/(site)/privacy/page.tsx'))?.[0] ?? '';
+  check(md5(rule) === 'e408a4c437eb26c339cba1188bf533da', '/privacy: the approved sentence above the list makes room for what an item says');
   // A build with no site key: nothing at all.
   const { spawnSync } = await import('node:child_process');
   const e = { ...process.env, KF_CHECK_PLANT: '' }; delete e.NEXT_PUBLIC_TURNSTILE_SITE_KEY;

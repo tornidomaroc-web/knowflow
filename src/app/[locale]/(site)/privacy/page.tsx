@@ -30,7 +30,7 @@ export default async function PrivacyPage({ params }: { params: Promise<{ locale
         <p className="mb-6">We use what we collect to run KnowFlow: to store your materials, to answer your questions from them, to generate summaries and quizzes, and to count your usage against <PlatformText web="the limits of your plan" app="your account's limits" />. We do not sell your personal data or the content of your materials, and we do not use them for advertising.</p>
 
         <h2 className="text-2xl font-semibold mt-8 mb-4 text-foreground">Who We Share It With</h2>
-        <p className="mb-6">KnowFlow is built on services run by other companies. Each one is used only to provide the part of KnowFlow described here. We do not authorise any of them to use your content for their own purposes, and none of them pays us for your data. We require each of them to protect your data to the standard this policy describes and to use it only to provide their service to us.</p>
+        <p className="mb-6">KnowFlow is built on services run by other companies. Each one is used only to provide the part of KnowFlow described here. We do not authorise any of them to use your content for their own purposes, and none of them pays us for your data. We require each of them to protect your data to the standard this policy describes and to use it only to provide their service to us, except where an item below says otherwise.</p>
         <ul className="mb-6 space-y-3 list-disc ps-6">
           <li><strong>Supabase</strong> stores your account, the files you upload, your materials, your conversations and your quizzes.</li>
           <li><strong>Anthropic</strong> generates your summaries, your quizzes, and the answers to your questions.</li>

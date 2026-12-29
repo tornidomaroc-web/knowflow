@@ -27,3 +27,9 @@ English (`src/lib/i18n/locales/en.ts`):
 Not a dictionary key: `/privacy` (English only), a new line after Vercel, md5 `d376b7b04275193d047991d59b4ef79a` (text without markup); "Turnstile privacy addendum" links to https://www.cloudflare.com/turnstile-privacy-policy/:
 
 > Cloudflare checks that a person, not a program, is creating an account with an email address. It receives your IP address and technical details of your browser, and also uses them to improve this check (Turnstile privacy addendum). KnowFlow does not send it your name or your email address.
+
+**APPROVED by the owner 2026-12-29 12:15**, also not a dictionary key: on `/privacy` (English only), the last sentence of the paragraph above the list of companies, which the Cloudflare line would otherwise contradict. md5 `e408a4c437eb26c339cba1188bf533da` (the whole sentence):
+
+> We require each of them to protect your data to the standard this policy describes and to use it only to provide their service to us, except where an item below says otherwise.
+
+It replaces "We require each of them to protect your data to the standard this policy describes and to use it only to provide their service to us."
