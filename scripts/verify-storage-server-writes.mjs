@@ -63,6 +63,7 @@ import { pathToFileURL, fileURLToPath } from 'node:url';
 import { dirname, resolve as resolvePath, relative } from 'node:path';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { installTsxHooks } from './lib/tsx-hooks.mjs';
+import { FREE_CEILING_OPEN } from './lib/free-ceiling-stub.mjs';
 
 const ROOT = resolvePath(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => readFileSync(resolvePath(ROOT, p), 'utf8').replace(/\r\n/g, '\n');
@@ -334,6 +335,7 @@ export function after() {}`,
   '@/lib/limits-server': `export async function checkKBLimit() { return { allowed: true, limit: 99, tier: 'free' }; } export async function checkDocumentLimit(kbId) { globalThis.__ss.docLimitArgs.push(kbId); return { allowed: true, limit: 99, tier: 'free' }; }`,
   // Section 4b drives /api/ingest itself; its day's counter is not what is proved there.
   '@/lib/rate-limit': `export async function enforceUploadLimit() { return { allowed: true }; }`,
+  '@/lib/free-ceiling-server': FREE_CEILING_OPEN,
   '@/lib/entitlement': `export async function getEntitlement() { return { tier: 'free' }; }`,
 });
 
@@ -389,7 +391,7 @@ const serviceUploads = () => db.events.filter((e) => e.startsWith('service-uploa
 
 async function ingest(kbId, name = 'ملخص الفصل 3.pdf', locale = 'ar') {
   const file = new File(['%PDF-1.4 proof'], name, { type: 'application/pdf' });
-  const res = await ingestMaterial({ supabase: sessionClient(), user: db.user, kbId, file, fileType: 'pdf', safeLocale: locale, trace: { forwarded: false } });
+  const res = await ingestMaterial({ supabase: sessionClient(), user: db.user, kbId, file, fileType: 'pdf', safeLocale: locale, trace: { forwarded: false }, hold: { add() {} } });
   return { status: res.status, body: await res.json(), file };
 }
 

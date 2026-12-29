@@ -87,6 +87,7 @@ const INTENDED = {
   chunks:                   { anon: 'r',    authenticated: 'rawd', service_role: 'rawd' },
   conversations:            { anon: 'r',    authenticated: 'raw',  service_role: 'rawd' }, // 20261205 PART B: DELETE revoked (big item 6b, V3)
   documents:                { anon: 'r',    authenticated: 'raw',  service_role: 'rawd' }, // 20261206: DELETE revoked (6b follow-up, V2)
+  free_ai_pool:             { anon: '',     authenticated: '',     service_role: '' },     // 20261229, the Free daily ceiling: nobody, only its two functions
   iap_events:               { anon: '',     authenticated: '',     service_role: 'ra' },   // 20261220, the paywall's events: no student reads or writes
   knowledge_bases:          { anon: 'r',    authenticated: 'ra',   service_role: 'rawd' }, // 20261203: UPDATE only on (name, icon), COLUMN_UPDATE below; 20261205 PART B: DELETE revoked (6b, V1)
   messages:                 { anon: 'r',    authenticated: 'raw',  service_role: 'rawd' }, // 20261205 PART B: DELETE revoked
@@ -120,6 +121,7 @@ const POLICIES = {
   chunks: ['Users can delete own chunks', 'Users can insert own chunks', 'Users can read own chunks'],
   conversations: ['Users can manage own conversations'],
   documents: ['Users can manage own documents'],
+  free_ai_pool: [],
   iap_events: [],
   knowledge_bases: ['Users can manage own KBs'],
   messages: ['Users can manage own messages'],
@@ -367,7 +369,7 @@ await refused('A DELETEs study_events', () => asA.from('study_events').delete().
 await refused('A INSERTs into account_deletion_orphans (20260904)', () => asA.from('account_deletion_orphans').insert({}));
 await refused('A INSERTs into subscriptions (20261004)', () => asA.from('subscriptions').insert({ user_id: A, status: 'active' }));
 const probeRow = {
-  account_deletion_orphans: {}, ai_consent_events: { user_id: A, event: 'agreed', source: 'ask' }, ai_spend: { user_id: A, kind: 'answer', usd: 0 }, apple_subscriptions: { user_id: A, status: 'active' }, chunks: { chunk_index: 0, content: 'x' }, conversations: { user_id: A }, documents: { filename: 'x' }, iap_events: { user_id: A, event: 'paywall_opened' },
+  account_deletion_orphans: {}, ai_consent_events: { user_id: A, event: 'agreed', source: 'ask' }, ai_spend: { user_id: A, kind: 'answer', usd: 0 }, apple_subscriptions: { user_id: A, status: 'active' }, chunks: { chunk_index: 0, content: 'x' }, conversations: { user_id: A }, documents: { filename: 'x' }, free_ai_pool: { day: '2026-12-29', young: false, held_usd: 0.01 }, iap_events: { user_id: A, event: 'paywall_opened' },
   knowledge_bases: { user_id: A, name: 'x' }, messages: { role: 'user', content: 'x' }, profiles: { id: A, email: 'x@example.invalid' },
   quiz_items: { question: 'x', options: ['a'], correct_index: 0, position: 0 }, quiz_mistakes: { user_id: A, quiz_item_id: A, due_on: '2026-12-02' }, quizzes: {}, study_events: { user_id: A, kind: 'quiz_submitted' },
   subscriptions: { user_id: A, status: 'active' }, usage_counters: { user_id: A }, waitlist: { email: 'anon@example.invalid' },

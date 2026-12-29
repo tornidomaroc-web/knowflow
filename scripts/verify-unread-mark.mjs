@@ -20,6 +20,7 @@ import { registerHooks } from 'node:module';
 import { existsSync, readFileSync } from 'node:fs';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
+import { FREE_CEILING_OPEN_URL } from './lib/free-ceiling-stub.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => readFileSync(resolve(ROOT, p), 'utf8');
@@ -63,6 +64,7 @@ const plant = process.env.KF_UNREAD_PLANT;
 const withTs = (b) => (existsSync(b + '.ts') ? b + '.ts' : /\.[a-z]+$/i.test(b) ? b : resolve(b, 'index.ts'));
 registerHooks({
   resolve(spec, ctx, next) {
+    if (spec === '@/lib/free-ceiling-server') return { url: FREE_CEILING_OPEN_URL, shortCircuit: true };
     if (STUBS[spec] !== undefined) return { url: 'data:text/javascript,' + encodeURIComponent(STUBS[spec]), shortCircuit: true };
     if (spec.startsWith('@/')) return { url: pathToFileURL(withTs(resolve(ROOT, 'src', spec.slice(2)))).href, shortCircuit: true };
     if (spec.startsWith('.') && ctx.parentURL?.includes('/src/')) return { url: pathToFileURL(withTs(resolve(dirname(fileURLToPath(ctx.parentURL)), spec))).href, shortCircuit: true };

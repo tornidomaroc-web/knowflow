@@ -57,6 +57,7 @@ import { dirname, resolve as resolvePath } from 'node:path';
 import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { installTsxHooks } from './lib/tsx-hooks.mjs';
+import { FREE_CEILING_OPEN } from './lib/free-ceiling-stub.mjs';
 
 const ROOT = resolvePath(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => (existsSync(resolvePath(ROOT, p)) ? readFileSync(resolvePath(ROOT, p), 'utf8') : '');
@@ -217,6 +218,7 @@ installTsxHooks(ROOT, {
   '@/lib/supabase/server': SESSION_STUB,
   '@supabase/supabase-js': SERVICE_STUB,
   '@anthropic-ai/sdk': ANTHROPIC_STUB,
+  '@/lib/free-ceiling-server': FREE_CEILING_OPEN,
   '@/lib/entitlement': `export async function getEntitlement() { return { tier: 'pro' }; }`,
   '@/lib/limits-server': `export async function checkDocumentLimit() { return { allowed: true, limit: 100, tier: 'pro' }; } export async function checkKBLimit() { return { allowed: true, limit: 50, tier: 'pro' }; }`,
   '@/lib/study-events': `export async function recordStudyEvent() {}`,

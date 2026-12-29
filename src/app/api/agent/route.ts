@@ -12,6 +12,8 @@ import { AI_CONSENT_REFUSAL, aiConsentRefusalMessage, hasAiConsent } from '@/lib
 import { embedQuery } from '@/lib/ingestion';
 import { modelUsd, queryEmbedSpend } from '@/lib/ai-allowance';
 import { checkAiAllowance, recordAiSpend } from '@/lib/ai-allowance-server';
+import { PASSAGE_BYTES, PASSAGE_NAME_BYTES, cutBytes, questionHoldUsd } from '@/lib/free-ceiling';
+import { NO_HOLD, openFreeHold } from '@/lib/free-ceiling-server';
 import { recordStudyEvent } from '@/lib/study-events';
 import { SYSTEM_INSTRUCTIONS, buildContextBlock, buildUserTurn } from '@/lib/answer-prompt';
 import { knownPages, type KnownPages, type PageKind } from '@/lib/citation-pages';
@@ -151,6 +153,10 @@ async function handlePOST(request: Request) {
   // Set once the question is counted: gives its place back, at most once, when
   // it ends with no answer for a reason of ours (question-count-server.ts).
   let notAnswered = async () => {};
+  // The Free daily ceiling: what this question set aside. Settled when the
+  // stream ends, or here when no stream was handed over.
+  let hold = NO_HOLD;
+  let streaming = false;
   try {
     const { message, kb_id, conversation_id, locale } = await request.json();
     // Whitelisted server-side, exactly as /api/summarize does (register #27):
@@ -230,6 +236,17 @@ async function handlePOST(request: Request) {
       return new Response(allowance.error, { status: allowance.status, headers });
     }
 
+    // The daily ceiling of every Free account together (src/lib/free-ceiling.ts),
+    // before the counter too: a refused question is not one of the day's questions.
+    const ceiling = await openFreeHold(user.id, allowance.tier, safeLocale, platformFromRequest(request), questionHoldUsd(ANSWER_MODEL, message, !!conversation_id, MAX_ANSWER_TOKENS));
+    if (!ceiling.allowed) {
+      return new Response(ceiling.error, {
+        status: ceiling.status,
+        headers: { 'Content-Type': 'text/plain', ...(ceiling.code ? { 'X-KF-Refusal': ceiling.code } : {}) },
+      });
+    }
+    hold = ceiling.hold;
+
     // B7 cost guard: burst + daily query cap, in front of the expensive
     // embed/retrieve/Claude work. Returned as text/plain (not JSON) so the
     // streaming client renders the message cleanly while the status is a real 429.
@@ -265,6 +282,7 @@ async function handlePOST(request: Request) {
         const queryEmbedding = await embedQuery(message, (t) => { voyageTokens = t; });
         // Voyage was paid: record it now, whatever retrieval does next.
         const embedSpend = queryEmbedSpend(voyageTokens, message);
+        hold.add(embedSpend.usd);
         // The record and the match need nothing from each other: started together.
         const [, { data, error }] = await Promise.all([
           recordAiSpend(user.id, 'query_embed', embedSpend.usd, embedSpend.estimated),
@@ -345,7 +363,8 @@ async function handlePOST(request: Request) {
     }));
 
     // G2: "[1] (file, p. 12)" when the page is known, "[1] (file)" as before when not.
-    const contextBlock = buildContextBlock(paged);
+    // Cut to what the Free ceiling's hold allows; no passage the service made is that long.
+    const contextBlock = buildContextBlock(paged.map((c) => ({ ...c, content: cutBytes(c.content, PASSAGE_BYTES), filename: cutBytes(c.filename, PASSAGE_NAME_BYTES) })));
 
     if (convoId) {
       const msgs = historyResult?.data;
@@ -417,17 +436,18 @@ async function handlePOST(request: Request) {
 
     const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY || '' });
 
-    const stream = await anthropic.messages.create({
+    const stream = await hold.paid(anthropic.messages.create({
       model: ANSWER_MODEL,
       max_tokens: MAX_ANSWER_TOKENS,
       system: SYSTEM_INSTRUCTIONS,
       messages: [...history, { role: 'user', content: userTurn }],
       stream: true,
-    });
+    }));
 
     const encoder = new TextEncoder();
     const citationsHeader = Buffer.from(JSON.stringify(citations)).toString('base64');
 
+    streaming = true;
     const readable = new ReadableStream({
       async start(controller) {
         // A student who left is not a failed answer. Where the host passes the
@@ -588,12 +608,17 @@ ${line}` : line);
             stop_details: { category: refusalCategory },
             usage: { output_tokens: outputTokens },
           });
-          await recordAiSpend(user.id, 'answer', billed ? modelUsd(ANSWER_MODEL, {
+          const answerUsd = billed ? modelUsd(ANSWER_MODEL, {
             input_tokens: inputTokens,
             output_tokens: outputTokens,
             cache_read_tokens: cacheReadTokens,
             cache_write_tokens: cacheWriteTokens,
-          }) : 0);
+          }) : 0;
+          hold.add(answerUsd);
+          // It broke before its end: what it had written is billed but not
+          // reported, so the ceiling keeps the hold. The ledger is unchanged.
+          if (stopReason === null) hold.keep();
+          await Promise.all([recordAiSpend(user.id, 'answer', answerUsd), hold.close()]);
           // Before the close: after it the host may freeze the function.
           if (!answered) await notAnswered();
           try { controller.close(); } catch { /* the reader is gone */ }
@@ -612,6 +637,8 @@ ${line}` : line);
     console.error('Agent API error:', error);
     await notAnswered();
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
+  } finally {
+    if (!streaming) await hold.close();
   }
 }
 

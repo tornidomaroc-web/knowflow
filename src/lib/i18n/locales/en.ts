@@ -721,6 +721,14 @@ export const en = {
       allowButton: "Allow",
       withdrawFailed: "That did not work and nothing was changed. You can try again."
     },
+    // The daily ceiling of every Free account together (src/lib/free-ceiling.ts).
+    // The approved reset clause follows it ("It resets in about 5 hours.").
+    // `web` names the plan and is never sent to the app, which gets `app` (Apple
+    // 3.1.3(f)). Approved by the owner 2026-12-29: docs/copy/ARABIC_STRINGS_app_v28.md.
+    freeDay: {
+      web: "The Free plan has reached today's limit.",
+      app: "Accounts like yours have reached today's limit."
+    },
     // The AI allowance (src/lib/ai-allowance.ts): the refusal every AI route
     // sends once the account's spend in the last 30 days reaches its ceiling.
     // DRAFT until the owner approves docs/copy-drafts/ai_monthly_allowance.md.

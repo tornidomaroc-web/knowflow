@@ -9,6 +9,8 @@ import { platformFromRequest } from '@/lib/platform';
 import { AI_CONSENT_REFUSAL, aiConsentRefusalMessage, hasAiConsent, PAGE_READ_CONSENT_VERSION } from '@/lib/ai-consent';
 import { subjectMaterialsMessage, TEMPORARILY_UNAVAILABLE, uploadRefusalMessage } from '@/lib/limit-messages';
 import { checkAiAllowance } from '@/lib/ai-allowance-server';
+import { pagesHoldUsd } from '@/lib/free-ceiling';
+import { NO_HOLD, openFreeHold } from '@/lib/free-ceiling-server';
 import { ingestMaterial, todaysKeptUploads, type IngestTrace } from '@/lib/ingest-material';
 import { renamedFilename, renameRefused } from '@/lib/material-name';
 import { isOverUploadLimit } from '@/lib/upload-limits';
@@ -97,6 +99,8 @@ async function handlePOST(request: Request) {
   let photos: PhotoOutcome[] | undefined;
   // Camera first: takes away the subject this request made, if nothing was saved into it.
   let undoSubject: (() => Promise<void>) | null = null;
+  // The Free daily ceiling: what these pages set aside, settled in `finally`.
+  let hold = NO_HOLD;
   try {
     const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
     const b: Record<string, unknown> = body && typeof body === 'object' ? body : {};
@@ -227,6 +231,17 @@ async function handlePOST(request: Request) {
       );
     }
 
+    // The daily ceiling of every Free account together (src/lib/free-ceiling.ts):
+    // the reads and the embedding of their text, before the counter too.
+    const ceiling = await openFreeHold(user.id, allowance.tier, safeLocale, platformFromRequest(request), pagesHoldUsd(owned.length));
+    if (!ceiling.allowed) {
+      return NextResponse.json(
+        { success: false, error: ceiling.error, code: ceiling.code },
+        { status: ceiling.status }
+      );
+    }
+    hold = ceiling.hold;
+
     // One batch is one upload: it becomes one material.
     const limit = await enforceUploadLimit(user.id, safeLocale, platformFromRequest(request), () => todaysKeptUploads(supabase));
     if (!limit.allowed) {
@@ -241,6 +256,7 @@ async function handlePOST(request: Request) {
       folder: batch.folder as string,
       names: batch.names as string[],
       keys: owned,
+      hold,
     });
     removed = result.photosRemoved;
     photos = result.outcomes;
@@ -297,6 +313,7 @@ async function handlePOST(request: Request) {
       safeLocale,
       trace,
       signal: AbortSignal.timeout(Math.max(1000, left)),
+      hold,
     });
     const answer = (await ingested.json().catch(() => ({}))) as Record<string, unknown>;
     return NextResponse.json({ ...answer, photos }, { status: ingested.status });
@@ -311,6 +328,7 @@ async function handlePOST(request: Request) {
       { status: 500 }
     );
   } finally {
+    await hold.close();
     if (owned.length > 0 && !removed) await removePagePhotos(owned);
     // Nothing was handed to the ingestion service, so nothing was saved: the
     // claim goes (after the photos), and asking again is answered 410.

@@ -359,7 +359,8 @@ if (PT && DCI && PW && i18n) {
   const lm2 = await load('src/lib/limit-messages.ts');
   const al2 = await load('src/lib/ai-allowance.ts');
   const rl2 = await load('src/lib/rate-limit.ts');
-  if (lm2 && al2 && rl2) {
+  const fc2 = await load('src/lib/free-ceiling.ts');
+  if (lm2 && al2 && rl2 && fc2) {
     const now = new Date('2026-11-18T19:00:00Z');
     const drift = [];
     for (const locale of ['ar', 'en']) {
@@ -368,8 +369,9 @@ if (PT && DCI && PW && i18n) {
         if (DCI.REFUSALS[locale][platform][kind] !== live) drift.push(`${locale}.${platform}.${kind}`);
       }
       if (DCI.REFUSALS[locale].allowance !== al2.aiAllowanceRefusalMessage(locale)) drift.push(`${locale}.allowance`);
+      for (const platform of ['native', 'web']) if (DCI.REFUSALS[locale].ceiling[platform] !== fc2.freeCeilingMessage(locale, platform, now)) drift.push(`${locale}.ceiling.${platform}`);
     }
-    check(drift.length === 0, `design-c's refusal sentences equal dailyLimitMessage / aiAllowanceRefusalMessage (18 of them)${drift.length ? `; drifted: ${drift.join(', ')}` : ''}`);
+    check(drift.length === 0, `design-c's refusal sentences equal dailyLimitMessage / aiAllowanceRefusalMessage / freeCeilingMessage (22 of them)${drift.length ? `; drifted: ${drift.join(', ')}` : ''}`);
   }
 }
 
@@ -518,7 +520,7 @@ section('9. The refusals Pro lifts carry a code, and each surface reads it');
   for (const r of ['ingest', 'page-read', 'quiz/generate', 'summarize']) check(/NextResponse\.json\(\{ error: limit\.error, code: limit\.code \}, \{ status: limit\.status \}\)/.test(read(`src/app/api/${r}/route.ts`)), `/api/${r} sends the limiter's code beside its message`);
   check(/'X-KF-Refusal': limit\.code/.test(read('src/app/api/agent/route.ts')), '/api/agent sends it as X-KF-Refusal (its refusal is text/plain)');
   const po = read('src/components/iap/ProOffer.tsx');
-  check(/OFFER_REFUSALS: readonly string\[\] = \['daily-limit', 'ai-allowance-used'\]/.test(po), 'the offer follows daily-limit and ai-allowance-used only');
+  check(/OFFER_REFUSALS: readonly string\[\] = \['daily-limit', 'ai-allowance-used', 'free-day-full'\]/.test(po), 'the offer follows daily-limit, ai-allowance-used and free-day-full only');
   const al = read('src/lib/ai-allowance.ts');
   check(/AI_ALLOWANCE_REFUSAL = 'ai-allowance-used'/.test(al), 'ai-allowance-used is the allowance\'s own code');
   // Every button names its screen (`from`, the paywall's events). Ask and the

@@ -1,6 +1,6 @@
 # Arabic copy, public v12: sign-up with confirm-email on and off
 
-**PROPOSED 2026-12-29, awaiting the owner's review. No merge before approval.** Two new keys, five shortened ones. Every sentence is true with Supabase's "Confirm email" ON and OFF, so the setting can be changed with no deploy (`scripts/verify-signup-confirm.mjs` measures both). `scripts/verify-arabic-copy.mjs` asserts the rows and the English bullets.
+**APPROVED by the owner 2026-12-29** (04:55), with the `/privacy` line below. Two new keys, five shortened ones. Every sentence is true with Supabase's "Confirm email" ON and OFF, so the setting can be changed with no deploy (`scripts/verify-signup-confirm.mjs` measures both). `scripts/verify-arabic-copy.mjs` asserts the rows and the English bullets.
 
 Where: sign-up (the two new keys and the line at the foot of the form), sign-in after a dead confirmation link or with an address never confirmed, and the notice on the dashboard once Google or Apple took over an account whose address was never confirmed.
 

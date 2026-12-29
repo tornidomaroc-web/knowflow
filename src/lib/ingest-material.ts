@@ -28,6 +28,7 @@ import { isContentCapRefusal } from '@/lib/ingest-content-caps';
 import { recordStudyEvent } from '@/lib/study-events';
 import { reportedTokens, uploadEmbedSpend, voyageUsd } from '@/lib/ai-allowance';
 import { recordAiSpend } from '@/lib/ai-allowance-server';
+import type { FreeHold } from '@/lib/free-ceiling-server';
 import { documentStorageKey } from '@/lib/storage-key';
 import { removeOwnDocumentFile, storeOwnDocumentFile } from '@/lib/document-storage-server';
 import type { FileType } from '@/types';
@@ -144,8 +145,10 @@ export async function ingestMaterial(input: {
    * final status itself.
    */
   signal?: AbortSignal;
+  /** The Free daily ceiling's hold for this request; what Voyage billed is added to it (src/lib/free-ceiling-server.ts). The route closes it. */
+  hold: FreeHold;
 }): Promise<Response> {
-  const { supabase, user, kbId, file, safeLocale, trace } = input;
+  const { supabase, user, kbId, file, safeLocale, trace, hold } = input;
   const ext = input.fileType;
 
   // #110: ONE STORED FILE PER DOCUMENT. The id is minted here rather than by
@@ -296,6 +299,10 @@ export async function ingestMaterial(input: {
   pyFormData.append('document_id', docRecord.id);
   pyFormData.append('kb_id', kbId);
 
+  // The service has the file and its answer never came, or says nothing of the
+  // cost: it may have paid Voyage. The Free ceiling counts the ledger's own
+  // estimate (one token a byte); the account's ledger records nothing.
+  const maybePaid = () => hold.add(uploadEmbedSpend(null, 1, file.size).usd);
   let pyResponse: Response;
   trace.forwarded = true;
   try {
@@ -318,6 +325,9 @@ export async function ingestMaterial(input: {
     // row. Either way the document stops lying about its state.
     const reason = fetchErr instanceof Error ? fetchErr.message : String(fetchErr);
     console.error('Ingestion service unreachable:', reason);
+    // Never connected: nothing was sent, so nothing was paid.
+    const cause = (fetchErr as { cause?: { code?: string } } | null)?.cause?.code;
+    if (!['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'UND_ERR_CONNECT_TIMEOUT'].includes(cause ?? '')) maybePaid();
     await failIfStillProcessing(`ingestion service unreachable: ${reason.slice(0, 500)}`);
     return NextResponse.json(
       { success: false, error: uploadRefusalMessage(safeLocale, 'unconfirmed') },
@@ -374,10 +384,15 @@ export async function ingestMaterial(input: {
     // still paid, and the service sends Voyage's count with its 500. Only a
     // reported count is recorded here: an unknown failure is not estimated.
     try {
-      const failedTokens = reportedTokens((JSON.parse(detail) as { voyage_tokens?: unknown }).voyage_tokens);
-      if (failedTokens) await recordAiSpend(user.id, 'upload_embed', voyageUsd(failedTokens));
+      const reported = (JSON.parse(detail) as { voyage_tokens?: unknown }).voyage_tokens;
+      const failedTokens = reportedTokens(reported);
+      if (reported === null) maybePaid();
+      if (failedTokens) {
+        hold.add(voyageUsd(failedTokens));
+        await recordAiSpend(user.id, 'upload_embed', voyageUsd(failedTokens));
+      }
     } catch {
-      // Not JSON: nothing reported, nothing to record.
+      // Not JSON: a proxy's answer, the service is down. Nothing reported, nothing to record.
     }
     return NextResponse.json(
       { success: false, error: uploadRefusalMessage(safeLocale, 'unconfirmed') },
@@ -401,7 +416,10 @@ export async function ingestMaterial(input: {
   // ack check, because the embedding was paid either way.
   if (typeof ack.chunk_count === 'number') {
     const spend = uploadEmbedSpend(ack.voyage_tokens, ack.chunk_count, file.size);
+    hold.add(spend.usd);
     await recordAiSpend(user.id, 'upload_embed', spend.usd, spend.estimated);
+  } else {
+    maybePaid();
   }
   if (ack.status !== 'ready' || typeof ack.chunk_count !== 'number') {
     const shape = JSON.stringify(ack).slice(0, 500);

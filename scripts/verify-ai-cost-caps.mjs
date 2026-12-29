@@ -37,6 +37,7 @@ import { registerHooks } from 'node:module';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { dirname, resolve as resolvePath } from 'node:path';
 import { existsSync, readFileSync } from 'node:fs';
+import { FREE_CEILING_OPEN_URL } from './lib/free-ceiling-stub.mjs';
 
 const ROOT = resolvePath(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => readFileSync(resolvePath(ROOT, p), 'utf8');
@@ -117,6 +118,7 @@ const withTs = (base) => {
 
 registerHooks({
   resolve(spec, ctx, next) {
+    if (spec === '@/lib/free-ceiling-server') return { url: FREE_CEILING_OPEN_URL, shortCircuit: true };
     // The AI allowance is proved by scripts/verify-ai-allowance.mjs; here it always allows and records nothing.
     // Giving a question back is proved by scripts/verify-question-count.mjs; here it does nothing.
     if (spec === '@/lib/question-count-server') return { url: inline("export async function giveBackQuestion() { return true; } export function usageDay() { return 'day'; }"), shortCircuit: true };

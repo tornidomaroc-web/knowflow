@@ -47,6 +47,7 @@ import { registerHooks } from 'node:module';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { dirname, resolve as resolvePath } from 'node:path';
 import { existsSync, readFileSync } from 'node:fs';
+import { FREE_CEILING_OPEN_URL } from './lib/free-ceiling-stub.mjs';
 
 const ROOT = resolvePath(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => (existsSync(resolvePath(ROOT, p)) ? readFileSync(resolvePath(ROOT, p), 'utf8') : '');
@@ -159,6 +160,7 @@ const withTs = (base) => {
 };
 registerHooks({
   resolve(spec, ctx, next) {
+    if (spec === '@/lib/free-ceiling-server') return { url: FREE_CEILING_OPEN_URL, shortCircuit: true };
     if (spec === 'next/server') return { url: inline(NEXT_SERVER), shortCircuit: true };
     if (spec === '@anthropic-ai/sdk') return { url: inline(ANTHROPIC_STUB), shortCircuit: true };
     if (spec === '@supabase/supabase-js') return { url: inline(SERVICE_STUB), shortCircuit: true };
@@ -353,7 +355,7 @@ realLog('4. /api/quiz/generate and /api/ingest, in order');
   check('...and in it: storage and the service, then the spend', o === null, o ?? '');
   check('ingest: the spend is Voyage\'s reported tokens, else the estimate', /uploadEmbedSpend\(ack\.voyage_tokens, ack\.chunk_count, file\.size\)/.test(ingest));
   check('ingest: a failed ingestion that reports Voyage tokens is still recorded, inside the failure branch',
-    /if \(!pyResponse\.ok\) \{[\s\S]*?reportedTokens\(\(JSON\.parse\(detail\)[\s\S]{0,200}recordAiSpend\(user\.id, 'upload_embed', voyageUsd\(failedTokens\)\)[\s\S]{0,300}uploadRefusalMessage\(safeLocale, 'unconfirmed'\)/.test(ingest));
+    /if \(!pyResponse\.ok\) \{[\s\S]*?\(JSON\.parse\(detail\)[\s\S]{0,60}\.voyage_tokens;\s+const failedTokens = reportedTokens\(reported\);[\s\S]{0,160}recordAiSpend\(user\.id, 'upload_embed', voyageUsd\(failedTokens\)\)[\s\S]{0,300}uploadRefusalMessage\(safeLocale, 'unconfirmed'\)/.test(ingest));
   const agent = read('src/app/api/agent/route.ts');
   o = order(agent, ['hasAiConsent(user)', 'checkAiAllowance(user.id', "enforceLimit(user.id, 'query'", 'embedQuery(message', 'anthropic.messages.create(']);
   check('agent: consent, allowance, daily counter, embedding, model', o === null, o ?? '');

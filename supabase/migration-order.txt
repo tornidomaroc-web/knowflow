@@ -222,3 +222,10 @@
 # scripts/verify-subject-limit.mjs). Applied to production by hand BEFORE the
 # merge, with the owner's yes, after the PRE-CHECK.
 20261221_subject_limit.sql  apply
+# 20261229_free_daily_ceiling: the daily ceiling on AI spend for every Free
+# account together (src/lib/free-ceiling.ts). One table no role may read or
+# write, and two SECURITY DEFINER functions only service_role may execute:
+# free_ai_reserve (one transaction lock, the account's age from auth.users) and
+# free_ai_settle. Proved by scripts/verify-free-ceiling-db.mjs. Applied to
+# production by hand BEFORE the merge: without it every Free AI call is refused.
+20261229_free_daily_ceiling.sql  apply

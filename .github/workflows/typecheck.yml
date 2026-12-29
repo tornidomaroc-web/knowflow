@@ -834,6 +834,23 @@ jobs:
       - name: Verify the monthly AI allowance refuses before any provider call and records what was billed
         run: node --experimental-strip-types scripts/verify-ai-allowance.mjs
 
+      # The Free daily ceiling: 10 USD a UTC day for every Free account, 6 of it
+      # for accounts under 7 days old. The five real AI routes: a full pool
+      # refuses before anything is counted or sent, a missing one too, Pro never
+      # asks. The planted runs (the ceiling open; holds never settled; the app
+      # taken for the web) MUST fail.
+      # Its SQL is the free-ceiling-db job.
+      - name: Verify the Free ceiling proof fails when the ceiling is open, its holds are kept, or the app is taken for the web
+        run: |
+          for p in open keep web; do
+            if KF_CEILING_ROUTE_PLANT=$p node --experimental-strip-types scripts/verify-free-ceiling.mjs > ceiling-$p.log 2>&1; then
+              echo "KF_CEILING_ROUTE_PLANT=$p PASSED: the proof is blind to it"; cat ceiling-$p.log; exit 1
+            fi
+            grep -q 'passed,' ceiling-$p.log || { echo "KF_CEILING_ROUTE_PLANT=$p did not run"; cat ceiling-$p.log; exit 1; }
+          done
+      - name: Verify the Free daily ceiling refuses before anything is counted, and Pro never meets it
+        run: node --experimental-strip-types scripts/verify-free-ceiling.mjs
+
       # Big item 7, PR 2: every Claude call is priced on the card of the model
       # the route sent (modelUsd; an unknown id at the dearest card, Haiku 4.5
       # byte-equal to before), and a refusal on /api/agent, /api/summarize or
@@ -1279,6 +1296,43 @@ jobs:
             echo "KF_MISTAKES_PLANT=skip PASSED: the proof does not depend on the migration"; cat plant-skip.log; exit 1
           fi
           echo "KF_MISTAKES_PLANT=skip failed, as it must:"; grep -E 'FAIL|passed,|Error' plant-skip.log | head -40
+
+  # The Free daily ceiling's SQL (supabase/migrations/20261229_free_daily_ceiling.sql,
+  # applied to production BY HAND before the merge) on Supabase's postgres image
+  # with every migration, through PostgREST: 180 calls at once cannot pass a
+  # pool, young and old accounts, settling, grants. Then the planted faults,
+  # each of which must fail. Its own job, NOT required (a new check proves
+  # itself on main first).
+  free-ceiling-db:
+    needs: detect
+    if: ${{ !cancelled() && needs.detect.outputs.code != 'no' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+
+      - name: Set up Node
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: 22.23.1
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify the Free daily ceiling on real Postgres through PostgREST
+        run: node --experimental-strip-types scripts/verify-free-ceiling-db.mjs
+
+      - name: The same proof must FAIL without the migration, without its lock, and with one pool
+        run: |
+          for p in skip no-lock one-pool; do
+            if KF_CEILING_PLANT=$p node --experimental-strip-types scripts/verify-free-ceiling-db.mjs > plant-$p.log 2>&1; then
+              echo "KF_CEILING_PLANT=$p PASSED: the proof is blind to it"; cat plant-$p.log; exit 1
+            fi
+            grep -q 'passed,' plant-$p.log || { echo "KF_CEILING_PLANT=$p did not run"; cat plant-$p.log; exit 1; }
+            echo "KF_CEILING_PLANT=$p failed, as it must:"; grep -E 'FAIL|passed,' plant-$p.log | head -20
+          done
 
   # Confirm-email off, PR 1. Sign-up with Supabase's "Confirm email" ON and OFF,
   # one build for both, against the real auth server at production's version

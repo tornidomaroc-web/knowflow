@@ -9,6 +9,8 @@ import { AI_CONSENT_REFUSAL, aiConsentRefusalMessage, hasAiConsent } from '@/lib
 import { fileTooLargeMessage, subjectMaterialsMessage, uploadRefusalMessage } from '@/lib/limit-messages';
 import { isOverUploadLimit } from '@/lib/upload-limits';
 import { checkAiAllowance } from '@/lib/ai-allowance-server';
+import { uploadHoldUsd } from '@/lib/free-ceiling';
+import { NO_HOLD, openFreeHold } from '@/lib/free-ceiling-server';
 import { ingestMaterial, todaysKeptUploads, type IngestTrace } from '@/lib/ingest-material';
 import { sweepStalePagePhotos } from '@/lib/page-photo-sweep';
 import { fileExtension, isAllowedFileType, type FileType } from '@/types';
@@ -45,6 +47,8 @@ export async function POST(request: Request) {
   // `ingestMaterial`, src/lib/ingest-material.ts, as the file leaves).
   const trace: IngestTrace = { forwarded: false };
   let safeLocale: Locale = defaultLocale;
+  // The Free daily ceiling: what this upload set aside, settled in `finally`.
+  let hold = NO_HOLD;
   try {
     const formData = await request.formData();
     const file = formData.get('file') as File;
@@ -155,6 +159,17 @@ export async function POST(request: Request) {
       );
     }
 
+    // The daily ceiling of every Free account together (src/lib/free-ceiling.ts),
+    // before the counter too: a refused file is not one of the day's tries.
+    const ceiling = await openFreeHold(user.id, allowance.tier, safeLocale, platformFromRequest(request), uploadHoldUsd(ext, file.size));
+    if (!ceiling.allowed) {
+      return NextResponse.json(
+        { success: false, error: ceiling.error, code: ceiling.code },
+        { status: ceiling.status }
+      );
+    }
+    hold = ceiling.hold;
+
     // B7 cost guard: daily upload cap, in front of the expensive storage +
     // ingestion/embedding work. Placed after the per-KB document check so the
     // counter only increments for uploads that actually proceed.
@@ -174,12 +189,14 @@ export async function POST(request: Request) {
     // Everything after the gates (the stored file, the documents row, the
     // ingestion service, the Voyage spend, the study event) is the one path
     // every material takes, shared with /api/page-read.
-    return await ingestMaterial({ supabase, user, kbId, file, fileType: ext, safeLocale, trace });
+    return await ingestMaterial({ supabase, user, kbId, file, fileType: ext, safeLocale, trace, hold });
   } catch (error) {
     console.error('Ingest API error:', error);
     return NextResponse.json(
       { success: false, error: uploadRefusalMessage(safeLocale, trace.forwarded ? 'unconfirmed' : 'nothing-saved') },
       { status: 500 }
     );
+  } finally {
+    await hold.close();
   }
 }

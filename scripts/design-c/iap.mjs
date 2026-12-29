@@ -40,7 +40,7 @@
  *     text and the "App Store" isolate as two, and gap-2 between them);
  *     splitPlant() unwraps the manage button's span and must be flagged.
  *   - the "See Pro" button under a refusal Pro lifts (daily-limit,
- *     ai-allowance-used) on Ask, the summary, the quiz, the drop zone and the
+ *     ai-allowance-used, free-day-full) on Ask, the summary, the quiz, the drop zone and the
  *     camera, at shell 2 at 390 and 360: the route's 429 is answered in the
  *     page (refusalMock) and reached through the real controls (refusalAct);
  *     the camera's send is off in previews, so its refusal is a frozen view.
@@ -90,7 +90,7 @@ const PRICE_STATES = STATES.filter((s) => !['loading', 'unavailable', 'success',
  * since Pro's summaries and quizzes went to 20 a day, 2026-12-27).
  */
 export const REFUSAL_SURFACES = ['ask', 'summary', 'quiz', 'upload', 'camera'];
-export const REFUSAL_CODES = [['daily', 'daily-limit'], ['allowance', 'ai-allowance-used']];
+export const REFUSAL_CODES = [['daily', 'daily-limit'], ['allowance', 'ai-allowance-used'], ['ceiling', 'free-day-full']];
 /**
  * The way to Pro under a refusal: the dark Pro card under a day's summaries or
  * quizzes (its mark names the limit, `limit-summary`), the "See Pro" button
@@ -114,6 +114,10 @@ export const REFUSALS = {
       quiz: 'بلغت حدك اليومي من الاختبارات: 5. يتجدد الحد بعد نحو 5 ساعات. الباقة الاحترافية تتيح حدودًا أعلى.',
     },
     allowance: 'وصلت إلى حد استخدام الذكاء الاصطناعي المتاح لحسابك خلال آخر 30 يومًا. لم يُرسَل شيء. يعود الرفع والأسئلة والملخصات والاختبارات تدريجيًا كلما مضى 30 يومًا على استخدامك السابق.',
+    ceiling: {
+      native: 'بلغت الحسابات مثل حسابك حدها اليومي. يتجدد الحد بعد نحو 5 ساعات.',
+      web: 'بلغت الباقة المجانية حدها اليومي. يتجدد الحد بعد نحو 5 ساعات.',
+    },
   },
   en: {
     native: {
@@ -129,6 +133,10 @@ export const REFUSALS = {
       quiz: "You've reached today's limit of 5 quizzes. It resets in about 5 hours. Pro has higher limits.",
     },
     allowance: 'You have reached the AI use available to your account in the last 30 days. Nothing was sent. Uploading, asking, summaries and quizzes come back gradually as your earlier use passes 30 days.',
+    ceiling: {
+      native: "Accounts like yours have reached today's limit. It resets in about 5 hours.",
+      web: "The Free plan has reached today's limit. It resets in about 5 hours.",
+    },
   },
 };
 
@@ -136,7 +144,9 @@ export const REFUSALS = {
 export function refusalText(job) {
   const { surface, code } = job.s.refusal;
   const L = REFUSALS[job.locale];
-  return code === 'ai-allowance-used' ? L.allowance : L[shellOf(job.s.ua) > 0 ? 'native' : 'web'][KIND[surface]];
+  const platform = shellOf(job.s.ua) > 0 ? 'native' : 'web';
+  if (code === 'free-day-full') return L.ceiling[platform];
+  return code === 'ai-allowance-used' ? L.allowance : L[platform][KIND[surface]];
 }
 
 const REFUSAL_PATH = { ask: '/api/agent', summary: '/api/summarize', quiz: '/api/quiz/generate', upload: '/api/ingest' };
@@ -233,12 +243,15 @@ export function iapScreens(add, { APP, SAFARI, DESK, DESKTOP }, screens) {
     const q = (platform) => ({ platform, ...(surface === 'ask' ? { view: 'app' } : {}), ...(camera ? { view: `refused-${c2}` } : {}) });
     const shot = surface === 'summary' || surface === 'quiz' ? { shot: 'todo' } : {};
     const limit = refusalLimit(surface, code);
-    const app2 = { shell: 2, refusal: surface, offers: limit ? 0 : 1, ...(limit ? { limit, limitOn: true } : {}) };
+    const app2 = { shell: 2, refusal: surface, offers: limit ? 0 : 1, ...(surface === 'upload' && c2 === 'ceiling' ? { ceiling: true } : {}), ...(limit ? { limit, limitOn: true } : {}) };
     c(`refusal-${surface}-${c2}-app2`, path, q('native'), APP2, { ...shot, refusal: { surface, code }, iap: app2 });
     c(`refusal-${surface}-${c2}-app2-360`, path, q('native'), APP2, { ...shot, view: A360, refusal: { surface, code }, iap: app2 });
+    // The Free daily ceiling, asked at 393 too, in the app and on the web (light only).
+    if (c2 === 'ceiling') c(`refusal-${surface}-${c2}-app2-393`, path, q('native'), APP2, { ...shot, view: { ...A360, width: 393, height: 852 }, only: (_l, theme) => theme === 'light', refusal: { surface, code }, iap: app2 });
     if (camera) continue; // the camera is shell 2 only: build 8 and the web have none
     c(`refusal-${surface}-${c2}-app1`, path, q('native'), APP, { ...shot, same: true, refusal: { surface, code }, iap: { shell: 1, refusal: surface } });
     webSizes(`refusal-${surface}-${c2}-web`, path, q('web'), { ...shot, refusal: { surface, code }, iap: { shell: 0, refusal: surface, webOffer: refusalMark(surface, code) } });
+    if (c2 === 'ceiling') c(`refusal-${surface}-${c2}-web-393`, path, q('web'), SAFARI, { ...shot, same: false, view: { ...A360, width: 393, height: 852 }, only: (_l, theme) => theme === 'light', refusal: { surface, code }, iap: { shell: 0, refusal: surface, webOffer: refusalMark(surface, code) } });
   }
   // COMMERCIAL GAP, STEP 2 (the way to Pro from the home, and under the two limits Pro raises).
   // None held to main: main draws no entry, and its previews have no `plan=pro` and no `state=limit`.
@@ -419,6 +432,7 @@ export function iapCheck(expect) {
     measured.offers = offers.length;
     const want = expect.offers ?? 1;
     if (offers.length !== want) f.push(`check 24: the ${expect.refusal} refusal shows ${offers.length} "See Pro" link(s) to the paywall, want ${want}`);
+    if (expect.ceiling && document.querySelector('[data-kf-upload-error]')?.querySelectorAll('p').length !== 2) f.push('check 24: under the Free daily ceiling an upload still says "try again" (want the title and the line alone)');
     // Big item 10 (V3): under a limit the camera screen offers no "Try again" (scripts/verify-ask-failure.mjs drives the real one).
     if (expect.refusal === 'camera' && document.querySelector('[data-kf-camera="read"]')) f.push('check 24: the camera screen offers to send the pages again under a limit');
   }

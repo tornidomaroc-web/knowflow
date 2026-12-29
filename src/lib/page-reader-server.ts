@@ -43,6 +43,7 @@ import type Anthropic from '@anthropic-ai/sdk';
 import { createClient as createSupabaseClient, type SupabaseClient } from '@supabase/supabase-js';
 import { modelUsd } from '@/lib/ai-allowance';
 import { recordAiSpend } from '@/lib/ai-allowance-server';
+import type { FreeHold } from '@/lib/free-ceiling-server';
 import type { SessionClient } from '@/lib/ingest-material';
 import { photoForModel, type ModelPhoto } from '@/lib/page-photo-image';
 import {
@@ -54,6 +55,7 @@ import {
   PAGE_READ_DOWNLOAD_TIMEOUT_MS,
   PAGE_READ_MAX_RETRIES,
   PAGE_READ_MAX_TOKENS,
+  PAGE_READ_RESERVE_USD,
   PAGE_READ_MODEL,
   PAGE_READ_PROMPT,
   pageText,
@@ -224,7 +226,8 @@ async function readOnePage(
   n: number,
   photo: ModelPhoto,
   signal: AbortSignal,
-  deadlineAt: number
+  deadlineAt: number,
+  hold: FreeHold
 ): Promise<{ text: string } | { code: PhotoFailure }> {
   const started = Date.now();
   let response: Anthropic.Message;
@@ -252,6 +255,10 @@ async function readOnePage(
     response = await Promise.race([call, whenAborted(signal)]);
   } catch (e) {
     const timedOut = signal.aborted;
+    // Sent, and we stopped waiting or the connection broke: Anthropic may still
+    // bill it. The Free daily ceiling keeps the page's worst case; the account's
+    // ledger is unchanged. An answer with a status (429, 5xx) is not billed.
+    if (timedOut || typeof (e as { status?: unknown } | null)?.status !== 'number') hold.add(PAGE_READ_RESERVE_USD);
     console.error(
       JSON.stringify({
         tag: 'kf-page-read-error',
@@ -270,7 +277,10 @@ async function readOnePage(
   const billed = responseBilled(answer);
   const usd = modelUsd(PAGE_READ_MODEL, usageTokens(response.usage));
   // Billed, so recorded, before anything looks at the text.
-  if (billed) await recordAiSpend(userId, 'page_read', usd);
+  if (billed) {
+    hold.add(usd);
+    await recordAiSpend(userId, 'page_read', usd);
+  }
   console.log(
     JSON.stringify({
       tag: 'kf-usage',
@@ -311,10 +321,12 @@ export async function readPagePhotos(input: {
   /** Each key's file name in that folder, and the keys themselves, in photo order. */
   names: readonly string[];
   keys: readonly string[];
+  /** The Free daily ceiling's hold for this batch; each billed read is added to it. The route closes it. */
+  hold: FreeHold;
   deadlineMs?: number;
   downloadTimeoutMs?: number;
 }): Promise<PageReadResult> {
-  const { supabase, anthropic, userId, folder, names, keys } = input;
+  const { supabase, anthropic, userId, folder, names, keys, hold } = input;
   const outcomes: (PhotoOutcome | null)[] = names.map(() => null);
   const fail = (i: number, code: PhotoFailure) => {
     outcomes[i] = { n: i + 1, read: false, code };
@@ -390,7 +402,7 @@ export async function readPagePhotos(input: {
       const photo = ready[i] as ModelPhoto;
       ready[i] = null;
       if (deadline.signal.aborted) return fail(i, 'read-timeout');
-      const result = await readOnePage(anthropic, userId, i + 1, photo, deadline.signal, deadlineAt);
+      const result = await readOnePage(anthropic, userId, i + 1, photo, deadline.signal, deadlineAt, hold);
       if ('text' in result) {
         outcomes[i] = { n: i + 1, read: true };
         pages.push({ n: i + 1, text: result.text });

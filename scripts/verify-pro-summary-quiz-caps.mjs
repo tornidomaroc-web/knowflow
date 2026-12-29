@@ -45,6 +45,7 @@ import { pathToFileURL, fileURLToPath } from 'node:url';
 import { dirname, resolve as resolvePath } from 'node:path';
 import { existsSync } from 'node:fs';
 import { installPlant, runPlants } from './lib/plant.mjs';
+import { FREE_CEILING_OPEN_URL } from './lib/free-ceiling-stub.mjs';
 
 const ROOT = resolvePath(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -173,6 +174,7 @@ const withTs = (base) => {
 
 registerHooks({
   resolve(spec, ctx, next) {
+    if (spec === '@/lib/free-ceiling-server') return { url: FREE_CEILING_OPEN_URL, shortCircuit: true };
     // The AI allowance is proved by scripts/verify-ai-allowance.mjs; here it allows, or is used up, as the check says, and records nothing.
     // Giving a count back is proved by scripts/verify-question-count.mjs; here it takes one off the counter it names.
     if (spec === '@/lib/question-count-server') return { url: inline("export async function giveBackQuestion(_u, _d, column = 'query_count') { const u = globalThis.__proSqCapStub.usage, k = column.replace('_count', ''); u.set(k, u.get(k) - 1); return true; } export function usageDay() { return 'day'; }"), shortCircuit: true };

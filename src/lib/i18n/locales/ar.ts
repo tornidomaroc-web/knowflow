@@ -691,6 +691,11 @@ export const ar: Translation = {
       allowButton: "اسمح",
       withdrawFailed: "لم ينجح ذلك، وبقي كل شيء كما هو. جرّب مرة أخرى."
     },
+    // Approved by the owner 2026-12-29: docs/copy/ARABIC_STRINGS_app_v28.md
+    freeDay: {
+      web: "بلغت الباقة المجانية حدها اليومي.",
+      app: "بلغت الحسابات مثل حسابك حدها اليومي."
+    },
     // DRAFT: docs/copy-drafts/ai_monthly_allowance.md
     aiAllowance: {
       used: "وصلت إلى حد استخدام الذكاء الاصطناعي المتاح لحسابك خلال آخر 30 يومًا. لم يُرسَل شيء. يعود الرفع والأسئلة والملخصات والاختبارات تدريجيًا كلما مضى 30 يومًا على استخدامك السابق."

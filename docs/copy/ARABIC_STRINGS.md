@@ -1,7 +1,7 @@
 # Every Arabic UI string, by screen
 
 Generated 2026-12-29 by `scripts/export-arabic-strings.mjs` from
-`src/lib/i18n/locales/ar.ts` and `en.ts`. **658 Arabic strings.**
+`src/lib/i18n/locales/ar.ts` and `en.ts`. **660 Arabic strings.**
 
 How to use it: rewrite the Arabic column in a friendly voice for young
 students; keep every `{placeholder}` exactly as it is (it is filled by the
@@ -688,6 +688,13 @@ file is not read by the app.
 | `dashboard.aiConsent.withdrawButton` | اسحب الإذن | Withdraw permission |
 | `dashboard.aiConsent.allowButton` | اسمح | Allow |
 | `dashboard.aiConsent.withdrawFailed` | لم ينجح ذلك، وبقي كل شيء كما هو. جرّب مرة أخرى. | That did not work and nothing was changed. You can try again. |
+
+## Signed-in app: freeDay (`dashboard.freeDay`)
+
+| Key | العربية | English |
+|---|---|---|
+| `dashboard.freeDay.web` | بلغت الباقة المجانية حدها اليومي. | The Free plan has reached today's limit. |
+| `dashboard.freeDay.app` | بلغت الحسابات مثل حسابك حدها اليومي. | Accounts like yours have reached today's limit. |
 
 ## Signed-in app: aiAllowance (`dashboard.aiAllowance`)
 

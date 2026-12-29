@@ -311,6 +311,33 @@ export type Database = {
           },
         ]
       }
+      free_ai_pool: {
+        Row: {
+          at: string
+          day: string
+          held_usd: number
+          id: string
+          spent_usd: number | null
+          young: boolean
+        }
+        Insert: {
+          at?: string
+          day: string
+          held_usd: number
+          id?: string
+          spent_usd?: number | null
+          young: boolean
+        }
+        Update: {
+          at?: string
+          day?: string
+          held_usd?: number
+          id?: string
+          spent_usd?: number | null
+          young?: boolean
+        }
+        Relationships: []
+      }
       iap_events: {
         Row: {
           created_at: string
@@ -666,6 +693,20 @@ export type Database = {
         Returns: Json
       }
       delete_subject: { Args: { p_kb: string; p_user: string }; Returns: Json }
+      free_ai_reserve: {
+        Args: {
+          p_all: number
+          p_usd: number
+          p_user: string
+          p_young: number
+          p_young_days: number
+        }
+        Returns: Json
+      }
+      free_ai_settle: {
+        Args: { p_id: string; p_usd: number }
+        Returns: boolean
+      }
       has_unresolved_deletion_orphan: { Args: never; Returns: boolean }
       increment_usage: { Args: { p_kind: string }; Returns: number }
       match_chunks: {
