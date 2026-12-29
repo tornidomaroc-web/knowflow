@@ -693,7 +693,8 @@ export const ar: Translation = {
     },
     // Approved by the owner 2026-12-29: docs/copy/ARABIC_STRINGS_app_v28.md
     freeDay: {
-      full: "بلغت الخطة المجانية حدها اليومي."
+      web: "بلغت الباقة المجانية حدها اليومي.",
+      app: "بلغت الحسابات مثل حسابك حدها اليومي."
     },
     // DRAFT: docs/copy-drafts/ai_monthly_allowance.md
     aiAllowance: {

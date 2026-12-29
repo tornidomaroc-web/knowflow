@@ -369,9 +369,9 @@ if (PT && DCI && PW && i18n) {
         if (DCI.REFUSALS[locale][platform][kind] !== live) drift.push(`${locale}.${platform}.${kind}`);
       }
       if (DCI.REFUSALS[locale].allowance !== al2.aiAllowanceRefusalMessage(locale)) drift.push(`${locale}.allowance`);
-      if (DCI.REFUSALS[locale].ceiling !== fc2.freeCeilingMessage(locale, now)) drift.push(`${locale}.ceiling`);
+      for (const platform of ['native', 'web']) if (DCI.REFUSALS[locale].ceiling[platform] !== fc2.freeCeilingMessage(locale, platform, now)) drift.push(`${locale}.ceiling.${platform}`);
     }
-    check(drift.length === 0, `design-c's refusal sentences equal dailyLimitMessage / aiAllowanceRefusalMessage / freeCeilingMessage (20 of them)${drift.length ? `; drifted: ${drift.join(', ')}` : ''}`);
+    check(drift.length === 0, `design-c's refusal sentences equal dailyLimitMessage / aiAllowanceRefusalMessage / freeCeilingMessage (22 of them)${drift.length ? `; drifted: ${drift.join(', ')}` : ''}`);
   }
 }
 

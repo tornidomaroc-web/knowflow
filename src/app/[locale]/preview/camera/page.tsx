@@ -86,7 +86,7 @@ export default async function CameraPreviewPage({
   // #338: the route's 429 as /api/page-read sends it (enforceUploadLimit or the AI allowance), at a fixed clock.
   const refusal = (v: 'refused-daily' | 'refused-allowance' | 'refused-ceiling') => {
     const now = new Date('2026-11-18T19:00:00Z')
-    if (v === 'refused-ceiling') return { status: 429, code: FREE_CEILING_REFUSAL, error: freeCeilingMessage(safeLocale, now) }
+    if (v === 'refused-ceiling') return { status: 429, code: FREE_CEILING_REFUSAL, error: freeCeilingMessage(safeLocale, platform, now) }
     return v === 'refused-daily'
       ? { status: 429, code: DAILY_LIMIT_REFUSAL, error: dailyLimitMessage(safeLocale, 'upload', DAILY_CAPS.free.upload, 'free', nextDailyReset(now), now, 'native') }
       : { status: 429, code: AI_ALLOWANCE_REFUSAL, error: aiAllowanceRefusalMessage(safeLocale) }

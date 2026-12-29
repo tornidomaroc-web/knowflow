@@ -26,6 +26,7 @@
 import type { Locale } from '@/lib/i18n';
 import { useTranslation as dictionaryFor } from '@/lib/i18n';
 import { nextDailyReset, resetClause } from '@/lib/limit-messages';
+import { purchaseLinksAllowed, type Platform } from '@/lib/platform';
 import { modelUsd, voyageUsd, MAX_ESTIMATED_UPLOAD_TOKENS } from '@/lib/ai-allowance';
 import { pageReadReserveUsd, PAGE_READ_MAX_TOKENS } from '@/lib/page-reader';
 
@@ -35,9 +36,14 @@ export const YOUNG_ACCOUNT_DAYS = 7;
 /** The refusal's stable code, beside status 429 (`code` in JSON, `X-KF-Refusal` on Ask). */
 export const FREE_CEILING_REFUSAL = 'free-day-full';
 
-/** The student's line: whose limit it is, and when it ends (approved 2026-12-29, app v28). */
-export function freeCeilingMessage(locale: Locale, now: Date = new Date()): string {
-  return `${dictionaryFor(locale).dashboard.freeDay.full} ${resetClause(locale, nextDailyReset(now), now)}`;
+/**
+ * The student's line: whose limit it is, and when it ends (approved 2026-12-29,
+ * app v28). The web's names the plan; the app's may not (Apple 3.1.3(f)). The
+ * platform is required, so no caller can send the web's line by omission.
+ */
+export function freeCeilingMessage(locale: Locale, platform: Platform, now: Date = new Date()): string {
+  const { web, app } = dictionaryFor(locale).dashboard.freeDay;
+  return `${purchaseLinksAllowed(platform) ? web : app} ${resetClause(locale, nextDailyReset(now), now)}`;
 }
 
 // --- the most one call can cost -------------------------------------------------

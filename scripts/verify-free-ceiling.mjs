@@ -17,10 +17,12 @@
  *   7. the function missing, or the pool busy: 503, no code, nothing counted;
  *   8. every file that calls a provider is one of these, and asks the ceiling
  *      before the daily counter;
- *   9. the refusal has no word the app may not say, and Pro's offer follows it.
+ *   9. a request from any app shell gets the app's line from every route, with
+ *      no word the app may not say, and Pro's offer follows it.
  *
  * Forced cases, each must FAIL: KF_CEILING_ROUTE_PLANT=open (the ceiling lets
- * everything through) and =keep (holds are never settled).
+ * everything through), =keep (holds are never settled) and =web (the routes
+ * take every request for the web's).
  *
  * Tier 0: no network, no credential, no database, no model call.
  * Usage: node --experimental-strip-types scripts/verify-free-ceiling.mjs
@@ -29,6 +31,7 @@ import { registerHooks } from 'node:module';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { dirname, resolve as resolvePath, join } from 'node:path';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { kfWording } from './lib/app-wording.mjs';
 
 const ROOT = resolvePath(dirname(fileURLToPath(import.meta.url)), '..');
@@ -115,6 +118,7 @@ const STUBS = {
 };
 if (PLANT === 'open') STUBS['@/lib/free-ceiling-server'] = `export const NO_HOLD = { add() {}, keep() {}, paid: async (c) => c, close: async () => {} }; export async function openFreeHold() { return { allowed: true, hold: NO_HOLD }; }`;
 if (PLANT === 'keep') STUBS['@supabase/supabase-js'] = SERVICE.replace('S.pool[Number(a.p_id)].spent = a.p_usd;', '');
+if (PLANT === 'web') STUBS['@/lib/platform'] = `export * from ${JSON.stringify(pathToFileURL(resolvePath(ROOT, 'src/lib/platform.ts')).href)}; export const platformFromRequest = () => 'web';`;
 const inline = (src) => 'data:text/javascript,' + encodeURIComponent(src);
 const withTs = (b) => (/\.[a-z]+$/i.test(b) ? b : existsSync(b + '.ts') ? b + '.ts' : existsSync(b + '.tsx') ? b + '.tsx' : resolvePath(b, 'index.ts'));
 registerHooks({
@@ -155,8 +159,10 @@ const ROUTES = [
   { name: 'photographed pages', file: 'page-read', kind: 'upload', req: (locale) => json({ kb_id: KB, keys, name: 'Pages', locale }) },
 ];
 for (const r of ROUTES) r.post = (await load(`src/app/api/${r.file}/route.ts`)).POST;
-const call = async (r, locale = 'en') => {
-  const res = await r.post(r.req(locale));
+const call = async (r, locale = 'en', headers = {}) => {
+  const req = r.req(locale);
+  for (const [k, v] of Object.entries(headers)) req.headers.set(k, v);
+  const res = await r.post(req);
   const text = await res.text();
   let body = {};
   try { body = JSON.parse(text); } catch { /* the question's plain text */ }
@@ -195,11 +201,18 @@ check('10 USD for every Free account, 6 of it for accounts under 7 days', F.FREE
 }
 
 say('2. a full pool');
-const { enSays, arSays } = { enSays: /^The Free plan has reached today's limit\. It resets in about \d+ hours?\.$/, arSays: /^بلغت الخطة المجانية حدها اليومي\. يتجدد الحد بعد نحو .+\.$/ };
+// The approved lines (docs/copy/ARABIC_STRINGS_app_v28.md), by the md5 the owner approved, and the reset clause after them.
+const LINES = {
+  web: { en: ['1a17aeb4364331213534576d85482fe7', "The Free plan has reached today's limit."], ar: ['d331859ac269922a35e842803541714c', 'بلغت الباقة المجانية حدها اليومي.'] },
+  app: { en: ['53f786c30ec6b7a561f10d505578bebe', "Accounts like yours have reached today's limit."], ar: ['b0c1682ed70a1de0f7403a2e48ae1a46', 'بلغت الحسابات مثل حسابك حدها اليومي.'] },
+};
+const RESET = { en: /^ It resets in about \d+ hours?\.$/, ar: /^ يتجدد الحد بعد نحو .+\.$/ };
+const says = (where, locale, said) => said.startsWith(LINES[where][locale][1]) && RESET[locale].test(said.slice(LINES[where][locale][1].length));
+for (const where of ['web', 'app']) for (const l of ['en', 'ar']) check(`the ${where} line, ${l}, is the approved bytes`, createHash('md5').update(LINES[where][l][1], 'utf8').digest('hex') === LINES[where][l][0]);
 for (const r of ROUTES) for (const locale of ['en', 'ar']) {
   reset({ spent: 6 });
   const out = await call(r, locale);
-  check(`${r.name}, ${locale}: 429 free-day-full, our sentence; nothing counted, sent or recorded`, out.status === 429 && out.code === 'free-day-full' && (locale === 'en' ? enSays : arSays).test(out.said) && counted() === 0 && S.sent === 0 && S.ledger === 0, { out, usage: S.usage, sent: S.sent });
+  check(`${r.name}, ${locale}: 429 free-day-full, our sentence; nothing counted, sent or recorded`, out.status === 429 && out.code === 'free-day-full' && says('web', locale, out.said) && counted() === 0 && S.sent === 0 && S.ledger === 0, { out, usage: S.usage, sent: S.sent });
   if (locale === 'en') check('...and one [free-ceiling-hit] line', S.log.filter((l) => l.startsWith('[free-ceiling-hit]')).length === 1 && !S.log.join().includes(U), S.log);
 }
 
@@ -268,7 +281,39 @@ say('8. no way round');
 }
 
 say('9. what the student sees');
-for (const l of ['en', 'ar']) check(`${l}: no word the app may not say`, kfWording(F.freeCeilingMessage(l)).length === 0, kfWording(F.freeCeilingMessage(l)));
+// Every shell that exists marks its web view's requests (capacitor.config.ts), and each of these is one fetch from that view.
+const SHELLS = {
+  'iOS build 8': { 'user-agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 KnowFlowApp/1' },
+  'iOS build 9 on': { 'user-agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 KnowFlowApp/2' },
+  'an iPad that calls itself a Mac': { 'user-agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) KnowFlowApp/2' },
+  Android: { 'user-agent': 'Mozilla/5.0 (Linux; Android 15; Pixel 7; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/130.0 Mobile Safari/537.36 KnowFlowApp/2' },
+  'a client that sets the header': { 'x-kf-platform': 'native' },
+};
+for (const r of ROUTES) for (const locale of ['en', 'ar']) {
+  const wrong = [];
+  for (const [shell, headers] of Object.entries(SHELLS)) {
+    reset({ spent: 6 });
+    const out = await call(r, locale, headers);
+    if (out.status !== 429 || !says('app', locale, out.said) || kfWording(out.said).length) wrong.push([shell, out.said, kfWording(out.said)]);
+  }
+  check(`${r.name}, ${locale}: all ${Object.keys(SHELLS).length} app requests get the app's line, no word the app may not say`, wrong.length === 0, wrong);
+  reset({ spent: 6 });
+  const safari = await call(r, locale, { 'user-agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' });
+  check('...and Safari on the same iPhone gets the web line', says('web', locale, safari.said), safari);
+}
+{
+  const cap = read('capacitor.config.ts');
+  const marks = [...cap.matchAll(/appendUserAgent: '([^']+)'/g)].map((m) => m[1]);
+  check('both shells mark their web view (capacitor.config.ts)', marks.length === 2 && marks.every((m) => /^KnowFlowApp\/\d+$/.test(m)), marks);
+}
+{
+  // The web line leaves by one door: read in one place, behind the platform.
+  const files = [];
+  const walk = (d) => { for (const f of readdirSync(d)) { const q = join(d, f); if (statSync(q).isDirectory()) walk(q); else if (/\.tsx?$/.test(f)) files.push(q); } };
+  walk(join(ROOT, 'src'));
+  const users = files.filter((q) => !/[\\/]locales[\\/]/.test(q) && /\bfreeDay\b/.test(readFileSync(q, 'utf8'))).map((q) => q.slice(ROOT.length + 1).replace(/\\/g, '/'));
+  check('the two lines are read in src/lib/free-ceiling.ts alone', JSON.stringify(users) === '["src/lib/free-ceiling.ts"]', users);
+}
 {
   const po = read('src/components/iap/ProOffer.tsx');
   check("Pro's offer follows it, as the plain button under a summary or a quiz", /OFFER_REFUSALS: readonly string\[\] = \[[^\]]*'free-day-full'\]/.test(po) && /refusal === 'free-day-full'\) return <ProOfferButton/.test(po));

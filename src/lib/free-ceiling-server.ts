@@ -13,6 +13,7 @@ import { createClient } from '@supabase/supabase-js';
 import type { Locale } from '@/lib/i18n';
 import type { Tier } from '@/types';
 import { TEMPORARILY_UNAVAILABLE } from '@/lib/limit-messages';
+import type { Platform } from '@/lib/platform';
 import { FREE_CEILING_REFUSAL, FREE_CEILING_USD, YOUNG_ACCOUNT_DAYS, freeCeilingMessage } from '@/lib/free-ceiling';
 
 function serviceClient() {
@@ -84,9 +85,10 @@ function holdOn(id: string, held: number): FreeHold {
 
 /**
  * Before every Free AI call: sets `usd`, the most the request can cost, aside
- * in today's pool. Pro (and only Pro) passes without asking.
+ * in today's pool. Pro (and only Pro) passes without asking. `platform` is the
+ * request's (`platformFromRequest`): it picks the refusal's line.
  */
-export async function openFreeHold(userId: string, tier: Tier | undefined, locale: Locale, usd: number): Promise<FreeCeilingCheck> {
+export async function openFreeHold(userId: string, tier: Tier | undefined, locale: Locale, platform: Platform, usd: number): Promise<FreeCeilingCheck> {
   if (tier === 'pro') return { allowed: true, hold: NO_HOLD };
   const unavailable: FreeCeilingCheck = { allowed: false, hold: NO_HOLD, status: 503, error: TEMPORARILY_UNAVAILABLE[locale] };
   try {
@@ -116,7 +118,7 @@ export async function openFreeHold(userId: string, tier: Tier | undefined, local
       return unavailable;
     }
     console.warn(`[free-ceiling-hit] ${line}`);
-    return { allowed: false, hold: NO_HOLD, status: 429, error: freeCeilingMessage(locale), code: FREE_CEILING_REFUSAL };
+    return { allowed: false, hold: NO_HOLD, status: 429, error: freeCeilingMessage(locale, platform), code: FREE_CEILING_REFUSAL };
   } catch (e) {
     console.error(`[free-ceiling-unread] ${String(e)}`);
     return unavailable;

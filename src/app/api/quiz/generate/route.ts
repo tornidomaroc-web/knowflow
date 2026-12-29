@@ -316,7 +316,7 @@ async function handlePOST(request: Request) {
 
     // The daily ceiling of every Free account together (src/lib/free-ceiling.ts),
     // before the counter too: a refused quiz is not one of the day's quizzes.
-    const ceiling = await openFreeHold(user.id, allowance.tier, lang, documentHoldUsd(QUIZ_MODEL, sourceText, MAX_QUIZ_TOKENS));
+    const ceiling = await openFreeHold(user.id, allowance.tier, lang, platformFromRequest(request), documentHoldUsd(QUIZ_MODEL, sourceText, MAX_QUIZ_TOKENS));
     if (!ceiling.allowed) {
       return NextResponse.json({ error: ceiling.error, code: ceiling.code }, { status: ceiling.status });
     }

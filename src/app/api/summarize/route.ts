@@ -218,7 +218,7 @@ async function handlePOST(request: Request) {
 
     // The daily ceiling of every Free account together (src/lib/free-ceiling.ts),
     // before the counter too: a refused summary is not one of the day's tries.
-    const ceiling = await openFreeHold(user.id, allowance.tier, lang, documentHoldUsd(SUMMARY_MODEL, sourceText, MAX_SUMMARY_TOKENS));
+    const ceiling = await openFreeHold(user.id, allowance.tier, lang, platformFromRequest(request), documentHoldUsd(SUMMARY_MODEL, sourceText, MAX_SUMMARY_TOKENS));
     if (!ceiling.allowed) {
       return NextResponse.json({ error: ceiling.error, code: ceiling.code }, { status: ceiling.status });
     }

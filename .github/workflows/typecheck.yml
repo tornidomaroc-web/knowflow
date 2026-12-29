@@ -837,11 +837,12 @@ jobs:
       # The Free daily ceiling: 10 USD a UTC day for every Free account, 6 of it
       # for accounts under 7 days old. The five real AI routes: a full pool
       # refuses before anything is counted or sent, a missing one too, Pro never
-      # asks. The planted runs (the ceiling open; holds never settled) MUST fail.
+      # asks. The planted runs (the ceiling open; holds never settled; the app
+      # taken for the web) MUST fail.
       # Its SQL is the free-ceiling-db job.
-      - name: Verify the Free ceiling proof fails when the ceiling is open or its holds are kept
+      - name: Verify the Free ceiling proof fails when the ceiling is open, its holds are kept, or the app is taken for the web
         run: |
-          for p in open keep; do
+          for p in open keep web; do
             if KF_CEILING_ROUTE_PLANT=$p node --experimental-strip-types scripts/verify-free-ceiling.mjs > ceiling-$p.log 2>&1; then
               echo "KF_CEILING_ROUTE_PLANT=$p PASSED: the proof is blind to it"; cat ceiling-$p.log; exit 1
             fi

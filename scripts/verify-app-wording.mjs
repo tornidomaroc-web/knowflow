@@ -231,6 +231,7 @@ const GATED = {
   'dashboard.newKb.errorLimitFree': 'web only: the app shows errorLimitApp',
   'dashboard.newKb.errorLimitUpgrade': 'web only: appended where purchaseLinksAllowed',
   'dashboard.newKb.errorLimitPro': 'web only since Step Wording-1: the app shows errorLimitApp',
+  'dashboard.freeDay.web': 'web only: the app gets freeDay.app (freeCeilingMessage), proven on every route by scripts/verify-free-ceiling.mjs, section 9',
   'dashboard.settings.subtitle': 'not drawn since the account page of 2026-12-23',
   'dashboard.settings.freePlanDesc': 'not drawn since the account page of 2026-12-23',
   'dashboard.settings.plan': 'not drawn since the account page of 2026-12-23',

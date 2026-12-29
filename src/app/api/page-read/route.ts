@@ -233,7 +233,7 @@ async function handlePOST(request: Request) {
 
     // The daily ceiling of every Free account together (src/lib/free-ceiling.ts):
     // the reads and the embedding of their text, before the counter too.
-    const ceiling = await openFreeHold(user.id, allowance.tier, safeLocale, pagesHoldUsd(owned.length));
+    const ceiling = await openFreeHold(user.id, allowance.tier, safeLocale, platformFromRequest(request), pagesHoldUsd(owned.length));
     if (!ceiling.allowed) {
       return NextResponse.json(
         { success: false, error: ceiling.error, code: ceiling.code },

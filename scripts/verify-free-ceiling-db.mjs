@@ -150,10 +150,10 @@ admin([...YOUNG.map((id) => user(id, '1 day')), ...OLD.map((id) => user(id, '30 
 console.log(`  ${since()} postgrest ready`);
 console.log('1. without the migration');
 {
-  const r = await openFreeHold(YOUNG[0], 'free', 'en', 0.01);
+  const r = await openFreeHold(YOUNG[0], 'free', 'en', 'web', 0.01);
   check('a Free call is refused with 503, no refusal code (so no offer), and it is logged', !r.allowed && r.status === 503 && r.code === undefined && said.some((l) => l.startsWith('[free-ceiling-unread]')), { r, said });
   const before = said.length;
-  const p = await openFreeHold(YOUNG[0], 'pro', 'en', 0.01);
+  const p = await openFreeHold(YOUNG[0], 'pro', 'en', 'web', 0.01);
   check('Pro passes and is not asked', p.allowed && said.length === before);
 }
 
@@ -219,11 +219,11 @@ try {
   admin(`delete from public.profiles where id = '${YOUNG[11]}'; delete from auth.users where id = '${YOUNG[11]}';`);
   check('the account that spent 6.00 is deleted: the pool stays full', (await reserve(YOUNG[0], 0.01)).body?.reason === 'full');
   said.length = 0;
-  const r = await openFreeHold(YOUNG[0], 'free', 'en', 0.02);
+  const r = await openFreeHold(YOUNG[0], 'free', 'en', 'web', 0.02);
   check('openFreeHold: 429, code free-day-full, the sentence', r.status === 429 && r.code === 'free-day-full' && /^The Free plan has reached today's limit\. It resets in about \d+ (hour|hours|minute|minutes)\.$/.test(r.error), r);
   const line = said.find((l) => l.startsWith('[free-ceiling-hit] ')) ?? '';
   check('...one [free-ceiling-hit] line: the pool, the total, the ceiling, and no account', said.length === 1 && JSON.parse(line.slice(19)).pool === 'young' && JSON.parse(line.slice(19)).spent_usd === 6 && JSON.parse(line.slice(19)).ceiling_usd === 6 && !line.includes(YOUNG[0]), said);
-  const o = await openFreeHold(OLD[0], 'free', 'en', 0.02);
+  const o = await openFreeHold(OLD[0], 'free', 'en', 'web', 0.02);
   o.hold.add(0.004); o.hold.add(0.001);
   await o.hold.close(); await o.hold.close();
   check('...an old account still passes, and its hold is settled at what it added up to (0.005)', o.allowed && admin(`select spent_usd from public.free_ai_pool where not young;`) === '0.005000');

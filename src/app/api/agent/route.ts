@@ -238,7 +238,7 @@ async function handlePOST(request: Request) {
 
     // The daily ceiling of every Free account together (src/lib/free-ceiling.ts),
     // before the counter too: a refused question is not one of the day's questions.
-    const ceiling = await openFreeHold(user.id, allowance.tier, safeLocale, questionHoldUsd(ANSWER_MODEL, message, !!conversation_id, MAX_ANSWER_TOKENS));
+    const ceiling = await openFreeHold(user.id, allowance.tier, safeLocale, platformFromRequest(request), questionHoldUsd(ANSWER_MODEL, message, !!conversation_id, MAX_ANSWER_TOKENS));
     if (!ceiling.allowed) {
       return new Response(ceiling.error, {
         status: ceiling.status,
