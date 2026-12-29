@@ -145,7 +145,7 @@ export function signupTermPlant() {
   const tw = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
   let node = null;
   let at = -1;
-  for (let n = tw.nextNode(); n; n = tw.nextNode()) { at = n.data.indexOf('كلمة مرور'); if (at >= 0) { node = n; break; } }
+  for (let n = tw.nextNode(); n; n = tw.nextNode()) { at = n.data.search(/كلمة مرور(?!\p{L})/u); if (at >= 0) { node = n; break; } }
   if (!node) return { caught: null, finding: null };
   const parent = node.parentNode;
   const rest = node.splitText(at + 'كلمة '.length);

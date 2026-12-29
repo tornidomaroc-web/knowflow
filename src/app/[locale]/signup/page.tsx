@@ -13,8 +13,12 @@ import { usePlatform } from '@/components/platform/PlatformProvider';
 import { AuthField, PasswordField } from '@/components/auth/AuthField';
 import { useTranslation, Locale } from '@/lib/i18n';
 import { keepDotWithBefore } from '@/lib/separator';
-import { authErrorMessage } from '@/lib/auth/auth-error';
+import { authErrorText } from '@/lib/auth/auth-error';
+import { signupOutcome } from '@/lib/auth/signup-outcome';
+import { suggestedDomain, withDomain } from '@/lib/auth/email-hint';
 import { nextPath, readNext, withNext, type NextKey } from '@/lib/auth/next-path';
+
+const EXISTS_LINK = 'inline-flex min-h-[2.75rem] items-center font-semibold text-foreground underline underline-offset-2';
 
 export default function SignupPage({ params }: { params: Promise<{ locale: Locale }> }) {
   const { locale } = use(params);
@@ -27,6 +31,7 @@ export default function SignupPage({ params }: { params: Promise<{ locale: Local
   const apple = useAppleSignIn();
   const providerShown = googleSignInAllowed(platform) || apple !== null;
   const isRtl = locale === 'ar';
+  const [before, after] = t.auth.emailHint.split('{domain}');
 
   const supabase = createClient();
   const router = useRouter();
@@ -36,6 +41,9 @@ export default function SignupPage({ params }: { params: Promise<{ locale: Local
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // The address already has an account: the error box then carries the two ways in.
+  const [exists, setExists] = useState(false);
+  const [hint, setHint] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   // Where signing up returns when it was asked for from /pricing: a key of a
   // closed list, read after mount so the page stays prerendered
@@ -45,29 +53,39 @@ export default function SignupPage({ params }: { params: Promise<{ locale: Local
   useEffect(() => {
     setNext(readNext(new URLSearchParams(window.location.search).get('next'), platform));
   }, [platform]);
+  // After a pause, so a half-typed address is not judged; not on leaving the field,
+  // which is the moment a finger is on the next one.
+  useEffect(() => {
+    const domain = suggestedDomain(email);
+    if (!domain) return setHint(null);
+    const timer = setTimeout(() => setHint(domain), 600);
+    return () => clearTimeout(timer);
+  }, [email]);
 
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
 
     // #102. A mistyped password does NOT fail here, and that is why it has to
-    // be caught here. Confirm-email is on, so the mail link lands the student in
-    // the dashboard already signed in (api/auth/callback applies the session
-    // and redirects); the password is never typed again until the next sign-in
+    // be caught here. Signing up, or the mail link when confirm-email is on,
+    // lands the student in the dashboard already signed in; the password is
+    // never typed again until the next sign-in
     // on another device or after signing out. That is when the typo surfaces,
     // days later, on an account that already holds their materials, looking
     // like nothing they did, with a recovery mail as the only way back in.
     // Checked before anything leaves the page, so a mismatch sends nothing.
     if (password !== confirmPassword) {
       setNotice(null);
+      setExists(false);
       setError(t.auth.passwordMismatch);
       return;
     }
 
     setLoading(true);
     setError(null);
+    setExists(false);
     setNotice(null);
 
-    const { data: authData, error: authError } = await supabase.auth.signUp({
+    const answer = await supabase.auth.signUp({
       email,
       password,
       options: {
@@ -84,39 +102,21 @@ export default function SignupPage({ params }: { params: Promise<{ locale: Local
       }
     });
 
-    if (authError) {
-      // Audit cause #8: our sentence in the page's language, by code (src/lib/auth/auth-error.ts), never GoTrue's English.
-      setError(authErrorMessage(authError, 'signup', t));
-      setLoading(false);
+    // Confirm-email ON or OFF, the same code (src/lib/auth/signup-outcome.ts).
+    // The profile row is the database trigger's work, not this page's.
+    const outcome = signupOutcome(answer);
+    if (outcome === 'signed-in') {
+      router.push(home);
       return;
     }
-
-    // Confirm email is ON for this project, so GoTrue withholds the session
-    // until the address is proven. The session field was always on this object.
-    // Nothing read it, so signup pushed at a dashboard the middleware then
-    // bounced, and the user landed on Sign In with no idea why.
-    if (!authData.session) {
+    if (outcome === 'check-inbox') {
       setNotice(t.auth.checkInboxBody);
-      setLoading(false);
-      return;
+    } else {
+      // Audit cause #8: our sentence in the page's language, by code, never GoTrue's English.
+      setExists(outcome === 'accountExists');
+      setError(authErrorText(outcome, t));
     }
-
-    // Only reachable holding a session. The upsert needs one: profiles is
-    // guarded by `using (auth.uid() = id)`, so without a session this write was
-    // always refused, and its error was logged to a console nobody reads.
-    if (authData.user) {
-      const { error: profileError } = await supabase.from('profiles').upsert({
-        id: authData.user.id,
-        full_name: fullName,
-        email: email,
-        plan: 'free'
-      });
-      if (profileError && profileError.code !== '23505') {
-        console.error('Profile upsert error:', profileError);
-      }
-    }
-
-    router.push(home);
+    setLoading(false);
   };
 
   return (
@@ -148,7 +148,17 @@ export default function SignupPage({ params }: { params: Promise<{ locale: Local
           </p>
         </div>
 
-        {error && <div className="rounded-2xl border border-danger-border bg-danger-subtle px-4 py-3 text-sm text-danger [text-wrap:balance]">{error}</div>}
+        {error && (
+          <div className="rounded-2xl border border-danger-border bg-danger-subtle px-4 py-3 text-sm text-danger [text-wrap:balance]">
+            {error}
+            {exists && (
+              <span data-kf-account-exists="" className="mt-1 flex flex-wrap gap-x-6">
+                <Link href={withNext(`/${locale}/login`, next)} className={EXISTS_LINK}>{t.auth.loginButton}</Link>
+                <Link href={`/${locale}/forgot-password`} className={EXISTS_LINK}>{t.auth.forgotLink}</Link>
+              </span>
+            )}
+          </div>
+        )}
 
         {notice && (
           <div className="rounded-2xl border border-primary-border bg-primary-subtle px-4 py-3 text-sm">
@@ -213,6 +223,21 @@ export default function SignupPage({ params }: { params: Promise<{ locale: Local
             onChange={(e) => setEmail(e.target.value)}
             required
           />
+          <p role="status" className="sr-only">{hint && t.auth.emailHint.replace('{domain}', hint)}</p>
+          {hint && (
+            <button
+              type="button"
+              data-kf-email-hint=""
+              onClick={(e) => {
+                setEmail(withDomain(email, hint));
+                // By keyboard or screen reader (detail 0) the button goes from under the focus: hand it to the field.
+                if (e.detail === 0) e.currentTarget.form?.querySelector<HTMLInputElement>('input[name="email"]')?.focus();
+              }}
+              className="-my-1 min-h-[2.75rem] self-start text-start text-sm font-semibold text-accent transition-colors hover:text-accent-hover"
+            >
+              {before}<bdi dir="ltr" className="underline underline-offset-2">{hint}</bdi>{after}
+            </button>
+          )}
           <PasswordField
             variant="clay"
             label={t.auth.password}
@@ -244,29 +269,11 @@ export default function SignupPage({ params }: { params: Promise<{ locale: Local
           </Link>
             {/* #105: moved here from under the password fields, unreworded, as ruled. It is a note for a returning student, beside the sign-in line. It is still shown to everyone, so it still reveals nothing about any address. */}
             {/*
-              Register #77. A repeat signup on an address that is registered but
-              UNCONFIRMED does not update the password: GoTrue reaches
-              `signup.go:197` with the existing user in hand and deliberately
-              leaves it alone ("do not update the user because we can't be sure
-              of their claimed identity"), re-sending only the confirmation
-              mail. So a second signup with a DIFFERENT password succeeds, the
-              mail works, the address confirms, and the password that signs
-              them in is the FIRST one. Nothing on screen would contradict them.
-
-              Our own copy is what sends people here: `noticeLinkExpired` tells
-              them to sign up again, and this form asks for a password.
-
-              UNCONDITIONAL ON PURPOSE, and this is the load-bearing decision.
-              The case IS detectable: the repeat response is not sanitized
-              (`sanitizeUser`, signup.go:349, is applied only to the CONFIRMED
-              collision), so the real user comes back carrying its ORIGINAL
-              created_at and the same age gap used for register #74 would
-              identify it exactly. Doing that would tell whoever typed the
-              address that it is already registered, and the person filling in
-              a signup form is not necessarily its owner. That is precisely the
-              leak `sanitizeUser` exists to prevent, which upstream has left
-              open on this path. So the line is shown to everyone and reveals
-              nothing about anyone.
+              Register #77. Signing up again never changes the password, with
+              confirm-email ON or OFF: the auth server keeps the FIRST one
+              ("do not update the user because we can't be sure of their claimed
+              identity"), and nothing else on screen would say so. Shown to
+              everyone, so it reveals nothing about any address.
             */}
             <p data-kf-signup-note="" className="mt-1 text-xs leading-relaxed text-muted-foreground">
               {t.auth.signupRepeatPassword}{' '}

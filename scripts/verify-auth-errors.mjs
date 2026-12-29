@@ -94,7 +94,7 @@ for (const fx of AUTH_ERROR_FIXTURES) {
 // 2. Every sentence, both languages.
 const BANNED = /\b(plan|upgrade|price|pricing|free|pro|premium|subscri\w*)\b|باق|ترقي|سعر|مجان|اشتراك/i;
 if (M) {
-  const keys = ['invalidCredentials', 'emailNotConfirmed', 'weakPassword', 'samePassword', 'invalidEmail', 'emailRateLimit', 'requestRateLimit', 'sessionMissing', 'network', 'generic'];
+  const keys = ['invalidCredentials', 'emailNotConfirmed', 'weakPassword', 'samePassword', 'invalidEmail', 'accountExists', 'emailRateLimit', 'requestRateLimit', 'sessionMissing', 'network', 'generic'];
   for (const k of keys) for (const loc of ['ar', 'en']) {
     const s = M.authErrorText(k, T[loc]);
     check(typeof s === 'string' && s.trim().length > 0, `${k}/${loc}: empty`);
@@ -110,14 +110,21 @@ const PAGES = { signup: 'src/app/[locale]/signup/page.tsx', login: 'src/app/[loc
 for (const [form, p] of Object.entries(PAGES)) {
   const s = src(p);
   check(!/setError\(\s*\w+\.message\s*\)/.test(s), `${p}: an error's .message is put on screen`);
-  check(s.includes(`authErrorMessage(`) && s.includes(`'${form}'`), `${p}: does not show authErrorMessage(…, '${form}', …)`);
+  // Sign-up reads the answer through signupOutcome, which maps an error by authErrorKey(…, 'signup').
+  if (form === 'signup') check(s.includes('signupOutcome(') && s.includes('authErrorText(') && src('src/lib/auth/signup-outcome.ts').includes(`authErrorKey(error, 'signup')`), `${p}: does not show authErrorText(signupOutcome(…))`);
+  else check(s.includes(`authErrorMessage(`) && s.includes(`'${form}'`), `${p}: does not show authErrorMessage(…, '${form}', …)`);
 }
 const forgot = src('src/app/[locale]/forgot-password/page.tsx');
 check(!/\.message/.test(forgot.replace(/console\.error\([^)]*\)/g, '')), 'forgot-password shows a Supabase message');
 
 // 4. Disclosure.
 if (M) {
-  for (const code of ['user_already_exists', 'email_exists', 'identity_already_exists']) check(M.authErrorKey({ code, status: 422 }, 'signup') === 'generic', `signup ${code} is not the generic sentence`);
+  // Sign-up says it (the auth server's own answer already does); sign-in and the new-password page never do.
+  for (const code of ['user_already_exists', 'email_exists']) {
+    check(M.authErrorKey({ code, status: 422 }, 'signup') === 'accountExists', `signup ${code} does not say the address has an account`);
+    for (const form of ['login', 'reset']) check(M.authErrorKey({ code, status: 422 }, form) === 'generic', `${form} ${code} names an account`);
+  }
+  check(M.authErrorKey({ code: 'identity_already_exists', status: 422 }, 'signup') === 'generic', 'signup identity_already_exists is not the generic sentence');
   check(M.authErrorKey({ code: 'email_not_confirmed', status: 400 }, 'reset') === 'generic', 'a key outside the form is not generic');
   check(M.authErrorKey({ code: 'invalid_credentials' }, 'signup') === 'generic', 'invalid credentials on sign-up is not generic');
   check(M.authErrorKey({ status: 400 }, 'login') === 'generic', 'a code-less 400 is not generic');
@@ -141,7 +148,7 @@ for (const loc of ['ar', 'en']) {
 check(!existsSync(resolvePath(ROOT, 'src/lib/auth/auth-copy-drafts.ts')), 'src/lib/auth/auth-copy-drafts.ts still exists');
 for (const p of [mapperPath, ...Object.values(PAGES)]) check(!/auth-copy-drafts|_DRAFT\b/.test(src(p)), `${p} still reads a draft`);
 if (M) {
-  const ERR_KEYS = ['invalidCredentials', 'emailNotConfirmed', 'weakPassword', 'samePassword', 'invalidEmail', 'emailRateLimit', 'requestRateLimit', 'network', 'generic'];
+  const ERR_KEYS = ['invalidCredentials', 'emailNotConfirmed', 'weakPassword', 'samePassword', 'invalidEmail', 'accountExists', 'emailRateLimit', 'requestRateLimit', 'network', 'generic'];
   for (const loc of ['ar', 'en']) {
     const got = Object.keys(T[loc].auth.errors || {}).sort().join();
     check(got === [...ERR_KEYS].sort().join(), `auth.errors/${loc} holds ${got}`);
@@ -152,4 +159,4 @@ if (M) {
 console.log(`\n${passes} passed, ${failures.length} failed`);
 for (const f of failures) console.log(`FAIL ${f}`);
 if (failures.length) process.exit(1);
-console.log('PASS: every auth error on sign-up, sign-in and the new-password page is a sentence of ours in the page\'s language, chosen by code; no account is named; the app tells the student to come back and sign in.');
+console.log('PASS: every auth error on sign-up, sign-in and the new-password page is a sentence of ours in the page\'s language, chosen by code; only sign-up says an address has an account; the app tells the student to come back and sign in.');

@@ -262,10 +262,11 @@ export const en = {
     checkInboxTitle: "Check your inbox",
     checkInboxBody: "We sent a confirmation link to your email address. Open it to activate your account.",
     checkInboxApp: "After confirming, come back to the app and sign in.",
-    signupRepeatPassword: "Signing up again with an email you already used sends a new confirmation link, but keeps your first password.",
+    signupRepeatPassword: "Signed up before? Your old password stays the same.",
     signupRepeatPasswordLink: "Forgot it? Reset your password",
+    emailHint: "Did you mean {domain}?",
     noticeSigninRequired: "We could not finish that link. Please sign in below.",
-    noticeLinkExpired: "This link has already been used or has expired. If you have opened it before, your email is confirmed: sign in with your password. If you never opened it, sign up again to get a new link.",
+    noticeLinkExpired: "This link no longer works. Sign in, or sign up again.",
     noticeRecoveryExpired: "This link has expired. Ask for a new one.",
     forgotLink: "Forgot your password?",
     // Inside the app only (GoogleAccountHint): no Google button there, so an
@@ -287,10 +288,11 @@ export const en = {
     backToLogin: "Back to sign in",
     errors: {
       invalidCredentials: "The email or password is incorrect.",
-      emailNotConfirmed: "Your email is not confirmed yet. Open the confirmation link, then sign in.",
+      emailNotConfirmed: "This email is not confirmed yet. Sign up again.",
       weakPassword: "Weak password. Choose a longer one.",
       samePassword: "That is your current password. Choose another.",
       invalidEmail: "This email is not valid. Check it.",
+      accountExists: "This email already has an account.",
       emailRateLimit: "Could not send the email. Try again in a few minutes.",
       requestRateLimit: "Too many attempts. Try again in a few minutes.",
       network: "Could not connect. Check your internet.",
@@ -331,8 +333,8 @@ export const en = {
       signOut: "Sign Out"
     },
     passwordReplaced: {
-      title: "You are now signing in with Google",
-      body: "Your email address was never confirmed, so signing in with Google took over this account. Everything you saved is still here, but the password you chose earlier no longer works. You can set a new one whenever you like.",
+      title: "We turned off the old password",
+      body: "This email was never confirmed. Your files are still here.",
       action: "Set a password",
       dismiss: "Dismiss"
     },

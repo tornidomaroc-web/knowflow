@@ -14,6 +14,7 @@ import { PreviewIap } from '@/components/iap/PreviewIap'
 import { HomeProOffer } from '@/components/iap/ProOffer'
 import { ScanFirst } from '@/components/dashboard/ScanFirst'
 import { formatDayDate } from '@/lib/format-date'
+import { PasswordReplacedNotice } from '@/components/dashboard/PasswordReplacedNotice'
 import { DashboardShell } from '@/components/layout/DashboardShell'
 import { PlatformProvider } from '@/components/platform/PlatformProvider'
 import { formatDate } from '@/lib/format-date'
@@ -58,7 +59,7 @@ export default async function StudentHomePreview({
   searchParams,
 }: {
   params: Promise<{ locale: string }>
-  searchParams: Promise<{ state?: string; theme?: string; platform?: string; streak?: string; sample?: string; due?: string; icons?: string; plan?: string; iap?: string }>
+  searchParams: Promise<{ state?: string; theme?: string; platform?: string; streak?: string; sample?: string; due?: string; icons?: string; plan?: string; iap?: string; notice?: string }>
 }) {
   // ── THE GATE. A `noindex` tag is not access control: it asks crawlers not to
   //    list the path, and does nothing about anyone who has the URL. This route
@@ -83,7 +84,7 @@ export default async function StudentHomePreview({
   const t = useTranslation(safeLocale)
   const home = t.dashboard.home
 
-  const { state: rawState, theme: rawTheme, platform: rawPlatform, streak: rawStreak, sample: rawSample, due: rawDue, icons: rawIcons, plan: rawPlan, iap: rawIap } = await searchParams
+  const { state: rawState, theme: rawTheme, platform: rawPlatform, streak: rawStreak, sample: rawSample, due: rawDue, icons: rawIcons, plan: rawPlan, iap: rawIap, notice: rawNotice } = await searchParams
   // Subject settings PR 2: `?icons=1` gives three of the four full-home
   // subjects a chosen icon (the first keeps the book, on its position's tint).
   // s2..s4 carry the same icons as preview/subjects, so one subject draws one
@@ -242,6 +243,8 @@ export default async function StudentHomePreview({
           signOut: t.dashboard.nav.signOut,
         }}
       >
+        {/* `?notice=claimed`: the notice the dashboard layout draws above the page once the first password was turned off. */}
+        {rawNotice === 'claimed' && <PasswordReplacedNotice show locale={safeLocale} labels={t.dashboard.passwordReplaced} />}
         <PreviewIap on={iap} offer={!isPro} live={iapLive} locale={safeLocale} offerLabel={t.dashboard.iap.offerButton}>
         <StudentHome
           iapMarked={iap}

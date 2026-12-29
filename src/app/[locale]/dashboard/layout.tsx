@@ -4,6 +4,7 @@ import { DashboardShell } from '@/components/layout/DashboardShell';
 import { PasswordReplacedNotice } from '@/components/dashboard/PasswordReplacedNotice';
 import { getRequestEntitlement, getRequestUser } from '@/lib/supabase/request-user';
 import { PASSWORD_REPLACED_COOKIE } from '@/lib/auth/password-replaced';
+import { claimOnDashboard } from '@/lib/auth/claim-account-server';
 import { redirect } from 'next/navigation';
 import { Locale, useTranslation, resolveLocale } from '@/lib/i18n';
 import { currentPlatform, currentShellVersion } from '@/lib/platform-server';
@@ -29,11 +30,18 @@ export default async function DashboardLayout({
   const t = useTranslation(safeLocale);
 
   // One auth check per render, shared with the page (request-user.ts).
-  const user = await getRequestUser();
+  let user = await getRequestUser();
 
   if (!user) {
     redirect(`/${safeLocale}/login`);
   }
+
+  // The first Google or Apple session on an account whose address was never
+  // proven locks out whoever signed up with it first (src/lib/auth/claim-account.ts).
+  // Before anything of the account is read for the page.
+  const claim = await claimOnDashboard(user);
+  if (claim?.result === 'signed-out') redirect(`/${safeLocale}/login?notice=signin_again`);
+  user = claim?.user ?? user;
 
   // Derive entitlement via getEntitlement (single source of truth), not a raw
   // subscription.status === 'pro' check: the webhook now writes faithful Paddle
@@ -50,6 +58,7 @@ export default async function DashboardLayout({
   // what makes it one-shot; a Server Component cannot clear a cookie itself.
   const cookieStore = await cookies();
   const passwordReplaced =
+    claim?.result === 'claimed' ||
     cookieStore.get(PASSWORD_REPLACED_COOKIE)?.value === '1';
 
   // Which shell asked, handed to the client components below (the new-subject
@@ -86,12 +95,7 @@ export default async function DashboardLayout({
       userId={user.id}
     >
     <DashboardShell locale={safeLocale} email={user.email || ''} isPro={isPro} labels={labels} platform={platform}>
-      {passwordReplaced && (
-        <PasswordReplacedNotice
-          locale={safeLocale}
-          labels={t.dashboard.passwordReplaced}
-        />
-      )}
+      <PasswordReplacedNotice show={passwordReplaced} locale={safeLocale} labels={t.dashboard.passwordReplaced} />
       {/* The web's way to Pro under a limit Pro raises: the web only. A shell
           is handed null, so neither the address nor the words are sent to it. */}
       <WebOfferProvider web={purchaseLinksAllowed(platform) ? { offer: !isPro, locale: safeLocale, label: t.dashboard.iap.offerButton, userId: user.id } : null}>

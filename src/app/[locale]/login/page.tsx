@@ -93,7 +93,7 @@ export default function LoginPage({ params }: { params: Promise<{ locale: Locale
         {error && <div className="rounded-2xl border border-danger-border bg-danger-subtle px-4 py-3 text-sm text-danger [text-wrap:balance]">{error}</div>}
 
         {notice && (
-          <div className="rounded-2xl border border-primary-border bg-primary-subtle px-4 py-3 text-sm text-foreground">
+          <div className="rounded-2xl border border-primary-border bg-primary-subtle px-4 py-3 text-sm text-foreground [text-wrap:balance]">
             {notice.text}
             {notice.link && (
               <Link href={notice.link.href} className="kf-hit mt-1 block w-fit font-medium text-foreground underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">

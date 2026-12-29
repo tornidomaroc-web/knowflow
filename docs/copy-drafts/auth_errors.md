@@ -9,6 +9,12 @@ dictionaries as `auth.errors.*` and `auth.checkInboxApp`, recorded in
 approved strings; the mapping, the disclosure review and the #3 truth chain
 are unchanged and kept as the record.
 
+**Changed 2026-12-29 (confirm-email off, PR 1):** on sign-up, `user_already_exists`
+and `email_exists` now show `auth.errors.accountExists`
+(`docs/copy/ARABIC_STRINGS_public_v12.md`): the auth server's own answer already
+tells anyone who asks. Sign-in, the new-password page and forgot-password are
+unchanged and still name no account.
+
 Rules held: Modern Standard Arabic, short, no Latin word inside an Arabic
 sentence, no plan, upgrade, price or free word, no em dash, Western digits.
 
