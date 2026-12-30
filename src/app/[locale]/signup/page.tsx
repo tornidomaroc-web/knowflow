@@ -14,9 +14,10 @@ import { AuthField, PasswordField } from '@/components/auth/AuthField';
 import { useTranslation, Locale } from '@/lib/i18n';
 import { keepDotWithBefore } from '@/lib/separator';
 import { authErrorText } from '@/lib/auth/auth-error';
-import { signupOutcome } from '@/lib/auth/signup-outcome';
+import { mailedSecondsLeft, signupOutcome } from '@/lib/auth/signup-outcome';
+import { sentMail } from '@/lib/auth/sent-mail';
 import { HumanCheck } from '@/components/auth/HumanCheck';
-import { humanCheckBlocked, passHumanCheck, renewHumanCheck, startHumanCheck } from '@/lib/auth/human-check';
+import { closeHumanCheck, holdHumanCheck, humanCheckBlocked, humanCheckHolds, passHumanCheck, renewHumanCheck, startHumanCheck } from '@/lib/auth/human-check';
 import { suggestedDomain, withDomain } from '@/lib/auth/email-hint';
 import { nextPath, readNext, withNext, type NextKey } from '@/lib/auth/next-path';
 
@@ -47,6 +48,11 @@ export default function SignupPage({ params }: { params: Promise<{ locale: Local
   const [exists, setExists] = useState(false);
   const [hint, setHint] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  // The last mail this page had sent, and whether a request is on its way. One
+  // object for the page's life, so a second press in the same moment sees it.
+  const [sent] = useState(sentMail);
+  // Counts the presses the notice answered: each one brings it back into view.
+  const [answered, setAnswered] = useState(0);
   // Where signing up returns when it was asked for from /pricing: a key of a
   // closed list, read after mount so the page stays prerendered
   // (src/lib/auth/next-path.ts).
@@ -66,6 +72,7 @@ export default function SignupPage({ params }: { params: Promise<{ locale: Local
 
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (sent.busy) return;
 
     // #102. A mistyped password does NOT fail here, and that is why it has to
     // be caught here. Signing up, or the mail link when confirm-email is on,
@@ -82,17 +89,26 @@ export default function SignupPage({ params }: { params: Promise<{ locale: Local
       return;
     }
 
-    setLoading(true);
     setError(null);
     setExists(false);
+
+    const checkInbox = () => {
+      setNotice(t.auth.checkInboxBody);
+      setAnswered((n) => n + 1);
+    };
+    // The same address again, while the auth server would send it nothing: say
+    // again what is true and ask for nothing. Another address is a corrected
+    // typing mistake, and goes.
+    if (sent.waitingFor(email)) {
+      checkInbox();
+      return;
+    }
+
+    sent.busy = true;
+    setLoading(true);
     setNotice(null);
 
-    // The human check. Whatever it finds, the sign-up below is asked for:
-    // only Supabase's hook refuses an account, so while that is off this
-    // changes nothing (src/lib/auth/human-check.ts).
-    await passHumanCheck(email);
-
-    const answer = await supabase.auth.signUp({
+    const signUp = () => supabase.auth.signUp({
       email,
       password,
       options: {
@@ -109,6 +125,15 @@ export default function SignupPage({ params }: { params: Promise<{ locale: Local
       }
     });
 
+    // The human check. Whatever it finds, the account is asked for: only
+    // Supabase's hook refuses one. While that is off the sign-up does not wait
+    // for it; a refusal says the hook is on, and then it is worth waiting and
+    // asking once more (src/lib/auth/human-check.ts).
+    const checked = passHumanCheck(email);
+    if (humanCheckHolds()) await checked;
+    let answer = await signUp();
+    if (signupOutcome(answer) === 'check' && holdHumanCheck() && (await checked)) answer = await signUp();
+
     // Confirm-email ON or OFF, the same code (src/lib/auth/signup-outcome.ts).
     // The profile row is the database trigger's work, not this page's.
     const outcome = signupOutcome(answer);
@@ -117,13 +142,16 @@ export default function SignupPage({ params }: { params: Promise<{ locale: Local
       return;
     }
     if (outcome === 'check-inbox') {
-      setNotice(t.auth.checkInboxBody);
+      sent.remember(email, mailedSecondsLeft(answer.error));
+      checkInbox();
+      closeHumanCheck();
     } else {
       // Audit cause #8: our sentence in the page's language, by code, never GoTrue's English.
       setExists(outcome === 'accountExists');
       setError(authErrorText(outcome === 'check' && humanCheckBlocked() ? 'checkBlocked' : outcome, t));
+      renewHumanCheck();
     }
-    renewHumanCheck();
+    sent.busy = false;
     setLoading(false);
   };
 
@@ -169,7 +197,8 @@ export default function SignupPage({ params }: { params: Promise<{ locale: Local
         )}
 
         {notice && (
-          <div className="rounded-2xl border border-primary-border bg-primary-subtle px-4 py-3 text-sm">
+          // A new key at every press it answers: it is drawn again, so it takes the focus again.
+          <div key={answered} ref={showNotice} tabIndex={-1} data-kf-told="" className="rounded-2xl border border-primary-border bg-primary-subtle px-4 py-3 text-sm outline-none">
             <p className="font-medium text-foreground">{t.auth.checkInboxTitle}</p>
             {/* Balanced (activation 5, the owner's review of #315): the Arabic
                 sentence ended on one word alone. Style only. */}
@@ -298,6 +327,17 @@ export default function SignupPage({ params }: { params: Promise<{ locale: Local
       </form>
     </div>
   );
+}
+
+/**
+ * The notice is at the top and the button at the bottom, so a sent mail looked
+ * like a button that did nothing. The focus closes the keyboard and has a
+ * screen reader say the notice; in the app the page is moved when the keyboard
+ * goes, and field-keyboard.ts brings [data-kf-told] back into view then.
+ */
+function showNotice(el: HTMLElement | null) {
+  el?.focus({ preventScroll: true });
+  el?.scrollIntoView({ block: 'center' });
 }
 
 /**

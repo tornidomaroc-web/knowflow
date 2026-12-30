@@ -1373,14 +1373,16 @@ jobs:
   # src/app/api/signup-check): Supabase's own Postgres image, PostgREST and the
   # auth server at production's version with the "Before User Created" hook on
   # and off, our route and the page's own handler, Cloudflare answered by a
-  # stand-in. Then the planted faults, each of which must be reported by its own
+  # stand-in; and the page's second press on two servers that mail, one of them
+  # with its hourly limit used up. Then the planted faults (about 17 seconds
+  # each, on one database, in order), each of which must be reported by its own
   # finding. Cloudflare's public test keys last, over the network, and that step
   # blocks nothing. No secret. Its own job, NOT required.
   signup-check:
     needs: detect
     if: ${{ !cancelled() && needs.detect.outputs.code != 'no' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - name: Check out the repository
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0

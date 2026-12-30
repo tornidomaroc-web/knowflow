@@ -147,6 +147,8 @@ export function watchFieldKeyboard(): { sync: () => void; stop: () => void } {
     clear(o);
     // Another page by now (a sign-in, a created subject): it opens at its top.
     window.scrollTo(0, location.pathname === o.path ? o.rest : 0);
+    // The keyboard went because the page has something to say (sign-up's "check your inbox"): that is what to show.
+    if (document.activeElement?.hasAttribute('data-kf-told')) document.activeElement.scrollIntoView({ block: 'center' });
   };
 
   const apply = (scope: HTMLElement, field: HTMLElement, kb: number) => {

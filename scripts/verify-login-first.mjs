@@ -125,7 +125,7 @@ check(stray.length === 0, `no request left the process except GoTrue's /user: ${
 
 // ── 3. The real sign-up handler writes no cookie ────────────────────────────
 // The REAL page function runs with React's hooks it calls answered in place
-// (useState -> its initial value, use -> the params, useEffect -> nothing), the
+// (useState -> its initial value, computed when it is a function, use -> the params, useEffect -> nothing), the
 // Supabase browser client and usePlatform stubbed, `document.cookie` recorded;
 // the form's own onSubmit is called. Nothing renders and nothing leaves the process.
 const PAGE = pathToFileURL(resolvePath(ROOT, 'src/app/[locale]/signup/page.tsx')).href;
@@ -135,7 +135,7 @@ registerHooks({
     // AppleButton.tsx too: the pages call its useAppleSignIn() (item 4f), which
     // answers null here as on the server (the effect never runs).
     if (spec === 'react' && (ctx.parentURL === PAGE || ctx.parentURL === LOGIN || ctx.parentURL?.endsWith('/src/components/auth/AppleButton.tsx'))) {
-      return { url: 'data:text/javascript,' + encodeURIComponent("export * from 'react'; export function useState(v) { return [v, () => {}]; } export function use(p) { return p; } export function useEffect() {}"), shortCircuit: true };
+      return { url: 'data:text/javascript,' + encodeURIComponent("export * from 'react'; export function useState(v) { return [typeof v === 'function' ? v() : v, () => {}]; } export function use(p) { return p; } export function useEffect() {}"), shortCircuit: true };
     }
     return next(spec, ctx);
   },

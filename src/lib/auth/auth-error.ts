@@ -16,7 +16,9 @@
  * the request never got an answer or got a 502, 503 or 504;
  * AuthSessionMissingError when there is no session to update). A reply with
  * no code and no known class falls back to its status (429 is a rate limit),
- * then to the generic sentence. So an Arabic screen never shows a raw English
+ * then to the generic sentence. (Sign-up reads it once before this file is
+ * asked, to tell a mail sent a moment ago from the hourly limit:
+ * signup-outcome.ts, `mailedSecondsLeft`.) So an Arabic screen never shows a raw English
  * sentence, whatever GoTrue answers.
  *
  * EACH FORM SHOWS ONLY WHAT IS TRUE FOR IT. A key outside the form's list
