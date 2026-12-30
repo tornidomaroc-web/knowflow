@@ -78,7 +78,7 @@ export async function hcPrepare(tab, job) {
 }
 
 /** The real form, filled and sent, the last field still holding the focus. */
-export async function hcAct(tab, job, side) {
+export async function hcAct(tab, job) {
   await tab.evaluate(() => {
     const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
     for (const [name, v] of [['name', 'Student'], ['email', 'student@example.com'], ['password', 'a-long-password-1'], ['confirm-password', 'a-long-password-1']]) {
@@ -89,7 +89,7 @@ export async function hcAct(tab, job, side) {
     }
     document.querySelector('form button[type="submit"]').click();
   });
-  if (side === 'after' && job.s.hc === 'box') await tab.waitForSelector('[data-kf-human-check="box"] [data-kf-hc-stub]', { timeout: 15000 });
+  if (job.s.hc === 'box') await tab.waitForSelector('[data-kf-human-check="box"] [data-kf-hc-stub]', { timeout: 15000 });
   else await tab.waitForSelector('form .border-danger-border', { timeout: 15000 });
   return { act: `hc-${job.s.hc}` };
 }

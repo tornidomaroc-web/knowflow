@@ -3,10 +3,10 @@ import { platformFromRequest } from '@/lib/platform';
 import { checkSignup, readSignupCheck } from '@/lib/auth/signup-pass-server';
 
 /**
- * POST /api/signup-check. Body: `{ "email": string, "token": string | null, "blocked": boolean }`.
+ * POST /api/signup-check. Body: `{ "email": string, "token": string | null, "blocked": boolean, "seen"?: object }`.
  *
- * Called by the sign-up page just before it asks Supabase for the account
- * (src/lib/auth/human-check.ts). The rules are in signup-pass-server.ts.
+ * Called by the sign-up page when the button is pressed, before it asks Supabase
+ * for the account or beside it (src/lib/auth/human-check.ts). The rules are in signup-pass-server.ts.
  *
  * THE ANSWER SAYS NOTHING: 204 for a pass, a refusal and every fault of ours
  * alike. It never looks for the address, so it cannot say whether an account
@@ -27,7 +27,7 @@ export async function POST(request: Request) {
   } catch {
     return empty(400);
   }
-  const input = readSignupCheck(body);
+  const input = readSignupCheck(body, request.headers.get('user-agent') ?? '');
   if (!input) return empty(400);
   await checkSignup(input, platformFromRequest(request));
   return empty(204);

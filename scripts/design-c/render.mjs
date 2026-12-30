@@ -769,6 +769,9 @@ function byKeyEarly(k) { return SCREENS.find((x) => x.key === k); }
 // at 6ad142e; the owner's review of #315 balanced the notice, so it is held
 // by check 1 like every other line and nothing is let through.
 const KNOWN = [
+  // #400's keyboard-up layout paints the ground around the button that finishes a form (globals.css, data-kf-kb-stick):
+  // a flat ring over its three clay layers. Main draws the same; these are the only renders here with that layout up.
+  { screen: /-su-typing-app2-/, finding: /^4 shadow layers on button\.pressable/, why: "the keyboard-up layout's flat ring around the sticky button (#400), the same on main" },
   // In-app Pro (iap.mjs): an account that bought Pro in build 9 and opens build 8.
   // The Pro plan card's status (owner ruling, Step Wording-1: Pro-only management
   // wording stays in the app) and the App Store lines (R1; R2 is Apple 5.1.1(v))
@@ -1656,7 +1659,7 @@ async function shoot(side, job) {
   const acted = job.s.askc && job.s.askc !== 'reopen' ? await askCitedAct(tab, job).catch((e) => ({ act: `askc-${job.s.askc}`, error: String(e).slice(0, 200) }))
     : job.s.act ? await pr4Act(tab, job, LONG).catch((e) => ({ act: job.s.act, error: String(e).slice(0, 200) }))
     : job.s.su ? await suAct(tab, job, side).catch((e) => ({ act: `su-${job.s.su}`, error: String(e).slice(0, 200) }))
-    : job.s.hc ? await hcAct(tab, job, side).catch((e) => ({ act: `hc-${job.s.hc}`, error: String(e).slice(0, 200) }))
+    : job.s.hc ? await hcAct(tab, job).catch((e) => ({ act: `hc-${job.s.hc}`, error: String(e).slice(0, 200) }))
     : job.s.a5 ? await a5Act(tab, job).catch((e) => ({ act: job.s.a5, error: String(e).slice(0, 200) }))
     : job.s.authErr ? await authAct(tab, job).catch((e) => ({ act: `auth-${job.s.authErr.form}-${job.s.authErr.id}`, error: String(e).slice(0, 200) }))
     : job.s.refusal ? await refusalAct(tab, job, side).catch((e) => ({ act: `refusal-${job.s.refusal.surface}`, error: String(e).slice(0, 200) }))
@@ -2064,7 +2067,7 @@ for (const job of MERGE_DIR ? [] : JOBS) {
       // Shell 2 reads the wording rule through check 24 (purchase words allowed inside data-kf-iap only).
       ...(job.s.native && shellOf(job.s.ua) < 2 && words.length ? [`wording ${JSON.stringify(words)}`] : []),
       // Sign in with Apple is native from shell 2 with the plugin: where check 30 expects the button, the app gate leaves it to check 30.
-      ...(r.gate ? [...(job.s.apple?.button ? [] : r.gate.apple.map((n) => `app: an Apple button "${n}"`)), ...r.gate.google.map((n) => `app: a Google button "${n}"`)] : []),
+      ...(r.gate ? [...(job.s.apple?.button || job.s.shell === 'ios' ? [] : r.gate.apple.map((n) => `app: an Apple button "${n}"`)), ...r.gate.google.map((n) => `app: a Google button "${n}"`)] : []),
       ...r.home.map((h) => `home layout: ${h}`),
       ...r.lines.map((l) => `lines: ${l}`),
       ...r.tiles.findings.map((f) => `rows: ${f}`),
