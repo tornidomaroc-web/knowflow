@@ -16,8 +16,8 @@ import { PlatformProvider } from '@/components/platform/PlatformProvider';
  * variants never share a cache key, so neither can be served to the other
  * shell, and the web's pages are untouched.
  *
- * Every page here RE-EXPORTS its web twin: there is one page, rendered under
- * two layouts. This layout hands `'native'` to the client components through
+ * Every page here RE-EXPORTS its web twin (/privacy also tells it that a shell
+ * asks, for one text): there is one page, rendered under two layouts. This layout hands `'native'` to the client components through
  * context (the Google button reads it); `native/(site)/layout.tsx` renders the
  * site chrome without the Pricing link. Nothing under this folder may read the
  * request (`currentPlatform()`, `headers()`, `cookies()`): that would turn the

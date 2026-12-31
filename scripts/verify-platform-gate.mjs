@@ -35,7 +35,7 @@
  *      (`tsc` enforces the signature; this script enforces that nobody
  *      hard-codes 'web' into them). The twin tree `src/app/[locale]/native/`
  *      holds exactly the pages the middleware rewrites, each a bare re-export
- *      of its web page, and nothing under it reads the request, so every twin
+ *      of its web page (/privacy's says that a shell asks, and no more), and nothing under it reads the request, so every twin
  *      stays prerendered; and no static web page or layout reads the request
  *      either, so the web stays on the CDN.
  *
@@ -403,7 +403,15 @@ for (const [file, src] of files) {
   const isStaticPublic = /^src\/app\/\[locale\]\/(\(site\)|native|login|signup|forgot-password|reset-password)\//.test(file) || file === 'src/components/layout/SiteChrome.tsx';
   if (isStaticPublic && REQUEST_READS.test(strip(src))) check(false, `${file} reads the request: it must stay prerendered (the web on the CDN, the twin at its own cache key)`);
 }
-// (f) The twin tree is exactly the middleware's list, and every twin is a bare re-export.
+// (f) The twin tree is exactly the middleware's list, and every twin is a bare re-export. One says a word more, held
+// whole: /privacy's tells its page that a shell asks, so the web's words of privacy-offers are never sent to one
+// (scripts/verify-legal-iap.mjs, section 7).
+const PRIVACY_TWIN = `import PrivacyPage from '@/app/[locale]/(site)/privacy/page';
+import type { Locale } from '@/lib/i18n';
+
+export default function NativePrivacyPage({ params }: { params: Promise<{ locale: Locale }> }) {
+  return <PrivacyPage params={params.then((p) => ({ ...p, platform: 'native' as const }))} />;
+}`;
 {
   const mwSrc = readFileSync(resolvePath(ROOT, 'src/middleware.ts'), 'utf8');
   const listed = (mwSrc.match(/const NATIVE_TWINS = new Set\(\[([^\]]*)\]\)/) || [])[1];
@@ -416,8 +424,8 @@ for (const [file, src] of files) {
     if (!/^src\/app\/\[locale\]\/native\/.*\/page\.tsx$/.test(file)) continue;
     const code = strip(src).trim();
     const web = file.replace('/native/', '/');
-    const expected = `export { default } from '@/app/${web.replace(/^src\/app\//, '').replace(/\/page\.tsx$/, '/page')}';`;
-    check(code === expected, `${file} is not a bare re-export of its web page: ${code.slice(0, 120)}`);
+    const expected = file === 'src/app/[locale]/native/(site)/privacy/page.tsx' ? PRIVACY_TWIN : `export { default } from '@/app/${web.replace(/^src\/app\//, '').replace(/\/page\.tsx$/, '/page')}';`;
+    check(code.replace(/\n{2,}/g, '\n\n') === expected, `${file} is not a bare re-export of its web page: ${code.slice(0, 120)}`);
     check(files.some(([f]) => f === web), `${file} has no web twin at ${web}`);
   }
   check(!/(\(site\)\/)?page\.tsx/.test(onDisk.join(' ')) && !onDisk.includes('/pricing') && !onDisk.includes('/'), 'the landing and /pricing must have no twin: the app is redirected away from them');

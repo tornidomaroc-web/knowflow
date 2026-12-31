@@ -1,5 +1,5 @@
 import { ReactNode } from 'react';
-import { cookies } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { DashboardShell } from '@/components/layout/DashboardShell';
 import { PasswordReplacedNotice } from '@/components/dashboard/PasswordReplacedNotice';
 import { getRequestEntitlement, getRequestUser } from '@/lib/supabase/request-user';
@@ -15,6 +15,7 @@ import { consentSignIn } from '@/lib/consent-events';
 import { iapAllowed, purchaseLinksAllowed } from '@/lib/platform';
 import { IapProvider } from '@/components/iap/IapProvider';
 import { WebOfferProvider } from '@/components/iap/WebOffer';
+import { noteSignupPlatform } from '@/lib/funnel-server';
 import { logPageTiming, startPageTiming } from '@/lib/server-timing';
 
 export default async function DashboardLayout({
@@ -68,6 +69,10 @@ export default async function DashboardLayout({
   // The shell's version decides one thing: whether the camera tile may be
   // offered (KnowFlowApp/2 onward declares the camera's permission text).
   const shell = await currentShellVersion();
+
+  // Where a new account was made, written once, after this page was sent.
+  const asked = await headers();
+  noteSignupPlatform(user, (name) => asked.get(name));
 
   logPageTiming('layout', timing);
 

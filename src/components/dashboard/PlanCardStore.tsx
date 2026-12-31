@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect, type ReactNode } from 'react';
-import Link from 'next/link';
 import { useIap, useStore } from '@/components/iap/IapProvider';
+import { OfferLink } from '@/components/iap/OfferLink';
 import { paywallHref } from '@/components/iap/ProOffer';
 import { STORE_ATTRIBUTE } from '@/lib/iap/bridge';
 import { noteIapSource } from '@/lib/iap/report';
@@ -37,8 +37,8 @@ export function StoreOffer({ children }: { children: ReactNode }) {
 /** "See Pro": the paywall inside the app, never a web purchase page (3.1.1). */
 export function SeeProLink({ locale, className, children }: { locale: string; className?: string; children: ReactNode }) {
   return (
-    <Link href={paywallHref(locale)} onClick={() => noteIapSource('settings')} data-kf-plan-action="" className={className}>
+    <OfferLink place="settings" href={paywallHref(locale)} onClick={() => noteIapSource('settings')} data-kf-plan-action="" className={className}>
       {children}
-    </Link>
+    </OfferLink>
   );
 }

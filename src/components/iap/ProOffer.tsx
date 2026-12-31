@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useRef } from 'react';
-import Link from 'next/link';
 import { buttonVariants } from '@/components/ui';
 import { LatinText } from '@/components/ui/LatinText';
 import { ClayStar } from '@/components/clay/ClayIcons';
@@ -12,6 +11,7 @@ import { PRO_LIMITS, SUBJECT_FILES_REFUSAL } from '@/lib/limits';
 import type { IapSource } from '@/lib/iap/events';
 import { noteIapSource } from '@/lib/iap/report';
 import { useIap, useStore } from './IapProvider';
+import { OfferLink } from './OfferLink';
 import { useWebOffer } from './WebOffer';
 import { STORE_ATTRIBUTE } from '@/lib/iap/bridge';
 import { makeRoom } from '@/lib/make-room';
@@ -66,14 +66,14 @@ export function isSubjectFilesRefusal(status: number, code: unknown): boolean {
  * screen, noted for the paywall's events when the link is pressed (the web
  * records none).
  */
-export function ProOfferButton({ className, from }: { className?: string; from: IapSource }) {
+export function ProOfferButton({ className, from }: { className?: string; from: Exclude<IapSource, 'direct'> }) {
   const { visible, label, href, web } = useOfferVisible();
   if (!visible) return null;
   return (
     <span {...offerMark(web, 'offer')} className={cn('mt-3 block', className)}>
-      <Link href={href} onClick={() => noteIapSource(from)} className={cn(buttonVariants({ variant: 'secondary' }), 'w-full sm:w-auto')}>
+      <OfferLink place={from} href={href} onClick={() => noteIapSource(from)} className={cn(buttonVariants({ variant: 'secondary' }), 'w-full sm:w-auto')}>
         <span><LatinText text={label} /></span>
-      </Link>
+      </OfferLink>
     </span>
   );
 }
@@ -128,14 +128,15 @@ export function HomeProOffer({ title, body, button }: { title: string; body: str
         <p data-kf-home-pro-line="" className="min-w-0 flex-1 text-[0.8125rem] font-medium leading-[1.125rem] text-muted-foreground [text-wrap:balance]">
           <LatinText text={body} />
         </p>
-        <Link
+        <OfferLink
+          place="home"
           href={paywallHref(locale)}
           onClick={() => noteIapSource('home')}
           data-kf-home-pro-link=""
           className="kf-pill pressable inline-flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-full px-4 text-[0.8125rem] font-bold text-accent"
         >
           <span><LatinText text={button} /></span>
-        </Link>
+        </OfferLink>
       </div>
     </div>
   );
@@ -158,6 +159,7 @@ export function ProLimitOffer({ kind, className }: { kind: 'subjects' | 'files';
   const t = useTranslation(resolveLocale(locale)).dashboard.iap;
   if (!visible) return null;
   const row = kind === 'subjects' ? t.rowSubjects : t.rowMaterials;
+  const from = kind === 'subjects' ? 'limit-subjects' : 'limit-files';
   const figure = kind === 'subjects' ? PRO_LIMITS.knowledge_bases : PRO_LIMITS.documents;
   return (
     <div {...offerMark(web, `limit-${kind}`)} data-kf-limit-offer={kind} className={cn('mt-3 w-full text-start', className)}>
@@ -168,13 +170,14 @@ export function ProLimitOffer({ kind, className }: { kind: 'subjects' | 'files';
         <span className="min-w-0 font-medium"><LatinText text={row} /></span>
         <span className="shrink-0 font-bold" data-kf-limit-figure={figure}>{t.upTo.split('{n}').join(String(figure))}</span>
       </p>
-      <Link
+      <OfferLink
+        place={from}
         href={href}
-        onClick={() => noteIapSource(kind === 'subjects' ? 'limit-subjects' : 'limit-files')}
+        onClick={() => noteIapSource(from)}
         className={cn(buttonVariants({ variant: 'secondary' }), 'mt-3 w-full sm:w-auto')}
       >
         <span><LatinText text={label} /></span>
-      </Link>
+      </OfferLink>
     </div>
   );
 }
@@ -200,7 +203,7 @@ export function StudyLimitOffer({ kind, refusal }: { kind: 'summary' | 'quiz'; r
   const { visible, locale, label, href, web } = useOfferVisible();
   const words = useTranslation(resolveLocale(locale));
   const t = words.dashboard.iap;
-  const from: IapSource = kind === 'summary' ? 'refusal-summary' : 'refusal-quiz';
+  const from = kind === 'summary' ? 'refusal-summary' : 'refusal-quiz';
   const shows = visible && refusal === 'daily-limit' && proRaisesDay(kind);
   // The buttons under the card go to their new place; they do not jump from under the student's finger.
   const card = useRef<HTMLElement>(null);
@@ -218,13 +221,14 @@ export function StudyLimitOffer({ kind, refusal }: { kind: 'summary' | 'quiz'; r
         <span className="min-w-0 text-sm font-medium"><LatinText text={kind === 'summary' ? words.pricing.rowSummaries : words.pricing.rowQuizzes} /></span>
         <span className="shrink-0 whitespace-nowrap text-lg font-extrabold text-[color:var(--accent)]" data-kf-limit-figure={figure}>{t.upTo.split('{n}').join(String(figure))}</span>
       </p>
-      <Link
+      <OfferLink
+        place={from}
         href={href}
         onClick={() => noteIapSource(from)}
         className="kf-gold pressable mt-3 flex min-h-[3rem] w-full items-center justify-center rounded-full px-6 text-[0.9375rem] font-bold"
       >
         <span><LatinText text={label} /></span>
-      </Link>
+      </OfferLink>
     </section>
   );
 }

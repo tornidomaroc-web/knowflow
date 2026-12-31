@@ -54,7 +54,7 @@ export interface PaywallProps {
 const BUSY: PaywallState[] = ['loading', 'purchasing', 'restoring'];
 /** States after which the buy button stays (a retry is possible). */
 const CAN_BUY: PaywallState[] = ['ready', 'failed', 'purchase-unknown', 'restore-none', 'restore-failed'];
-/** States that keep Restore Purchases on screen. */
+/** States that keep Restore Purchases on screen: at the foot of the page, and in the card itself in 'verify-failed', whose line names it. */
 const CAN_RESTORE: PaywallState[] = ['ready', 'unavailable', 'failed', 'purchase-unknown', 'verify-failed', 'restore-none', 'restore-failed', 'pending', 'other-account', 'not-this-account'];
 
 const fill = (s: string, k: string, v: string | number) => s.split(`{${k}}`).join(String(v));
@@ -69,6 +69,12 @@ const fill = (s: string, k: string, v: string | number) => s.split(`{${k}}`).joi
  * and currency, never a number typed in this code: with no product (no Paid
  * Applications Agreement yet, no network, an unsupported storefront) there is
  * no price, so there is no Subscribe button either ('unavailable').
+ *
+ * SUBSCRIBE STANDS ALONE UNDER THE PRICE (2026-12-31). Restore Purchases stood
+ * right under it at the same width, and of 45 students six pressed it, none of
+ * them a subscriber, against two who pressed Subscribe. It is now a small link
+ * at the foot of the page, after a question only a subscriber says yes to
+ * (3.1.1 asks for a way to restore, not for its place).
  *
  * Guideline 3.1.2 (auto-renewable subscriptions): the title, the length (a
  * month), the price per month, the auto-renew terms, and links to the Terms
@@ -87,6 +93,12 @@ export function Paywall({ labels, figures, userId, pro, termsHref, privacyHref, 
   const opened = useRef(false);
   // A purchase of this visit that could not be confirmed (flow.ts, shownAfter).
   const unsure = useRef(false);
+  const answer = useRef<HTMLParagraphElement>(null);
+  const pressed = useRef(false);
+  // Restore is pressed at the foot of the page and answered in the card above it.
+  useEffect(() => {
+    if (pressed.current) answer.current?.scrollIntoView({ block: 'nearest' });
+  }, [state]);
 
   useEffect(() => {
     if (preview) return;
@@ -124,6 +136,7 @@ export function Paywall({ labels, figures, userId, pro, termsHref, privacyHref, 
 
   async function run(kind: 'purchase' | 'restore') {
     if (!deps) return;
+    pressed.current = true;
     setState(kind === 'purchase' ? 'purchasing' : 'restoring');
     const next = shownAfter(kind === 'purchase' ? await purchaseFlow(userId, deps) : await restoreFlow(deps), unsure.current);
     if (next === 'purchase-unknown') unsure.current = true;
@@ -236,7 +249,7 @@ export function Paywall({ labels, figures, userId, pro, termsHref, privacyHref, 
             </p>
           )}
           {message[state] && (
-            <p role="status" aria-live="polite" className={`mt-3 text-center text-sm font-medium ${tone}`} data-kf-paywall-message={state}>
+            <p ref={answer} role="status" aria-live="polite" className={`mt-3 scroll-my-28 text-center text-sm font-medium ${tone}`} data-kf-paywall-message={state}>
               <LatinText text={keepTogetherPaywall(message[state]!)} />
             </p>
           )}
@@ -250,8 +263,8 @@ export function Paywall({ labels, figures, userId, pro, termsHref, privacyHref, 
               <span><LatinText text={labels.subscribe} /></span>
             </Button>
           )}
-          {CAN_RESTORE.includes(state) && (
-            <Button variant="ghost" className="mt-2 flex w-full" data-kf-paywall-restore="" onClick={() => run('restore')}>
+          {state === 'verify-failed' && (
+            <Button className="mt-4 flex w-full" data-kf-paywall-restore="" onClick={() => run('restore')}>
               <span><LatinText text={labels.restore} /></span>
             </Button>
           )}
@@ -271,6 +284,15 @@ export function Paywall({ labels, figures, userId, pro, termsHref, privacyHref, 
           <LatinText text={labels.privacy} />
         </Link>
       </nav>
+
+      {CAN_RESTORE.includes(state) && state !== 'verify-failed' && (
+        <p className="flex flex-wrap items-center justify-center gap-x-2 text-[0.8125rem] text-muted-foreground" data-kf-paywall-restore-row="">
+          <span data-kf-paywall-restore-ask="">{labels.restoreAsk}</span>
+          <button type="button" className="inline-flex min-h-11 items-center font-medium text-foreground underline underline-offset-4" data-kf-paywall-restore="" onClick={() => run('restore')}>
+            <span><LatinText text={labels.restore} /></span>
+          </button>
+        </p>
+      )}
     </div>
   );
 }

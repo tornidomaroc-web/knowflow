@@ -1,4 +1,5 @@
 import { PricingView } from '@/components/plans/PricingView';
+import { PricingViewCount } from '@/components/plans/PricingViewCount';
 import type { Locale } from '@/lib/i18n';
 
 /**
@@ -11,5 +12,10 @@ import type { Locale } from '@/lib/i18n';
  */
 export default async function PricingPage({ params }: { params: Promise<{ locale: Locale }> }) {
   const { locale } = await params;
-  return <PricingView locale={locale} />;
+  return (
+    <>
+      <PricingView locale={locale} />
+      <PricingViewCount />
+    </>
+  );
 }

@@ -759,6 +759,7 @@ export const en = {
       pricePerMonth: "{price} a month",
       disclosure: "A monthly subscription at {price}, paid through your Apple Account. It renews every month automatically unless you cancel at least 24 hours before the end of the subscription month. Cancel it in your Apple Account settings.",
       subscribe: "Subscribe",
+      restoreAsk: "Already subscribed?",
       restore: "Restore Purchases",
       terms: "Terms of Use",
       privacy: "Privacy Policy",

@@ -720,6 +720,7 @@ export const ar: Translation = {
       pricePerMonth: "{price} شهريًا",
       disclosure: "اشتراك شهري بسعر {price}، يُدفع من حساب Apple. يتجدد كل شهر تلقائيًا ما لم تلغه قبل نهاية شهر الاشتراك بـ24 ساعة على الأقل. تلغيه من إعدادات حساب Apple.",
       subscribe: "اشترك",
+      restoreAsk: "مشترك من قبل؟",
       restore: "استعادة المشتريات",
       terms: "شروط الاستخدام",
       privacy: "سياسة الخصوصية",

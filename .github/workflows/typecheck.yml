@@ -287,6 +287,17 @@ jobs:
       - name: Verify the way to Pro, the two limit offers and the paywall's events (commercial gap 2)
         run: node --experimental-strip-types scripts/verify-pro-entry.mjs
 
+      # Restore Purchases at the foot of the paywall, and the steps before a
+      # purchase (2026-12-31): where an account was made, the offers that were
+      # really on the screen, the views of /pricing. Fire and forget: a missing
+      # table, a database that is down or no request scope changes nothing for
+      # the student. One check per rule, each with its planted fault first. The
+      # SQL is the job funnel-records-db, the real browser the job redraw.
+      - name: Verify Restore's place, where an account was made, the offers seen and the views of /pricing
+        run: |
+          node --experimental-strip-types scripts/verify-funnel.mjs --plants
+          node --experimental-strip-types scripts/verify-funnel.mjs
+
       # The account page (2026-12-23): the plan first under the email in every
       # state, whose date it prints, no purchase word or price in the app, the
       # approved strings; and what the page and the cancel route say when Paddle
@@ -377,6 +388,13 @@ jobs:
             cat "$RUNNER_TEMP/legal-draft-consent.log"; echo "the planted consent DRAFT run failed on more than the DRAFT check"; exit 1
           fi
           echo "consent DRAFT mark caught, and only it, as it must be"
+      # The sentences on the steps before a purchase (#435), approved by the
+      # owner 2026-12-31: held byte for byte by the md5 of the approval, the one
+      # that names Pro drawn in no shell without the store plugin, and its web
+      # words (they name the website) neither drawn in nor sent to any shell.
+      # Each planted fault must be caught by its own finding.
+      - name: Verify the legal pages proof fails on each planted fault of the funnel sentences
+        run: node --experimental-strip-types scripts/verify-legal-iap.mjs --plants
       - name: Verify /privacy and /refund from build 9 (store step 2)
         run: node --experimental-strip-types scripts/verify-legal-iap.mjs
 
@@ -1348,6 +1366,37 @@ jobs:
             echo "KF_CEILING_PLANT=$p failed, as it must:"; grep -E 'FAIL|passed,' plant-$p.log | head -20
           done
 
+  # The steps before a purchase (20261231_funnel_records.sql) on Supabase's own
+  # postgres image through PostgREST, with the app's own writers: a missing
+  # table is one log line, the first platform of an account stands, an offer is
+  # one row per account, place and day, /pricing's number stops at 20,000, a
+  # student reads and writes none of it, and scripts/sql/read-funnel.sql counts
+  # a known world. Then the planted faults, three at a time. Its own job, NOT
+  # required (a new check proves itself on main first).
+  funnel-records-db:
+    needs: detect
+    if: ${{ !cancelled() && needs.detect.outputs.code != 'no' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+
+      - name: Set up Node
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: 22.23.1
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify the funnel's records on real Postgres through PostgREST
+        run: node --experimental-strip-types scripts/verify-funnel-records-db.mjs
+
+      - name: The same proof must FAIL with each planted fault
+        run: node --experimental-strip-types scripts/verify-funnel-records-db.mjs --plants
+
   # Confirm-email off, PR 1. Sign-up with Supabase's "Confirm email" ON and OFF,
   # one build for both, against the real auth server at production's version
   # (v2.200.0) on a throwaway Postgres: what the page says is true in both, and
@@ -1659,20 +1708,20 @@ jobs:
             echo "KF_REDRAW_PLANT=faults PASSED: the proof is blind to it"; cat plant.log; exit 1
           fi
           # A crash is NOT a caught plant: the run must reach its summary, and
-          # each of the six faults must fail its own check.
+          # each of the seven faults must fail its own check.
           grep -qE ' passed, [1-9][0-9]* failed' plant.log || { echo "the planted run did not reach its summary"; cat plant.log; exit 1; }
           if grep -q 'DID NOT RUN' plant.log; then echo "a planted scenario did not run: nothing was caught"; cat plant.log; exit 1; fi
-          for want in '(buy-home, ' '(approved-front, ' '(zone-soft, ' '(cancel, ' '(resume, ' '(resume-unsure, '; do
+          for want in '(restore-none, ' '(buy-home, ' '(approved-front, ' '(zone-soft, ' '(cancel, ' '(resume, ' '(resume-unsure, '; do
             grep -F 'FAIL' plant.log | grep -qF "$want" || { echo "planted, and not caught: $want"; cat plant.log; exit 1; }
           done
           grep -E 'FAIL|passed,' plant.log
-          # The web, after a payment: a build of its own, three more faults.
-          if KF_REDRAW_PLANT=web KF_REDRAW_ONLY=pay-home,pay-limit,pay-settings node --experimental-strip-types scripts/verify-redraw.mjs > plant.log 2>&1; then
+          # The web, after a payment, and the offers that are noted when seen: a build of its own, five more faults.
+          if KF_REDRAW_PLANT=web KF_REDRAW_ONLY=pay-home,pay-limit,pay-settings,seen-home,seen-pricing node --experimental-strip-types scripts/verify-redraw.mjs > plant.log 2>&1; then
             echo "KF_REDRAW_PLANT=web PASSED: the proof is blind to it"; cat plant.log; exit 1
           fi
           grep -qE ' passed, [1-9][0-9]* failed' plant.log || { echo "the planted run did not reach its summary"; cat plant.log; exit 1; }
           if grep -q 'DID NOT RUN' plant.log; then echo "a planted scenario did not run: nothing was caught"; cat plant.log; exit 1; fi
-          for want in '(pay-home, ' '(pay-limit, ' '(pay-settings, '; do
+          for want in '(pay-home, ' '(pay-limit, ' '(pay-settings, ' '(seen-home, ' '(seen-pricing, '; do
             grep -F 'FAIL' plant.log | grep -qF "$want" || { echo "planted, and not caught: $want"; cat plant.log; exit 1; }
           done
           grep -E 'FAIL|passed,' plant.log

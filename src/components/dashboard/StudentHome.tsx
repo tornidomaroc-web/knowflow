@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { Sparkles } from 'lucide-react';
 import type { Locale } from '@/lib/i18n';
 import { Ring } from '@/components/ui/Ring';
+import { OfferLink } from '@/components/iap/OfferLink';
 import { UntilPaid } from '@/components/iap/WebOffer';
 import {
   ClayArrow,
@@ -435,13 +436,14 @@ export function StudentHome({
             <h2 className="text-base font-extrabold text-foreground">{labels.planTitle}</h2>
             {!isPro && upgradeHref && (
               <UntilPaid>
-              <Link
+              <OfferLink
+                place="home"
                 href={upgradeHref}
                 className="kf-pill pressable inline-flex items-center gap-1.5 rounded-full px-3.5 text-xs font-bold text-accent"
               >
                 <Sparkles className="h-3.5 w-3.5" />
                 {labels.upgradeCta}
-              </Link>
+              </OfferLink>
               </UntilPaid>
             )}
           </div>

@@ -1,7 +1,7 @@
 # Every Arabic UI string, by screen
 
 Generated 2026-12-31 by `scripts/export-arabic-strings.mjs` from
-`src/lib/i18n/locales/ar.ts` and `en.ts`. **665 Arabic strings.**
+`src/lib/i18n/locales/ar.ts` and `en.ts`. **666 Arabic strings.**
 
 How to use it: rewrite the Arabic column in a friendly voice for young
 students; keep every `{placeholder}` exactly as it is (it is filled by the
@@ -726,6 +726,7 @@ file is not read by the app.
 | `dashboard.iap.pricePerMonth` | {price} شهريًا | {price} a month |
 | `dashboard.iap.disclosure` | اشتراك شهري بسعر {price}، يُدفع من حساب Apple. يتجدد كل شهر تلقائيًا ما لم تلغه قبل نهاية شهر الاشتراك بـ24 ساعة على الأقل. تلغيه من إعدادات حساب Apple. | A monthly subscription at {price}, paid through your Apple Account. It renews every month automatically unless you cancel at least 24 hours before the end of the subscription month. Cancel it in your Apple Account settings. |
 | `dashboard.iap.subscribe` | اشترك | Subscribe |
+| `dashboard.iap.restoreAsk` | مشترك من قبل؟ | Already subscribed? |
 | `dashboard.iap.restore` | استعادة المشتريات | Restore Purchases |
 | `dashboard.iap.terms` | شروط الاستخدام | Terms of Use |
 | `dashboard.iap.privacy` | سياسة الخصوصية | Privacy Policy |
