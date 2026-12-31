@@ -39,6 +39,18 @@
  *      is byte for byte the text recorded in docs/copy-drafts/ai_consent_events.md
  *      (marked approved), and its comment in the page carries no DRAFT mark.
  *
+ *   7. THE APPROVED FUNNEL SENTENCES (owner, 2026-12-31, #435), held by the md5
+ *      the owner's approval named and by the record,
+ *      docs/copy-drafts/funnel_records.md. The first, where an account was
+ *      made, is a plain paragraph everywhere. The second, the offers shown, is
+ *      the privacy-offers piece right after it: on the web, and in no shell
+ *      whose KnowFlowStore plugin does not answer. It says that the website's
+ *      pricing page is counted, so section 2 lets those two phrases of it, and
+ *      no other word, name the web.
+ *
+ * `--plants` runs the proof once per planted fault of section 7 (the source
+ * changed as it is loaded, scripts/lib/plant.mjs); each must be caught by its
+ * own finding.
  * PLANTED RUN: KF_LEGAL_PLANT=1 puts the App Store pieces, unmarked, into
  * both twins' markup; the proof must then FAIL (typecheck.yml).
  * KF_LEGAL_PLANT_DRAFT=1 puts #395's DRAFT comment back (in the source the
@@ -54,7 +66,24 @@ import { dirname, resolve as resolvePath } from 'node:path';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { installTsxHooks } from './lib/tsx-hooks.mjs';
+import { installPlant, runPlants } from './lib/plant.mjs';
 import { kfPurchaseHtml, purchaseViolation, kfWording } from './lib/app-wording.mjs';
+
+const PAGE = 'src/app/[locale]/(site)/privacy/page.tsx';
+const OFFERS_OPEN = '<AppStoreOnly as="p" mark="privacy-offers" className="mb-6">';
+const PLANTS = {
+  'platform-text': { file: PAGE, from: 'or in an app, and which app.</p>', to: 'or in an app, and which app</p>', want: 'signup-platform en web: byte for byte' },
+  'offers-text': { file: PAGE, from: 'that count does not say who opened it.', to: 'that count does not say who opened it,', want: 'privacy-offers en web: byte for byte' },
+  'platform-web-only': { file: PAGE, from: '<p className="mb-6" data-kf-privacy-signup-platform="">We record with your account whether you made it on the website or in an app, and which app.</p>', to: '<PlatformText web={<p className="mb-6" data-kf-privacy-signup-platform="">We record with your account whether you made it on the website or in an app, and which app.</p>} app="" />', want: 'signup-platform en native: drawn once' },
+  'offers-everywhere': { file: PAGE, from: OFFERS_OPEN, to: '{["When an offer of KnowFlow Pro is on your screen, we record with your account which offer it was, the day, and whether it was on the website or in an app."]}' + OFFERS_OPEN, want: 'privacy-offers en: nothing of it in the page every shell is sent' },
+  'gate-open': { file: 'src/components/legal/AppStoreOnly.tsx', from: "storeBridge() !== null) === 'marked'", to: "true) === 'marked'", want: "AppStoreOnly decides with #357's" },
+  'android-answers': { file: 'src/lib/iap/bridge.ts', from: "  if (C.getPlatform && C.getPlatform() !== 'ios') return null;\n", to: '', want: 'the Android shell, whatever it claims: privacy-offers is not drawn' },
+  'no-plugin-answers': { file: 'src/lib/iap/bridge.ts', from: '!C.isPluginAvailable?.(IAP_PLUGIN) || ', to: '', want: 'an iPhone app with no store plugin: privacy-offers is not drawn' },
+  'gate-widened': { file: 'src/components/legal/AppStoreOnly.tsx', from: "=== 'marked') setInApp(true);", to: "=== 'marked' || !web) setInApp(true);", want: 'the Android shell: privacy-offers is not drawn' },
+  'drawn-at-once': { file: 'src/components/legal/AppStoreOnly.tsx', from: 'useState(false)', to: 'useState(true)', want: 'privacy-offers en: nothing of it in the page every shell is sent' },
+  'draft-left': { file: PAGE, from: 'Both approved by the owner 2026-12-31:', to: 'DRAFT, awaiting the owner:', want: 'the funnel sentences\' comment carries no DRAFT mark' },
+};
+if (process.argv.includes('--plants')) runPlants(process.argv[1], 'KF_LEGAL_PLANT_FUNNEL', PLANTS, / passed, \d+ failed/);
 
 const ROOT = resolvePath(dirname(fileURLToPath(import.meta.url)), '..');
 const failures = [];
@@ -63,7 +92,6 @@ const check = (ok, msg) => {
   if (ok) { passed += 1; console.log(`  OK    ${msg}`); } else { failures.push(msg); console.log(`  FAIL  ${msg}`); }
 };
 const load = (p) => import(pathToFileURL(resolvePath(ROOT, p)).href);
-const read = (p) => readFileSync(resolvePath(ROOT, p), 'utf8');
 const PLANT = process.env.KF_LEGAL_PLANT === '1';
 const PLANT_DRAFT = process.env.KF_LEGAL_PLANT_DRAFT === '1';
 const PLANT_DRAFT_CONSENT = process.env.KF_LEGAL_PLANT_DRAFT_CONSENT === '1';
@@ -72,6 +100,7 @@ installTsxHooks(ROOT, {
   '@/lib/supabase/client': 'export function createClient(){ throw new Error("no Supabase in a proof"); }',
   '@/lib/supabase/server': 'export async function createClient(){ throw new Error("no Supabase in a proof"); }',
 });
+const read = installPlant(ROOT, PLANTS, process.env.KF_LEGAL_PLANT_FUNNEL);
 
 const React = (await import('react')).default;
 const { renderToStaticMarkup } = await import('react-dom/server');
@@ -112,7 +141,9 @@ const FALSE = [
   ['Paddle processes any payment', /processes any payment made for a KnowFlow account/i],
 ];
 const WEB_WAY = /paddle|pricing|website|\bweb\b|browser|checkout|tryknowflow/i;
-const EXPECTED_MARKS = { privacy: ['privacy-events', 'privacy-processor', 'privacy-delete'], refund: ['refund'] };
+/** What privacy-offers may say of the web, and no more: that it is counted, never that it sells. */
+const OFFERS_WEB = ['whether it was on the website or in an app', 'On the website, we also count how often the pricing page is opened each day'];
+const EXPECTED_MARKS = { privacy: ['privacy-offers', 'privacy-events', 'privacy-processor', 'privacy-delete'], refund: ['refund'] };
 
 const PIECE_CLAUSES = {
   // Commercial gap, step 2: the paywall's events (public.iap_events).
@@ -176,7 +207,8 @@ for (const page of Object.keys(PAGES)) {
     for (const p of piecesOf(web[`${page}/${locale}`])) {
       const t = text(p.html);
       for (const [name, re] of PIECE_CLAUSES[p.mark] || []) check(re.test(t), `${p.mark} ${locale}: "${name}"`);
-      check(!WEB_WAY.test(t), `${p.mark} ${locale}: names no other way to pay (3.1.1)`);
+      const rest = p.mark === 'privacy-offers' ? OFFERS_WEB.reduce((s, x) => s.replace(x, ''), t) : t;
+      check(!WEB_WAY.test(rest), `${p.mark} ${locale}: names no other way to pay (3.1.1)`);
       check(!kfWording(t).includes('currency') && !/\d/.test(t.replace(/24 hours/g, '').replace(/^Section \d: /, '')), `${p.mark} ${locale}: no price and no figure but "24 hours" (and the web's section number)`);
       check(!/—/.test(t), `${p.mark} ${locale}: no em dash`);
       const hrefs = [...p.html.matchAll(/href="([^"]*)"/g)].map((m) => m[1]);
@@ -291,7 +323,79 @@ console.log('\n6. The approved consent events sentence (owner, 2026-12-20, #397)
   check(!/DRAFT/.test(comment), 'the consent-events comment carries no DRAFT mark (the sentence is approved)');
 }
 
-console.log(`\n${passed} passed, ${failures.length} failed${PLANT || PLANT_DRAFT || PLANT_DRAFT_CONSENT ? ' (PLANTED run: this must fail)' : ''}`);
+console.log('\n7. The approved funnel sentences (owner, 2026-12-31, #435): byte for byte, and the second in no shell without the store');
+{
+  const MD5 = { platform: '87d14f3909579e3750bd382b07b051f5', offers: '9919567e313d4c05a2c04190414dc080' };
+  const md5 = (s) => createHash('md5').update(s, 'utf8').digest('hex');
+  const record = read('docs/copy-drafts/funnel_records.md');
+  check(/^# .*\(APPROVED 2026-12-31\)\s*$/m.test(record) && /\*\*Status: APPROVED by the owner 2026-12-31 10:09\.?\*\*/.test(record) && !/NOT APPROVED|DRAFT/.test(record), 'funnel_records.md is marked approved (2026-12-31 10:09), with no DRAFT left');
+  const cell = (n) => (record.split(/\r?\n/).find((l) => l.startsWith(`| ${n} |`)) || '').replace(/\s*\|\s*$/, '').split(' | ').pop();
+  check(md5(cell(1)) === MD5.platform && md5(cell(2)) === MD5.offers, `the record holds both approved texts (md5 ${md5(cell(1))}, ${md5(cell(2))})`);
+  const PLATFORM = /<p class="mb-6" data-kf-privacy-signup-platform="">([^<]*)<\/p>/g;
+  const plain = (s) => s.replace(/&#x27;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+  for (const locale of ['en', 'ar']) {
+    const twin = under('native', await PAGES.privacy({ params: Promise.resolve({ locale }) }));
+    for (const [platform, html] of [['web', web[`privacy/${locale}`]], ['native', twin]]) {
+      const found = [...html.matchAll(PLATFORM)];
+      check(found.length === 1 && html.split('data-kf-privacy-signup-platform').length === 2, `signup-platform ${locale} ${platform}: drawn once, as a plain paragraph (no other attribute)`);
+      check(md5(plain(found[0]?.[1] ?? '')) === MD5.platform, `signup-platform ${locale} ${platform}: byte for byte the approved text (md5 ${md5(plain(found[0]?.[1] ?? ''))})`);
+      const at = found[0]?.index ?? -1;
+      check(at > html.indexOf('Information We Collect') && at < html.indexOf('How We Use Your Information'), `signup-platform ${locale} ${platform}: under Information We Collect`);
+    }
+    const html = web[`privacy/${locale}`];
+    const piece = piecesOf(html).find((p) => p.mark === 'privacy-offers')?.html ?? '';
+    const drawn = plain(piece.replace(/^<[^>]+>/, '').replace(/<\/\w+>$/, ''));
+    check(md5(drawn) === MD5.offers, `privacy-offers ${locale} web: byte for byte the approved text (md5 ${md5(drawn)})`);
+    const first = [...html.matchAll(PLATFORM)][0];
+    check(!!first && !!piece && html.startsWith(piece, first.index + first[0].length), `privacy-offers ${locale} web: right after the first`);
+    const leaked = ['privacy-offers', ...cell(2).split(/(?<=[.;]) /)].filter((s) => plain(twin).includes(s));
+    check(!leaked.length, `privacy-offers ${locale}: nothing of it in the page every shell is sent (${JSON.stringify(leaked)})`);
+  }
+  // The real AppStoreOnly, MOUNTED: React's own hooks, answered here, so its effect runs and its state is drawn again
+  // (renderToStaticMarkup runs no effect). Every shell there is, and the one that sells.
+  const { IAP_PLUGIN } = await load('src/lib/iap/bridge.ts');
+  const { AppStoreOnly } = await load('src/components/legal/AppStoreOnly.tsx');
+  const internals = React.__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
+  const mounted = (platform, props) => {
+    const state = [];
+    let effects = [];
+    const draw = () => {
+      let n = 0;
+      effects = [];
+      const before = internals.H;
+      internals.H = {
+        useContext: () => platform,
+        useState: (first) => { const i = n++; if (!(i in state)) state[i] = first; return [state[i], (v) => { state[i] = v; }]; },
+        useEffect: (run) => { effects.push(run); },
+      };
+      try { return AppStoreOnly(props); } finally { internals.H = before; }
+    };
+    const first = draw();
+    effects.forEach((run) => run());
+    return { first, then: draw() };
+  };
+  const shell = (platform, plugins) => ({ isNativePlatform: () => true, getPlatform: () => platform, isPluginAvailable: (n) => plugins.includes(n), nativePromise: async () => ({}) });
+  for (const [name, bridge, want] of [
+    ['no bridge at all', undefined, null],
+    ['an iPhone app with no store plugin', shell('ios', []), null],
+    ['the Android shell', shell('android', []), null],
+    ['the Android shell, whatever it claims', shell('android', [IAP_PLUGIN]), null],
+    ['the iPhone app that sells', shell('ios', [IAP_PLUGIN]), 'marked'],
+  ]) {
+    if (bridge) globalThis.Capacitor = bridge; else delete globalThis.Capacitor;
+    const { first, then } = mounted('native', { mark: 'privacy-offers', as: 'p', children: 'x' });
+    const got = then === null ? null : then.props['data-kf-iap'] === 'privacy-offers' ? 'marked' : 'unmarked';
+    check(first === null && got === want, `${name}: privacy-offers is ${want ? 'drawn, marked, once the plugin answers' : 'not drawn'} (${got})`);
+  }
+  delete globalThis.Capacitor;
+  const src = read(PAGE);
+  const at = src.indexOf('data-kf-privacy-signup-platform');
+  const comment = at < 0 ? '' : src.slice(src.lastIndexOf('{/*', at), at);
+  check(comment.includes('public.offer_views') && comment.includes('docs/copy-drafts/funnel_records.md'), 'the funnel sentences keep their comment, which points to the record');
+  check(!/DRAFT/.test(comment), "the funnel sentences' comment carries no DRAFT mark (both are approved)");
+}
+
+console.log(`\n${passed} passed, ${failures.length} failed${PLANT || PLANT_DRAFT || PLANT_DRAFT_CONSENT || process.env.KF_LEGAL_PLANT_FUNNEL ? ' (PLANTED run: this must fail)' : ''}`);
 if (failures.length) {
   for (const f of failures) console.log(`  ! ${f}`);
   process.exit(1);

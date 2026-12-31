@@ -688,14 +688,16 @@ for (const s of SHELL_HELD) s.same = true;
 console.log(`check 22, every app-shell screen held to main's picture (the web limit offer): ${SHELL_HELD.length} screen(s)`);
 // The human check on sign-up (2026-12-29): the app's /privacy names Cloudflare, one new line, so its held screens leave
 // check 22, by name; /terms, released once for the minimum age, is on main and held again. The sign-up screens stay held:
-// Cloudflare is unreachable in this run, and they must be main's. Once this is on main, this release can go.
+// Cloudflare is unreachable in this run, and they must be main's. That line is on main now; the same screens are released
+// for the line on where an account was made (2026-12-31, docs/copy-drafts/funnel_records.md). Once it is on main, this
+// release can go.
 const CF_RELEASED = ['privacy-app2', 'privacy-app2-360', 'privacy-app2-nostub', 'privacy-app1', 'privacy-app1-360'];
 {
   const drawn = SHELL_HELD.filter((s) => s.path === 'privacy').map((s) => s.key);
-  if (drawn.join() !== CF_RELEASED.join()) throw new Error(`the human check releases ${CF_RELEASED.join(', ')} from check 22, but the app's /privacy screens are ${drawn.join(', ')}`);
+  if (drawn.join() !== CF_RELEASED.join()) throw new Error(`the line on /privacy releases ${CF_RELEASED.join(', ')} from check 22, but the app's /privacy screens are ${drawn.join(', ')}`);
 }
 for (const s of SHELL_HELD) if (CF_RELEASED.includes(s.key)) s.same = false;
-console.log(`check 22, released on purpose (Cloudflare on /privacy): ${CF_RELEASED.length} screen(s): ${CF_RELEASED.join(', ')}`);
+console.log(`check 22, released on purpose (where an account was made, on /privacy): ${CF_RELEASED.length} screen(s): ${CF_RELEASED.join(', ')}`);
 // PRO AT 20 SUMMARIES AND 20 QUIZZES (2026-12-27): new pictures on purpose, by key, found by comparing every one of them
 // with main's. Two more plan rows and the new lead on the paywall and the account page; the two rows and the note on the
 // home page's plans; the new line on the free home's Pro row; the Pro card under a day's summaries or quizzes. Every

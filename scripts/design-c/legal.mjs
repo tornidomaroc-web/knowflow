@@ -3,7 +3,8 @@
  *
  * WHO SEES WHAT. The App Store pieces of the two pages
  * (src/components/legal/AppStoreOnly.tsx, each `data-kf-app-store-legal`):
- * /privacy has "privacy-processor" (Apple's App Store in the processor list)
+ * /privacy has "privacy-offers" and "privacy-events" (what is recorded about
+ * the Pro offers and the Pro screen), "privacy-processor" (Apple's App Store in the processor list)
  * and "privacy-delete" (deletion does not cancel an App Store subscription);
  * /refund has "refund" (refunds by Apple, cancelling in the Apple Account
  * settings). On the web they are in the server markup, unmarked; in the app
@@ -26,7 +27,9 @@
  *   - THE FORCED BUILD 8 / ANDROID RULE: where no piece may be, the whole
  *     page's text carries no purchase word (the wording rule, strict) and no
  *     element is marked; in build 9 no purchase word outside the marks;
- *   - no piece names another way to pay (3.1.1) or a price figure; the
+ *   - no piece names another way to pay (3.1.1) or a price figure (the
+ *     approved privacy-offers says that the website's pricing page is counted:
+ *     those two phrases of it, and no other word, may name the web); the
  *     refund piece links Apple's refund address.
  * legalPlant() then forces, on every AFTER legal render, before the shot
  * (each case put back): a piece's mark taken off (build 9); a piece planted
@@ -37,7 +40,7 @@
  */
 import { A360 } from './android360.mjs';
 
-export const LEGAL_MARKS = { privacy: ['privacy-events', 'privacy-processor', 'privacy-delete'], refund: ['refund'] };
+export const LEGAL_MARKS = { privacy: ['privacy-offers', 'privacy-events', 'privacy-processor', 'privacy-delete'], refund: ['refund'] };
 export const APPLE_REFUND = 'https://reportaproblem.apple.com/';
 export const LEGAL_KINDS = ['unmarked', 'planted', 'word', 'web-marked', 'leak'];
 
@@ -81,7 +84,8 @@ export function legalCheck(expect) {
       if (expect.mode === 'marked' && (mark !== p || at !== name)) f.push(`check 35: the app's piece "${name}" is not itself marked data-kf-iap="${name}" (got ${at})`);
       if (expect.mode === 'plain' && mark) f.push(`check 35: the web's piece "${name}" sits inside data-kf-iap="${at}"`);
       const t = p.innerText || '';
-      if (/paddle|pricing|website|\bweb\b|browser|checkout|tryknowflow/i.test(t)) f.push(`check 35: the piece "${name}" names another way to pay (3.1.1)`);
+      const rest = name !== 'privacy-offers' ? t : t.replace(/\s+/g, ' ').replace('whether it was on the website or in an app', '').replace('On the website, we also count how often the pricing page is opened each day', '');
+      if (/paddle|pricing|website|\bweb\b|browser|checkout|tryknowflow/i.test(rest)) f.push(`check 35: the piece "${name}" names another way to pay (3.1.1)`);
       if (window.kfWording(t).includes('currency')) f.push(`check 35: a price figure in the piece "${name}"`);
       if (name === 'refund' && ![...p.querySelectorAll('a[href]')].some((a) => a.getAttribute('href') === expect.refund)) f.push(`check 35: the refund piece does not link ${expect.refund}`);
     }

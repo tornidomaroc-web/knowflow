@@ -10,9 +10,10 @@ import { appStoreTermsMode } from '@/components/legal/AppStoreTerms';
  * APP STORE COPY ON /privacy AND /refund (item 4j, store step 2).
  *
  * The same gate as the App Store section of /terms (AppStoreTerms.tsx, #357),
- * for the pieces of the other two legal pages that name the App Store
- * purchase: the processor line and the deletion line on /privacy, the refund
- * and cancelling section on /refund.
+ * for the pieces of the other two legal pages that name KnowFlow Pro or the
+ * App Store purchase: the two lines on what is recorded (the Pro screen, the
+ * offers shown), the processor line and the deletion line on /privacy, the
+ * refund and cancelling section on /refund.
  *
  *   - the web: in the server markup, unmarked (the page App Store Connect
  *     links and the reviewer opens in a browser);
@@ -28,7 +29,9 @@ import { appStoreTermsMode } from '@/components/legal/AppStoreTerms';
  * `data-kf-app-store-legal="<mark>"` so the proofs (scripts/verify-legal-iap.mjs,
  * design-c legal.mjs) find it whether marked or not.
  *
- * The children name no other way to pay (3.1.1) and type no price.
+ * The children name no other way to pay (3.1.1) and type no price. One says
+ * that visits to the website's pricing page are counted (privacy-offers); it
+ * links nothing and sends nobody there.
  */
 export type AppStoreOnlyTag = 'li' | 'p' | 'span' | 'div';
 

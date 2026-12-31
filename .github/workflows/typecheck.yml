@@ -388,6 +388,12 @@ jobs:
             cat "$RUNNER_TEMP/legal-draft-consent.log"; echo "the planted consent DRAFT run failed on more than the DRAFT check"; exit 1
           fi
           echo "consent DRAFT mark caught, and only it, as it must be"
+      # The two sentences on the steps before a purchase (#435), approved by the
+      # owner 2026-12-31: held byte for byte by the md5 of the approval, and
+      # the one that names Pro drawn in no shell without the store plugin.
+      # Each planted fault must be caught by its own finding.
+      - name: Verify the legal pages proof fails on each planted fault of the funnel sentences
+        run: node --experimental-strip-types scripts/verify-legal-iap.mjs --plants
       - name: Verify /privacy and /refund from build 9 (store step 2)
         run: node --experimental-strip-types scripts/verify-legal-iap.mjs
 
