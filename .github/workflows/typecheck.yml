@@ -563,6 +563,17 @@ jobs:
       - name: Verify the mistakes review, its submit and the shared local day (G3 PR 2)
         run: node --experimental-strip-types scripts/verify-mistakes-ui.mjs
 
+      # The practice test from saved questions (PR 1): its two real routes over
+      # an in-memory database that keeps students apart (no key before grading,
+      # own rows only, first answer wins, bounded, one study event a test), the
+      # lengths and first quizzes, the test kept on the device (ids and choices,
+      # one account's), the 14 approved strings by md5. No AI call. Its screens
+      # are driven in the ask-failure job and by design-c check 77.
+      - name: Verify the practice test from saved questions
+        run: node --experimental-strip-types scripts/verify-practice-test.mjs
+      - name: The same proof must catch each planted fault by its own finding
+        run: node --experimental-strip-types scripts/verify-practice-test.mjs --plants
+
       # Big item 6, subject settings PR 1: one list of the eleven icon keys
       # (src/lib/subject-icons.ts) equal to the migration's CHECK; every key
       # has a drawing (34 x 34, shared gradients, no text, not in its tile's
@@ -1769,7 +1780,7 @@ jobs:
           # fault must fail its own check, and none because it did not run.
           grep -qE ' passed, [1-9][0-9]* failed' plant.log || { echo "the planted run did not reach its summary"; cat plant.log; exit 1; }
           if grep -q 'DID NOT RUN' plant.log; then echo "a planted scenario broke instead of failing"; cat plant.log; exit 1; fi
-          for want in '(route-fault)' '(host-fault)' '(dies)' '(silent)' '(reopened)' '(after-empty)' '(left)' '(crash)' '(crash-out)' '(cam-day)' '(cam-files)' '(cam-subjects)'; do
+          for want in '(route-fault)' '(host-fault)' '(dies)' '(silent)' '(reopened)' '(after-empty)' '(left)' '(crash)' '(crash-out)' '(cam-day)' '(cam-files)' '(cam-subjects)' '(practice-first)' '(practice-partial)' '(practice-left)' '(practice-gone)' '(practice-offline)' '(practice-reopen)' '(practice-other)' '(practice-out)'; do
             grep -F 'FAIL' plant.log | grep -qF "$want" || { echo "planted, and not caught: $want"; cat plant.log; exit 1; }
           done
           grep -E 'FAIL|passed,' plant.log

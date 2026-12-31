@@ -1,7 +1,7 @@
 # Every Arabic UI string, by screen
 
 Generated 2026-12-31 by `scripts/export-arabic-strings.mjs` from
-`src/lib/i18n/locales/ar.ts` and `en.ts`. **666 Arabic strings.**
+`src/lib/i18n/locales/ar.ts` and `en.ts`. **680 Arabic strings.**
 
 How to use it: rewrite the Arabic column in a friendly voice for young
 students; keep every `{placeholder}` exactly as it is (it is filled by the
@@ -558,6 +558,25 @@ file is not read by the app.
 | `dashboard.mistakes.unit.many` | سؤالًا |  |
 | `dashboard.mistakes.unit.other` | سؤال | questions |
 | `dashboard.mistakes.empty` | لا أسئلة للمراجعة اليوم. | Nothing to review today. |
+
+## Signed-in app: practice (`dashboard.practice`)
+
+| Key | العربية | English |
+|---|---|---|
+| `dashboard.practice.name` | اختبار تجريبي | Practice test |
+| `dashboard.practice.entry` | أسئلة من ملفاتك. | Questions from your files. |
+| `dashboard.practice.choose` | اختر الملفات | Choose files |
+| `dashboard.practice.fileCount` | الأسئلة: {n} | Questions: {n} |
+| `dashboard.practice.thin` | نص قليل لا يكفي للأسئلة. | Too little text for questions. |
+| `dashboard.practice.length` | عدد الأسئلة | Number of questions |
+| `dashboard.practice.uses` | يُحسب من اختبارات اليوم: {n}. | Counts toward today's quizzes: {n}. |
+| `dashboard.practice.start` | ابدأ | Start |
+| `dashboard.practice.progress` | أجبت عن {n} من {total} | Answered: {n} of {total} |
+| `dashboard.practice.blank` | بلا إجابة: {n}. | Not answered: {n}. |
+| `dashboard.practice.gone` | حُذفت أسئلة الملف المحذوف. | Questions from a deleted file were removed. |
+| `dashboard.practice.byFile` | حسب الملف | By file |
+| `dashboard.practice.comeBack` | الأسئلة التي أخطأت فيها تعود إليك غدًا. | The questions you got wrong come back tomorrow. |
+| `dashboard.practice.another` | اختبار آخر | Another test |
 
 ## Signed-in app: subjectSettings (`dashboard.subjectSettings`)
 

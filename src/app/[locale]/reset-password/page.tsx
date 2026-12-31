@@ -9,6 +9,7 @@ import { buttonVariants } from '@/components/ui';
 import { PasswordField } from '@/components/auth/AuthField';
 import { useTranslation, Locale } from '@/lib/i18n';
 import { authErrorMessage } from '@/lib/auth/auth-error';
+import { clearAllDrafts } from '@/lib/practice/draft';
 
 /**
  * Where /api/auth/callback sends a RECOVERY landing.
@@ -54,6 +55,7 @@ export default function ResetPasswordPage({ params }: { params: Promise<{ locale
 
   const handleCancel = async () => {
     await supabase.auth.signOut();
+    clearAllDrafts();
     router.push(`/${locale}/login`);
   };
 

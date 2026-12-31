@@ -21,7 +21,11 @@
  *   4. anon: no SELECT, INSERT, UPDATE or DELETE (42501 permission denied
  *      for table: no grant at all);
  *   5. cascades: deleting A's document removes A's mistakes on its items and
- *      nothing of B's; deleting A's user removes the rest.
+ *      nothing of B's; deleting A's user removes the rest;
+ *   6. the practice test's two REAL routes as the signed-in student, over the
+ *      same policies: C reads and is graded on C's questions only, B's are
+ *      absent (no text, no key, no mistake), no key is sent before grading,
+ *      and the same test sent twice is one study event.
  *
  * KF_MISTAKES_PLANT=skip leaves the migration out; the proof must then FAIL
  * (the CI job asserts it), so it cannot pass without the migration.
@@ -240,7 +244,12 @@ const rowsOf = (user) => admin(`select coalesce(string_agg(quiz_item_id || ':' |
 // --- 2. the real writer ----------------------------------------------------------------------
 console.log('');
 console.log('2. the real writer (src/lib/mistakes/record.ts) as the signed-in student:');
-installTsxHooks(ROOT, {});
+installTsxHooks(ROOT, {
+  // Section 6: the routes' own client is the signed-in student's, over PostgREST.
+  '@/lib/supabase/server': 'export async function createClient() { return globalThis.__student; }',
+  'next/server': "export const NextResponse = { json: (b, i) => new Response(JSON.stringify(b), { status: i?.status ?? 200 }) };",
+  'next/headers': 'export async function cookies() { return { get: () => undefined }; }\nexport async function headers() { return new Headers(); }',
+});
 const rec = await import(pathToFileURL(resolvePath(ROOT, 'src/lib/mistakes/record.ts')).href);
 const errors = [];
 const realError = console.error;
@@ -344,7 +353,40 @@ admin(`delete from public.profiles where id = '${A}'; delete from auth.users whe
 check("A's account is deleted: no row of A's remains, B's untouched",
   admin(`select count(*) from public.quiz_mistakes where user_id = '${A}';`).trim() === '0' && rowsOf(B) === bRows, rowsOf(B));
 void docA2;
-void docB;
+
+// --- 6. the practice test's routes -------------------------------------------------------------
+console.log('');
+console.log("6. the practice test's two routes, as the signed-in student:");
+{
+  const C = '0000000c-0000-4000-8000-0000000a6301';
+  admin(`insert into auth.users (id, email, raw_user_meta_data) values ('${C}', 'c@example.invalid', '{"full_name":"C"}');`);
+  const [docC, ...own] = fixture(C, 'C');
+  const asC = clientFor(token(C));
+  // Its reads go to PostgREST with C's token; only "who is signed in" is answered here (no auth server runs).
+  globalThis.__student = { auth: { getUser: async () => ({ data: { user: { id: C } } }) }, from: (t) => asC.from(t), rpc: (f, a) => asC.rpc(f, a) };
+  const call = async (path, body) => {
+    const { POST } = await import(pathToFileURL(resolvePath(ROOT, path)).href);
+    const res = await POST(new Request('http://x/', { method: 'POST', body: JSON.stringify(body) }));
+    return { status: res.status, body: await res.json() };
+  };
+  const Q = 'src/app/api/practice/questions/route.ts';
+  const S = 'src/app/api/practice/submit/route.ts';
+  const test = await call(Q, { document_ids: [docC, docB], count: 20, locale: 'en' });
+  check("C asks for a test on C's file and B's: C's three questions, in order, and B's file absent",
+    test.status === 200 && JSON.stringify(test.body.items.map((x) => x.id)) === JSON.stringify(own) && test.body.items[0].filename === 'mC.txt' && JSON.stringify(test.body.files) === JSON.stringify([docC]), JSON.stringify(test));
+  const again = await call(Q, { item_ids: [b0, own[1]] });
+  check("C opens a test that names B's question: only C's comes", again.status === 200 && again.body.items.length === 1 && again.body.items[0].id === own[1], JSON.stringify(again));
+  check('neither answer holds a key', !/correct_index/.test(JSON.stringify([test, again])));
+  const sent = { answers: [{ item_id: b0, selected_index: 0 }, { item_id: own[0], selected_index: 0 }, { item_id: own[1], selected_index: 1 }, { item_id: own[2], selected_index: null }], started_at: new Date(Date.now() - 60_000).toISOString() };
+  const graded = await call(S, sent);
+  const twice = await call(S, sent);
+  check("C sends B's question among C's: it is not graded, its key is not sent, and C's blank keeps its key",
+    graded.status === 200 && graded.body.total === 3 && graded.body.score === 1 && !JSON.stringify(graded).includes(b0) && graded.body.results.filter((x) => 'correct_index' in x).length === 2, JSON.stringify(graded));
+  const mine = rowsOf(C).split(' ').filter(Boolean);
+  check("one mistake for C, none on B's question, B's rows untouched", mine.length === 1 && mine[0].startsWith(own[0]) && rowsOf(B) === bRows, `${mine} / ${rowsOf(B)}`);
+  const events = admin(`select count(*) from public.study_events where user_id = '${C}' and kind = 'quiz_submitted';`).trim();
+  check('the same test sent twice is one study event', twice.status === 200 && events === '1', events);
+}
 
 console.log('');
 const total = pass + failures.length;

@@ -465,7 +465,7 @@ const SRC = [];
   const defs = SRC.filter((f) => /function isAttempted\b|const isAttempted\b/.test(f.text)).map((f) => f.rel);
   check('C1 isAttempted is defined once, in src/lib/quiz-grading.ts', eq(defs, ['src/lib/quiz-grading.ts']), defs.join(', '));
   const users = SRC.filter((f) => /import\s*\{[^}]*\bisAttempted\b[^}]*\}\s*from\s*'@\/lib\/quiz-grading'/.test(f.text)).map((f) => f.rel).sort();
-  check('C1 both grading routes import it', eq(users, ['src/app/api/mistakes/submit/route.ts', 'src/app/api/quiz/submit/route.ts']), users.join(', '));
+  check('C1 the three grading routes import it', eq(users, ['src/app/api/mistakes/submit/route.ts', 'src/app/api/practice/submit/route.ts', 'src/app/api/quiz/submit/route.ts']), users.join(', '));
 }
 
 // =====================================================================================

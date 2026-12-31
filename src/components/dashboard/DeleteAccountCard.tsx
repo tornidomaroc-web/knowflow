@@ -10,6 +10,7 @@ import { useIap } from '@/components/iap/IapProvider';
 import { LatinText } from '@/components/ui/LatinText';
 import { appleBridge, confirmDeletionWithApple, type AppleBridge } from '@/lib/auth/apple-bridge';
 import { keepTogetherApple } from '@/lib/keep-together';
+import { clearAllDrafts } from '@/lib/practice/draft';
 
 export interface DeleteAccountLabels {
   heading: string;
@@ -155,6 +156,7 @@ export function DeleteAccountCard({ labels, homeHref, showBillingNote, appleNote
     }
 
     if (response.ok) {
+      clearAllDrafts();
       // An Apple account whose Apple access was not ended (the web, or Apple
       // did not answer) is told how to end it on the iPhone before leaving.
       if (appleAccount) {
