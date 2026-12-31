@@ -345,7 +345,7 @@ globalThis.fetch = async (url, init) => {
   if (String(url).startsWith('http://ingestion.invalid/ingest')) {
     ingests++;
     db.forwardedKbIds.push(init?.body?.get?.('kb_id') ?? null);
-    return new Response(JSON.stringify({ document_id: 'x', chunk_count: 3, status: 'ready', pages_total: null, pages_no_text: null, voyage_tokens: 10 }), { status: 200 });
+    return new Response(JSON.stringify({ document_id: 'x', chunk_count: 3, status: 'ready', pages_total: null, pages_no_text: null, voyage_tokens: db.voyageTokens }), { status: 200 });
   }
   throw new Error(`a request left the proof: ${url}`);
 };
@@ -384,6 +384,7 @@ function reset() {
   db.failAt = null; db.subjectReadFails = false; db.serviceRemoveFails = false;
   db.docLimitArgs = []; db.forwardedKbIds = [];
   ingests = 0;
+  db.voyageTokens = 10;
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'service-proof-key';
 }
 const sessionWrites = () => db.events.filter((e) => e.startsWith('session-upload') || e.startsWith('session-remove'));
@@ -391,8 +392,19 @@ const serviceUploads = () => db.events.filter((e) => e.startsWith('service-uploa
 
 async function ingest(kbId, name = 'ملخص الفصل 3.pdf', locale = 'ar') {
   const file = new File(['%PDF-1.4 proof'], name, { type: 'application/pdf' });
-  const res = await ingestMaterial({ supabase: sessionClient(), user: db.user, kbId, file, fileType: 'pdf', safeLocale: locale, trace: { forwarded: false }, hold: { add() {} } });
+  const res = await ingestMaterial({ supabase: sessionClient(), user: db.user, kbId, file, fileType: 'pdf', safeLocale: locale, trace: { forwarded: false }, hold: { add() {}, maybe() {} } });
   return { status: res.status, body: await res.json(), file };
+}
+
+// ══ 0. What the upload cost, told to the Free ceilings (src/lib/free-ceiling-server.ts). ═══
+console.log("0. a counted cost is the account's; one nobody counted is the pool's alone");
+for (const [what, tokens, side] of [['1,000 tokens counted', 1000, 'add'], ['no count came back', null, 'maybe']]) {
+  reset();
+  db.voyageTokens = tokens;
+  const told = [];
+  const file = new File(['%PDF-1.4 ' + 'x'.repeat(3 * 1024 * 1024)], 'big.pdf', { type: 'application/pdf' });
+  const res = await ingestMaterial({ supabase: sessionClient(), user: db.user, kbId: KB, file, fileType: 'pdf', safeLocale: 'en', trace: { forwarded: false }, hold: { add: (usd) => told.push(['add', usd]), maybe: (usd) => told.push(['maybe', usd]) } });
+  check(`a 3 MB PDF, ${what}: \`${side}\` once (${JSON.stringify(told)})`, res.status === 200 && told.length === 1 && told[0][0] === side && (side === 'add' ? told[0][1] < 0.001 : told[0][1] > 0.5), JSON.stringify(told));
 }
 
 // ══ 1. ingestMaterial, the caller's own subject. ═════════════════════════════════

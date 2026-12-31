@@ -236,3 +236,11 @@
 # until the owner switches that hook on. Proved by
 # scripts/verify-signup-check.mjs. Applied to production by hand BEFORE the merge.
 20261229_signup_pass.sql  apply
+# 20261231_account_day_cap: PR 4b. A cap per Free account per UTC day inside the
+# pool's lock (free_ai_reserve_for_account and free_ai_settle_for_account, new
+# names, so the live free_ai_reserve and free_ai_settle are untouched; user_id
+# ON DELETE SET NULL), and sign-up passes deleted by a pg_cron job every two
+# minutes and on account deletion. Creates the pg_cron extension. Proved by
+# scripts/verify-free-ceiling-db.mjs and scripts/verify-signup-check.mjs.
+# Applied to production by hand BEFORE the merge.
+20261231_account_day_cap.sql  apply

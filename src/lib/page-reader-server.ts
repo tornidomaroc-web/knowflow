@@ -256,9 +256,9 @@ async function readOnePage(
   } catch (e) {
     const timedOut = signal.aborted;
     // Sent, and we stopped waiting or the connection broke: Anthropic may still
-    // bill it. The Free daily ceiling keeps the page's worst case; the account's
-    // ledger is unchanged. An answer with a status (429, 5xx) is not billed.
-    if (timedOut || typeof (e as { status?: unknown } | null)?.status !== 'number') hold.add(PAGE_READ_RESERVE_USD);
+    // bill it. The pool of the Free accounts keeps the page's worst case; the
+    // account's day and its ledger are unchanged. An answer with a status (429, 5xx) is not billed.
+    if (timedOut || typeof (e as { status?: unknown } | null)?.status !== 'number') hold.maybe(PAGE_READ_RESERVE_USD);
     console.error(
       JSON.stringify({
         tag: 'kf-page-read-error',

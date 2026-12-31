@@ -46,7 +46,7 @@ function offerMark(web: boolean, name: string) {
 }
 
 /** The refusal codes the offer follows (src/lib/rate-limit.ts, src/lib/ai-allowance.ts, src/lib/free-ceiling.ts). */
-export const OFFER_REFUSALS: readonly string[] = ['daily-limit', 'ai-allowance-used', 'free-day-full'];
+export const OFFER_REFUSALS: readonly string[] = ['daily-limit', 'ai-allowance-used', 'free-day-full', 'account-day-full'];
 
 /** Whether a refusal code is one Pro lifts. */
 export function offersPro(code: unknown): boolean {
@@ -184,8 +184,8 @@ export function ProLimitOffer({ kind, className }: { kind: 'subjects' | 'files';
  * dark Pro card, which names the limit that was met and what Pro makes of it:
  * "With Pro", the row's name, "Up to {n}", "See Pro", all approved words, the
  * figure read from the table that enforces it (src/lib/daily-caps.ts). The
- * 30-day AI allowance and the day's ceiling of every Free account have no
- * figure a student could count, so their refusals keep the plain button. Any other refusal gets nothing, and so does a day's
+ * 30-day AI allowance and the day's two spending ceilings (every Free account,
+ * this account) have no figure a student could count, so their refusals keep the plain button. Any other refusal gets nothing, and so does a day's
  * limit Pro does not raise: an offer there would sell what Pro does not give.
  *
  * Who sees it is `useOfferVisible`, as for the other two: never a Pro student,
@@ -205,7 +205,7 @@ export function StudyLimitOffer({ kind, refusal }: { kind: 'summary' | 'quiz'; r
   // The buttons under the card go to their new place; they do not jump from under the student's finger.
   const card = useRef<HTMLElement>(null);
   useLayoutEffect(() => (shows && card.current ? makeRoom(card.current) : undefined), [shows]);
-  if (refusal === 'ai-allowance-used' || refusal === 'free-day-full') return <ProOfferButton from={from} />;
+  if (refusal === 'ai-allowance-used' || refusal === 'free-day-full' || refusal === 'account-day-full') return <ProOfferButton from={from} />;
   if (!shows) return null;
   const figure = DAILY_CAPS.pro[kind];
   return (

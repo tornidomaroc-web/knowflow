@@ -1,7 +1,7 @@
 # Every Arabic UI string, by screen
 
 Generated 2026-12-31 by `scripts/export-arabic-strings.mjs` from
-`src/lib/i18n/locales/ar.ts` and `en.ts`. **664 Arabic strings.**
+`src/lib/i18n/locales/ar.ts` and `en.ts`. **665 Arabic strings.**
 
 How to use it: rewrite the Arabic column in a friendly voice for young
 students; keep every `{placeholder}` exactly as it is (it is filled by the
@@ -698,6 +698,12 @@ file is not read by the app.
 |---|---|---|
 | `dashboard.freeDay.web` | بلغت الباقة المجانية حدها اليومي. | The Free plan has reached today's limit. |
 | `dashboard.freeDay.app` | بلغت الحسابات مثل حسابك حدها اليومي. | Accounts like yours have reached today's limit. |
+
+## Signed-in app: accountDay (`dashboard.accountDay`)
+
+| Key | العربية | English |
+|---|---|---|
+| `dashboard.accountDay` | استنفد حسابك حدّ اليوم. حاول غدًا. | Your account has used today's limit. Try again tomorrow. |
 
 ## Signed-in app: aiAllowance (`dashboard.aiAllowance`)
 

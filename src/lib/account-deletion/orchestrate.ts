@@ -12,6 +12,7 @@ import { recordDeletionOrphan } from './orphan-record';
  *
  *   1. sweep storage        -- fallible, reversible-in-effect, ABORTS on failure
  *   2. erase waitlist row   -- fallible, ABORTS on failure
+ *      and the sign-up pass -- fallible, logged, never aborts
  *   3. cancel Paddle        -- IRREVERSIBLE BOUNDARY
  *   4. delete auth.users    -- one statement; the cascade does the rest
  *
@@ -111,6 +112,24 @@ export function deletionFailed(
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/**
+ * The sign-up check's pass for this address (public.signup_passes: a one-way
+ * code of it, which names no account, so no cascade reaches it). Never throws,
+ * and waits five seconds at most: a job deletes every pass within minutes
+ * anyway (supabase/migrations/20261231_account_day_cap.sql), so a failure here
+ * is logged and must not keep a student's account alive.
+ */
+async function forgetSignupPass(admin: SupabaseClient, userId: string, email: string): Promise<void> {
+  let reason: string | null = null;
+  try {
+    const { error } = await admin.rpc('kf_signup_pass_forget', { p_email: email }).abortSignal(AbortSignal.timeout(5000));
+    reason = error ? error.message : null;
+  } catch (e) {
+    reason = e instanceof Error ? e.message : String(e);
+  }
+  if (reason !== null) console.error(`[account-deletion-pass-kept] user=${userId} reason=${reason}`);
+}
+
 export async function deleteAccount(
   admin: SupabaseClient,
   paddle: Paddle,
@@ -146,6 +165,9 @@ export async function deleteAccount(
   if (waitlistError) {
     return { ok: false, stage: 'waitlist', reason: waitlistError.message };
   }
+
+  // By address as well, for the same reason; but a failure does not abort.
+  await forgetSignupPass(admin, userId, email);
 
   // ---- 3. Billing. IRREVERSIBLE FROM HERE. ----
   const cancel = await cancelUserSubscriptions(admin, paddle, userId);

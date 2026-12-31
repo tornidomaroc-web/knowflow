@@ -236,9 +236,9 @@ async function handlePOST(request: Request) {
       return new Response(allowance.error, { status: allowance.status, headers });
     }
 
-    // The daily ceiling of every Free account together (src/lib/free-ceiling.ts),
+    // The daily ceilings of the Free accounts, all together and this one (src/lib/free-ceiling.ts),
     // before the counter too: a refused question is not one of the day's questions.
-    const ceiling = await openFreeHold(user.id, allowance.tier, safeLocale, platformFromRequest(request), questionHoldUsd(ANSWER_MODEL, message, !!conversation_id, MAX_ANSWER_TOKENS));
+    const ceiling = await openFreeHold(user.id, allowance.tier, safeLocale, platformFromRequest(request), questionHoldUsd(ANSWER_MODEL, message, !!conversation_id, MAX_ANSWER_TOKENS), 'question');
     if (!ceiling.allowed) {
       return new Response(ceiling.error, {
         status: ceiling.status,
@@ -282,7 +282,7 @@ async function handlePOST(request: Request) {
         const queryEmbedding = await embedQuery(message, (t) => { voyageTokens = t; });
         // Voyage was paid: record it now, whatever retrieval does next.
         const embedSpend = queryEmbedSpend(voyageTokens, message);
-        hold.add(embedSpend.usd);
+        if (embedSpend.estimated) hold.maybe(embedSpend.usd); else hold.add(embedSpend.usd);
         // The record and the match need nothing from each other: started together.
         const [, { data, error }] = await Promise.all([
           recordAiSpend(user.id, 'query_embed', embedSpend.usd, embedSpend.estimated),

@@ -1,5 +1,5 @@
 /**
- * Executable proof of the Free daily ceiling in the app
+ * Executable proof of the Free daily ceilings in the app
  * (src/lib/free-ceiling.ts, free-ceiling-server.ts and the five AI routes).
  * The SQL, its lock and its grants are scripts/verify-free-ceiling-db.mjs.
  *
@@ -15,14 +15,17 @@
  *   5. a provider that fails: the hold is given back too;
  *   6. Pro never asks the pool, full or missing;
  *   7. the function missing, or the pool busy: 503, no code, nothing counted;
+ *  7b. this account's own day full (0.50 USD): 429 `account-day-full`, the one
+ *      approved line and nothing after it, on the web and in the app; busy: 503;
  *   8. every file that calls a provider is one of these, and asks the ceiling
  *      before the daily counter;
  *   9. a request from any app shell gets the app's line from every route, with
  *      no word the app may not say, and Pro's offer follows it.
  *
  * Forced cases, each must FAIL: KF_CEILING_ROUTE_PLANT=open (the ceiling lets
- * everything through), =keep (holds are never settled) and =web (the routes
- * take every request for the web's).
+ * everything through), =keep (holds are never settled), =web (the routes
+ * take every request for the web's), =pool-line (the account's day told in the
+ * pool's words) and =blame (an unknown cost charged to the account).
  *
  * Tier 0: no network, no credential, no database, no model call.
  * Usage: node --experimental-strip-types scripts/verify-free-ceiling.mjs
@@ -40,8 +43,8 @@ const PLANT = process.env.KF_CEILING_ROUTE_PLANT ?? '';
 process.env.NEXT_PUBLIC_SUPABASE_URL = 'http://pool.invalid';
 process.env.SUPABASE_SERVICE_ROLE_KEY = 'verify-only-not-a-key';
 
-const S = (globalThis.__fc = { tier: 'free', day: 0, usage: {}, pool: [], spent: 0, asked: 0, missing: false, busy: false, sent: 0, ledger: 0, fail: false, cut: false, args: null, text: '', chunks: [], log: [] });
-const reset = (o = {}) => Object.assign(S, { tier: 'free', usage: {}, pool: [], spent: 0, asked: 0, missing: false, busy: false, sent: 0, ledger: 0, fail: false, cut: false, args: null, text: 'نص المادة. '.repeat(400), chunks: [], log: [] }, o);
+const S = (globalThis.__fc = { tier: 'free', day: 0, usage: {}, pool: [], spent: 0, asked: 0, missing: false, busy: false, sent: 0, ledger: 0, fail: false, cut: false, args: null, text: '', chunks: [], log: [], mine: 0, mineBusy: false, uncounted: false, cap: null, kinds: [] });
+const reset = (o = {}) => Object.assign(S, { tier: 'free', usage: {}, pool: [], spent: 0, asked: 0, missing: false, busy: false, sent: 0, ledger: 0, fail: false, cut: false, args: null, text: 'نص المادة. '.repeat(400), chunks: [], log: [], mine: 0, mineBusy: false, uncounted: false, cap: null, kinds: [] }, o);
 
 const SESSION = `
 const S = globalThis.__fc;
@@ -72,15 +75,19 @@ export function createClient() {
   return {
     rpc: async (fn, a) => {
       if (fn === 'ai_spend_since') return { data: 0, error: null };
-      if (fn === 'free_ai_reserve') {
+      if (fn === 'free_ai_reserve_for_account') {
         S.asked++;
-        if (S.missing) return { data: null, error: { message: 'Could not find the function public.free_ai_reserve' } };
+        S.kinds.push(a.p_kind);
+        S.cap = a.p_account;
+        if (S.missing) return { data: null, error: { message: 'Could not find the function public.free_ai_reserve_for_account' } };
+        if (S.mine >= a.p_account) return { data: { ok: false, pool: 'account', reason: 'full', spent: S.mine, held: 0 }, error: null };
+        if (S.mineBusy) return { data: { ok: false, pool: 'account', reason: 'busy', spent: S.mine, held: 0.4 }, error: null };
         const held = S.pool.reduce((t, h) => t + (h.spent ?? h.held), 0);
         if (S.busy || S.spent + held + a.p_usd > a.p_young) return { data: { ok: false, pool: 'young', reason: S.busy ? 'busy' : 'full', spent: S.spent, held }, error: null };
         S.pool.push({ held: a.p_usd, spent: null });
         return { data: { ok: true, id: String(S.pool.length - 1) }, error: null };
       }
-      if (fn === 'free_ai_settle') { S.pool[Number(a.p_id)].spent = a.p_usd; return { data: true, error: null }; }
+      if (fn === 'free_ai_settle_for_account') { const h = S.pool[Number(a.p_id)]; h.spent = a.p_usd; h.known = a.p_known; return { data: true, error: null }; }
       return { data: null, error: { message: 'unknown ' + fn } };
     },
     from: () => ({ insert: async (r) => { S.ledger += r.usd; return { error: null }; }, select() { return this; }, eq() { return this; }, then(a) { return Promise.resolve({ data: [], error: null }).then(a); } }),
@@ -105,7 +112,7 @@ const STUBS = {
   '@supabase/supabase-js': SERVICE,
   '@/lib/supabase/server': SESSION,
   '@/lib/entitlement': `export async function getEntitlement() { return { tier: globalThis.__fc.tier }; }`,
-  '@/lib/ingestion': `export async function embedQuery(_q, t) { const S = globalThis.__fc; S.sent++; t?.(20); return [0]; } export const getServiceUrl = () => 'http://ingestion.invalid';`,
+  '@/lib/ingestion': `export async function embedQuery(_q, t) { const S = globalThis.__fc; S.sent++; t?.(S.uncounted ? null : 20); return [0]; } export const getServiceUrl = () => 'http://ingestion.invalid';`,
   '@/lib/study-events': `export async function recordStudyEvent() {}`,
   '@/lib/limits-server': `export async function checkDocumentLimit() { return { allowed: true }; } export async function checkKBLimit() { return { allowed: true }; }`,
   '@/lib/page-photo-sweep': `export async function sweepStalePagePhotos() {}`,
@@ -116,8 +123,10 @@ const STUBS = {
     export async function claimPageBatch() { return { kind: 'claimed' }; } export async function releasePageBatch() {} export async function removePagePhotos() { return true; }
     export async function readPagePhotos({ names, hold }) { const S = globalThis.__fc; S.sent++; if (S.fail) throw new Error('x'); hold.add(0.0011); S.ledger += 0.0011; return { outcomes: names.map((_, i) => ({ n: i + 1, read: true })), pages: names.map((_, i) => ({ n: i + 1, text: 'نص' })), photosRemoved: true }; }`,
 };
-if (PLANT === 'open') STUBS['@/lib/free-ceiling-server'] = `export const NO_HOLD = { add() {}, keep() {}, paid: async (c) => c, close: async () => {} }; export async function openFreeHold() { return { allowed: true, hold: NO_HOLD }; }`;
-if (PLANT === 'keep') STUBS['@supabase/supabase-js'] = SERVICE.replace('S.pool[Number(a.p_id)].spent = a.p_usd;', '');
+if (PLANT === 'open') STUBS['@/lib/free-ceiling-server'] = `export const NO_HOLD = { add() {}, maybe() {}, keep() {}, paid: async (c) => c, close: async () => {} }; export async function openFreeHold() { return { allowed: true, hold: NO_HOLD }; }`;
+if (PLANT === 'keep') STUBS['@supabase/supabase-js'] = SERVICE.replace('h.spent = a.p_usd;', '');
+if (PLANT === 'pool-line') STUBS['@/lib/free-ceiling'] = `export * from ${JSON.stringify(pathToFileURL(resolvePath(ROOT, 'src/lib/free-ceiling.ts')).href)}; import { freeCeilingMessage } from ${JSON.stringify(pathToFileURL(resolvePath(ROOT, 'src/lib/free-ceiling.ts')).href)}; export const accountDayMessage = (l) => freeCeilingMessage(l, 'web');`;
+if (PLANT === 'blame') STUBS['@supabase/supabase-js'] = SERVICE.replace('h.known = a.p_known;', 'h.known = a.p_usd;');
 if (PLANT === 'web') STUBS['@/lib/platform'] = `export * from ${JSON.stringify(pathToFileURL(resolvePath(ROOT, 'src/lib/platform.ts')).href)}; export const platformFromRequest = () => 'web';`;
 const inline = (src) => 'data:text/javascript,' + encodeURIComponent(src);
 const withTs = (b) => (/\.[a-z]+$/i.test(b) ? b : existsSync(b + '.ts') ? b + '.ts' : existsSync(b + '.tsx') ? b + '.tsx' : resolvePath(b, 'index.ts'));
@@ -152,11 +161,11 @@ const U = '11111111-1111-4111-8111-111111111111';
 const keys = [1, 2].map((n) => `${U}/page-photos/33333333-3333-4333-8333-333333333333/${n}.jpg`);
 const upload = (locale) => { const f = new FormData(); f.set('file', new File(['x'.repeat(5000)], 'notes.pdf', { type: 'application/pdf' })); f.set('kb_id', KB); f.set('locale', locale); return new Request('http://app.invalid/api', { method: 'POST', body: f }); };
 const ROUTES = [
-  { name: 'a question', file: 'agent', kind: 'query', req: (locale) => json({ message: 'What is opportunity cost?', kb_id: KB, conversation_id: 'c1', locale }) },
-  { name: 'a summary', file: 'summarize', kind: 'summary', req: (locale) => json({ document_id: 'doc-1', locale }) },
-  { name: 'a quiz', file: 'quiz/generate', kind: 'quiz', req: (locale) => json({ document_id: 'doc-1', locale }) },
-  { name: 'an upload', file: 'ingest', kind: 'upload', req: upload },
-  { name: 'photographed pages', file: 'page-read', kind: 'upload', req: (locale) => json({ kb_id: KB, keys, name: 'Pages', locale }) },
+  { name: 'a question', file: 'agent', kind: 'query', asks: 'question', req: (locale) => json({ message: 'What is opportunity cost?', kb_id: KB, conversation_id: 'c1', locale }) },
+  { name: 'a summary', file: 'summarize', kind: 'summary', asks: 'summary', req: (locale) => json({ document_id: 'doc-1', locale }) },
+  { name: 'a quiz', file: 'quiz/generate', kind: 'quiz', asks: 'quiz', req: (locale) => json({ document_id: 'doc-1', locale }) },
+  { name: 'an upload', file: 'ingest', kind: 'upload', asks: 'upload', req: upload },
+  { name: 'photographed pages', file: 'page-read', kind: 'upload', asks: 'pages', req: (locale) => json({ kb_id: KB, keys, name: 'Pages', locale }) },
 ];
 for (const r of ROUTES) r.post = (await load(`src/app/api/${r.file}/route.ts`)).POST;
 const call = async (r, locale = 'en', headers = {}) => {
@@ -172,6 +181,7 @@ const counted = () => Object.values(S.usage).reduce((a, b) => a + b, 0);
 const near = (a, b) => Math.abs(a - b) < 1e-9;
 
 say('1. the figures and the holds');
+check('0.50 USD for one account, and that is what every call is held to', F.FREE_CEILING_USD.account === 0.5);
 check('10 USD for every Free account, 6 of it for accounts under 7 days', F.FREE_CEILING_USD.all === 10 && F.FREE_CEILING_USD.young === 6 && F.YOUNG_ACCOUNT_DAYS === 7);
 {
   // What is really sent, against the bytes the hold allows around the student's text.
@@ -221,6 +231,7 @@ for (const r of ROUTES) {
   reset();
   const out = await call(r);
   const h = S.pool[0];
+  check('...asked as its own kind, against 0.50 for the account', JSON.stringify(S.kinds) === JSON.stringify([r.asks]) && S.cap === 0.5 && near(h.known, h.spent), [S.kinds, S.cap, h]);
   check(`${r.name}: sent and counted once; the hold ends at what the ledger was charged (${S.ledger.toFixed(6)})`, S.pool.length === 1 && S.usage[r.kind] === 1 && S.sent > 0 && h.spent !== null && near(h.spent, S.ledger) && h.spent > 0 && h.held > h.spent, { out, pool: S.pool, ledger: S.ledger, usage: S.usage });
 }
 
@@ -244,11 +255,16 @@ for (const r of ROUTES) {
 for (const r of ROUTES.slice(0, 3)) {
   reset({ fail: 'reset' });
   await call(r);
-  check(`${r.name}, the connection broken: the whole hold counts as spent`, S.pool.length === 1 && near(S.pool[0].spent, S.pool[0].held), S.pool);
+  check(`${r.name}, the connection broken: the whole hold counts as spent, for the pool; the account has what the ledger has (${S.ledger.toFixed(6)})`, S.pool.length === 1 && near(S.pool[0].spent, S.pool[0].held) && near(S.pool[0].known, S.ledger) && S.pool[0].known < S.pool[0].held, S.pool);
 }
 reset({ cut: true });
 await call(ROUTES[0]);
-check('an answer cut half way: the whole hold counts as spent, the ledger has what was reported', S.pool.length === 1 && near(S.pool[0].spent, S.pool[0].held) && S.ledger < S.pool[0].held, S.pool);
+check('an answer cut half way: the whole hold counts as spent, the account and the ledger have what was reported', S.pool.length === 1 && near(S.pool[0].known, S.ledger) && S.ledger > 0 && near(S.pool[0].spent, S.pool[0].held) && S.ledger < S.pool[0].held, S.pool);
+
+// Billed, and no token count came back: the worst case is the pool's, not the account's.
+reset({ uncounted: true });
+await call(ROUTES[0]);
+check('a question whose embedding came back without a count: the pool has the estimate, the account does not', S.pool.length === 1 && near(S.pool[0].spent, S.ledger) && S.pool[0].known > 0 && S.pool[0].known < S.pool[0].spent, S.pool);
 
 say('6. Pro');
 for (const r of ROUTES) for (const [state, o] of [['full', { spent: 10 }], ['missing', { missing: true }]]) {
@@ -262,6 +278,28 @@ for (const r of ROUTES) for (const o of [{ missing: true }, { busy: true }]) {
   reset(o);
   const out = await call(r);
   check(`${r.name}, ${Object.keys(o)[0]}: 503, no code, nothing counted or sent`, out.status === 503 && out.code === null && counted() === 0 && S.sent === 0, { out, usage: S.usage });
+}
+
+say("7b. this account's own day");
+// The approved lines (docs/copy/ARABIC_STRINGS_app_v30.md): one for the web and the app, with nothing after it.
+const DAY = { en: ['59e74dae0acd514cbc2e968611d33237', "Your account has used today's limit. Try again tomorrow."], ar: ['06e6f8cc1efbd44be02236119ec4251e', String.fromCodePoint(...'627 633 62A 646 641 62F 20 62D 633 627 628 643 20 62D 62F 651 20 627 644 64A 648 645 2E 20 62D 627 648 644 20 63A 62F 64B 627 2E'.split(' ').map((x) => parseInt(x, 16)))] };
+const NATIVE = { 'user-agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 KnowFlowApp/2' };
+for (const l of ['en', 'ar']) check(`the line, ${l}, is the approved bytes`, createHash('md5').update(DAY[l][1], 'utf8').digest('hex') === DAY[l][0]);
+for (const r of ROUTES) for (const locale of ['en', 'ar']) for (const [where, headers] of [['web', {}], ['app', NATIVE]]) {
+  reset({ mine: 0.5 });
+  const out = await call(r, locale, headers);
+  check(`${r.name}, ${locale}, ${where}: 429 account-day-full, the line alone; nothing counted, sent or recorded; one line in the log, none of the pool's`, out.status === 429 && out.code === 'account-day-full' && out.said === DAY[locale][1] && kfWording(out.said).length === 0 && counted() === 0 && S.sent === 0 && S.ledger === 0 && S.log.length === 1 && S.log[0].startsWith('[account-day-full] ') && !S.log[0].includes(U), { out, usage: S.usage, sent: S.sent, log: S.log });
+}
+for (const r of ROUTES) {
+  reset({ mine: 0.49 });
+  await call(r);
+  check(`${r.name}: at 0.49 it goes through`, S.sent > 0 && counted() === 1);
+  reset({ mineBusy: true });
+  const out = await call(r);
+  check('...busy with its own calls: 503, no code, nothing counted or sent, its own log tag', out.status === 503 && out.code === null && counted() === 0 && S.sent === 0 && S.log.length === 1 && S.log[0].startsWith('[account-day-busy] '), { out, log: S.log });
+  reset({ tier: 'pro', mine: 9 });
+  await call(r);
+  check('...Pro goes through and never asks', S.asked === 0 && S.sent > 0);
 }
 
 say('8. no way round');
@@ -316,8 +354,8 @@ for (const r of ROUTES) for (const locale of ['en', 'ar']) {
 }
 {
   const po = read('src/components/iap/ProOffer.tsx');
-  check("Pro's offer follows it, as the plain button under a summary or a quiz", /OFFER_REFUSALS: readonly string\[\] = \[[^\]]*'free-day-full'\]/.test(po) && /refusal === 'free-day-full'\) return <ProOfferButton/.test(po));
-  check('an upload it refuses says no "try again" (#406)', /\{offer !== 'free-day-full' && <p [^\n]*u\.tryAnother/.test(read('src/components/upload/DropZone.tsx')));
+  check("Pro's offer follows both days, as the plain button under a summary or a quiz", /OFFER_REFUSALS: readonly string\[\] = \[[^\]]*'free-day-full', 'account-day-full'\]/.test(po) && /refusal === 'free-day-full' \|\| refusal === 'account-day-full'\) return <ProOfferButton/.test(po));
+  check('an upload it refuses says no "try again" (#406)', /\{offer !== 'free-day-full' && offer !== 'account-day-full' && <p [^\n]*u\.tryAnother/.test(read('src/components/upload/DropZone.tsx')));
   check('the camera shows no "Try again" beside a refusal Pro lifts (#406)', /const limited = \(offer \|\|/.test(read('src/components/upload/CameraPages.tsx')));
 }
 

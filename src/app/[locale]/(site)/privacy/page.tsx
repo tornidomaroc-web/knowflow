@@ -41,7 +41,7 @@ export default async function PrivacyPage({ params }: { params: Promise<{ locale
           <AppStoreOnly as="li" mark="privacy-processor"><strong>Apple&apos;s App Store</strong>, only if you subscribe to KnowFlow Pro in the app. Apple takes the payment and keeps your payment details, so we never see them. When you subscribe, the app gives Apple your KnowFlow account&apos;s identifier, so that the purchase is matched to your account, and Apple sends KnowFlow a signed record of the subscription: its transaction number, the product, whether it is active and when it renews or ends. KnowFlow keeps that record with your account.</AppStoreOnly>
           <li><strong>Resend</strong> sends the emails KnowFlow has to send you, such as password resets.</li>
           <li><strong>Vercel</strong> hosts the website and handles every request made to it.</li>
-          <li><p><strong>Cloudflare</strong> checks that a person, not a program, is creating an account with an email address. It receives your IP address and technical details of your browser, and also uses them to improve this check <span className="whitespace-nowrap">(<a className="underline" href="https://www.cloudflare.com/turnstile-privacy-policy/">Turnstile privacy addendum</a>)</span>. KnowFlow does not send it your name or your email address.</p></li>
+          <li><p><strong>Cloudflare</strong> checks that a person, not a program, is creating an account with an email address. This starts as soon as you begin the sign-up form, even if you do not finish it. It receives your IP address and technical details of your browser, and also uses them to improve this check <span className="whitespace-nowrap">(<a className="underline" href="https://www.cloudflare.com/turnstile-privacy-policy/">Turnstile privacy addendum</a>)</span>. KnowFlow does not send it your name or your email address.</p></li>
           <li><strong>Railway</strong> runs the service that reads your uploaded file and turns it into text.</li>
           <li><strong>Google</strong>, only if you choose Sign in with Google. If you sign in with an email address and a password, Google is not involved.</li>
           {/* Sign in with Apple, item 4f: approved by the owner 2026-11-20 (PR #341); docs/copy/ARABIC_STRINGS_app_v14.md ("Not dictionary keys") is the record. */}
@@ -65,8 +65,10 @@ export default async function PrivacyPage({ params }: { params: Promise<{ locale
         <p className="mb-6">If you cannot reach your dashboard, you can still request deletion of your account and its associated data by emailing <a className="underline" href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a> from the address you registered with.</p>
 
         <h2 className="text-2xl font-semibold mt-8 mb-4 text-foreground">How Long We Keep It</h2>
-        <p className="mb-6">We keep your account and everything in it until you delete it. Nothing is removed automatically and there is no expiry date.</p>
+        <p className="mb-6">We keep your account and everything in it until you delete it. Nothing in it is removed automatically and there is no expiry date.</p>
         <p className="mb-6">Two things do not go when your account does. If a deletion fails part of the way through, we keep a record holding your account id and your email address so that we can finish it by hand. And the services listed above keep their own records under their own policies; the payment records Paddle holds are kept for tax and accounting.</p>
+        {/* public.signup_passes: 10 minutes, then the job of supabase/migrations/20261231_account_day_cap.sql, every 2. Approved by the owner 2026-12-31: docs/copy/ARABIC_STRINGS_app_v30.md is the record. */}
+        <p className="mb-6" data-kf-privacy-signup-pass="">If you sign up by email, we keep a one-way code made from your address, not the address itself, for at most 20 minutes.</p>
 
         <h2 className="text-2xl font-semibold mt-8 mb-4 text-foreground">Contact Us</h2>
         <p className="mb-6">If you have any questions about this Privacy Policy, please contact us at {SUPPORT_EMAIL}.</p>

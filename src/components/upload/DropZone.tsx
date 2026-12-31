@@ -358,8 +358,8 @@ export function DropZone({ kbId, onSuccess, previewFile, previewCamera }: DropZo
         <div data-kf-upload-error="" role="alert" className="w-full rounded-3xl border border-danger-border bg-danger-subtle p-6">
           <p className="text-sm font-medium text-danger"><LatinText text={u.error} /></p>
           <p className="mt-1 text-xs text-danger">{errorMsg && <LatinText text={errorMsg} />}</p>
-          {/* The Free daily ceiling (`free-day-full`): no file passes today, so no "try again" (#406). */}
-          {offer !== 'free-day-full' && <p className="mt-2 text-xs text-muted-foreground"><LatinText text={u.tryAnother} /></p>}
+          {/* The day's spending is used up, every Free account's or this one's: no file passes today, so no "try again" (#406). */}
+          {offer !== 'free-day-full' && offer !== 'account-day-full' && <p className="mt-2 text-xs text-muted-foreground"><LatinText text={u.tryAnother} /></p>}
           {offer && <ProOfferButton from="refusal-upload" />}
           {filesOffer && <ProLimitOffer kind="files" />}
         </div>
