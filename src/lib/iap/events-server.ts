@@ -1,5 +1,6 @@
+import { createHash } from 'node:crypto';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { IAP_EVENTS_PER_DAY, type IapEventInput } from './events';
+import { IAP_EVENTS_PER_DAY, readIapSource, type IapEventInput, type IapPurchase } from './events';
 
 /**
  * THE ONE WRITER OF public.iap_events (supabase/migrations/20261220_iap_events.sql),
@@ -60,6 +61,78 @@ export async function recordIapEvent(
     return 'written';
   } catch (e) {
     lost(input.event, String(e));
+    return 'lost';
+  }
+}
+
+/**
+ * THE ROW'S ID IS MADE FROM THE TRANSACTION, so one transaction is one row
+ * however many requests report it, at once or days apart: the table's primary
+ * key refuses the second. A digest, not the transaction's number, which this
+ * table never holds (public.apple_subscriptions does).
+ */
+export function purchaseEventId(environment: string, transactionId: string): string {
+  const h = createHash('sha256').update(`purchase_succeeded:${environment}:${transactionId}`).digest('hex');
+  // Shaped as a version 8 UUID (RFC 9562: an id of the application's own making).
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-8${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
+
+/** Postgres unique_violation. */
+const UNIQUE_VIOLATION = '23505';
+
+/**
+ * How far back a purchase looks for the press on Subscribe that started it.
+ * Apple drops an Ask to Buy request nobody answers after 24 hours; the rest is
+ * room for a first verify that failed and an app opened again days later.
+ */
+const PRESS_LOOKBACK_MS = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * THE ONE `purchase_succeeded` ROW OF A PURCHASE, written by the server when it
+ * saves the subscription (src/lib/apple-iap/handlers.ts, `onPurchase`).
+ *
+ * Its screen is the one the student last pressed Subscribe from, or `direct`
+ * when there is no such press (an offer code, the App Store's own page) or it
+ * cannot be read: a purchase is counted even when its screen is not known. No
+ * 200-a-day bound: only a transaction Apple signed gets here.
+ *
+ * Never throws; a row that could not be written is logged as `recordIapEvent`
+ * logs it, with no account and no transaction. Nothing sends it again, so a
+ * lost row stays lost: public.apple_subscriptions is the record of who paid.
+ */
+export async function recordPurchase(
+  purchase: IapPurchase,
+  admin: IapEventsAdmin | null = serviceClient(),
+  now: () => number = Date.now
+): Promise<'written' | 'already' | 'lost'> {
+  try {
+    if (!admin) {
+      lost('purchase_succeeded', 'no service role');
+      return 'lost';
+    }
+    const { data } = await admin
+      .from('iap_events')
+      .select('source')
+      .eq('user_id', purchase.userId)
+      .eq('event', 'subscribe_pressed')
+      .gte('created_at', new Date(now() - PRESS_LOOKBACK_MS).toISOString())
+      .order('created_at', { ascending: false })
+      .limit(1);
+    const { error } = await admin.from('iap_events').insert({
+      id: purchaseEventId(purchase.environment, purchase.transactionId),
+      user_id: purchase.userId,
+      event: 'purchase_succeeded',
+      source: readIapSource((data as { source?: unknown }[] | null)?.[0]?.source),
+      detail: purchase.how === 'press' ? null : purchase.how,
+    });
+    if (error?.code === UNIQUE_VIOLATION) return 'already';
+    if (error) {
+      lost('purchase_succeeded', error.code || 'insert');
+      return 'lost';
+    }
+    return 'written';
+  } catch (e) {
+    lost('purchase_succeeded', e instanceof Error ? e.name : 'threw');
     return 'lost';
   }
 }

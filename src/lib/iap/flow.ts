@@ -23,7 +23,7 @@
  * the student did pay for.
  */
 
-import { failureMessage, type IapEvent } from './events';
+import { failureMessage, type IapClientEvent } from './events';
 
 /** The one product (src/lib/apple-iap/rules.ts, APPLE_PRO_PRODUCT_ID; same bytes). */
 export const IAP_PRODUCT_ID = 'com.knowflow.app.pro.monthly';
@@ -39,6 +39,7 @@ export type PaywallState =
   | 'pending'
   | 'success'
   | 'failed'
+  | 'purchase-unknown'
   | 'verify-failed'
   | 'restoring'
   | 'restore-none'
@@ -49,7 +50,7 @@ export type PaywallState =
   | 'pro-web';
 
 export const PAYWALL_STATES: readonly PaywallState[] = [
-  'loading', 'unavailable', 'ready', 'purchasing', 'pending', 'success', 'failed', 'verify-failed',
+  'loading', 'unavailable', 'ready', 'purchasing', 'pending', 'success', 'failed', 'purchase-unknown', 'verify-failed',
   'restoring', 'restore-none', 'restore-failed', 'other-account', 'not-this-account', 'pro-apple', 'pro-web',
 ];
 
@@ -82,7 +83,8 @@ export interface VerifyReply {
 
 export interface IapDeps {
   call: NativeCall;
-  verify: (jws: string) => Promise<VerifyReply>;
+  /** `pressed`: this transaction is the answer to a press on Subscribe, not a waiting or restored one. */
+  verify: (jws: string, pressed?: boolean) => Promise<VerifyReply>;
   /**
    * Commercial gap, step 2: tells the server what happened (src/lib/iap/events.ts).
    * Optional, never awaited and never allowed to throw into a flow: a purchase
@@ -92,10 +94,10 @@ export interface IapDeps {
 }
 
 /** One paywall event and its short detail (a code, or StoreKit's failure message). */
-export type IapReport = (event: IapEvent, detail?: string | null) => void;
+export type IapReport = (event: IapClientEvent, detail?: string | null) => void;
 
 /** `report`, swallowing anything it throws: an event is never a reason for a flow to fail. */
-function say(report: IapReport | undefined, event: IapEvent, detail?: string | null): void {
+function say(report: IapReport | undefined, event: IapClientEvent, detail?: string | null): void {
   if (!report) return;
   try {
     report(event, detail ?? null);
@@ -104,13 +106,18 @@ function say(report: IapReport | undefined, event: IapEvent, detail?: string | n
   }
 }
 
-/** The verify route, through the page's own session cookie (same origin). */
-export async function postVerify(jws: string, fetcher: typeof fetch = fetch): Promise<VerifyReply> {
+/**
+ * The verify route, through the page's own session cookie (same origin).
+ * `pressed` tells the server that this purchase was just made on the paywall,
+ * so it is counted (`purchase_succeeded`) even when the subscription is an old
+ * one taken up again; it grants nothing and changes no answer.
+ */
+export async function postVerify(jws: string, pressed = false, fetcher: typeof fetch = fetch): Promise<VerifyReply> {
   try {
     const res = await fetcher(IAP_VERIFY_PATH, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ signedTransaction: jws }),
+      body: JSON.stringify(pressed ? { signedTransaction: jws, pressed: true } : { signedTransaction: jws }),
       credentials: 'same-origin',
     });
     let body: VerifyReply['body'] = null;
@@ -149,8 +156,8 @@ export async function loadProduct(call: NativeCall, report?: IapReport): Promise
  * restored) is still finished: the server has recorded it, or it is an ended
  * one that names no account and is nobody's, which gives nothing.
  */
-export async function verifyThenFinish(tx: NativeTransaction, deps: IapDeps): Promise<PaywallState> {
-  const reply = await deps.verify(tx.jws);
+export async function verifyThenFinish(tx: NativeTransaction, deps: IapDeps, pressed = false): Promise<PaywallState> {
+  const reply = await deps.verify(tx.jws, pressed);
   if (reply.status === 200) {
     try {
       await deps.call('finish', { transactionId: tx.transactionId });
@@ -169,6 +176,33 @@ export async function verifyThenFinish(tx: NativeTransaction, deps: IapDeps): Pr
   return 'verify-failed';
 }
 
+/**
+ * THE FAILURES THAT PROVE NO PAYMENT WAS STARTED, whole message by whole
+ * message, and the only ones after which the student reads "you were not
+ * charged". The first two are KnowFlowStore.swift's own, sent before it calls
+ * `Product.purchase()`. The others are StoreKit refusing to open a purchase at
+ * all (Product.PurchaseError and StoreKitError, as Swift prints the case).
+ * StoreKit's `notEntitled` is left out on purpose: developers report it from
+ * students' phones beside real charges, and Apple does not say when it comes.
+ *
+ * Everything else is 'purchase-unknown': "We could not confirm this purchase.
+ * Check your subscriptions...". `unverified transaction` is a purchase the App
+ * Store COMPLETED and this phone could not verify. A network or system error
+ * can come after the student confirmed; the same error also comes when the
+ * phone was offline from the start, and builds up to 10 do not say which, so
+ * that student reads the careful line too. Telling the two apart, and sending
+ * the server a transaction the phone could not verify, need a new iOS build.
+ */
+export const NEVER_STARTED: ReadonlySet<string> = new Set([
+  'no account token',
+  'product unavailable',
+  'productUnavailable',
+  'purchaseNotAllowed',
+  'notAvailableInStorefront',
+]);
+
+const notCompleted = (message: string): PaywallState => (NEVER_STARTED.has(message.trim()) ? 'failed' : 'purchase-unknown');
+
 /** Subscribe. `userId` becomes the transaction's appAccountToken: the server refuses one that names another account. */
 export async function purchaseFlow(userId: string, deps: IapDeps): Promise<PaywallState> {
   say(deps.report, 'subscribe_pressed');
@@ -177,8 +211,9 @@ export async function purchaseFlow(userId: string, deps: IapDeps): Promise<Paywa
     r = (await deps.call('purchase', { productId: IAP_PRODUCT_ID, appAccountToken: userId })) as PurchaseOutcome;
   } catch (e) {
     // The message the plugin rejected with, which this file used to drop.
-    say(deps.report, 'purchase_failed', failureMessage(e) ?? 'rejected, no message');
-    return 'failed';
+    const message = failureMessage(e) ?? 'rejected, no message';
+    say(deps.report, 'purchase_failed', message);
+    return notCompleted(message);
   }
   switch (r?.outcome) {
     case 'purchased': {
@@ -191,13 +226,14 @@ export async function purchaseFlow(userId: string, deps: IapDeps): Promise<Paywa
       let status = -1;
       const state = await verifyThenFinish(r, {
         ...deps,
-        verify: async (jws) => {
-          const reply = await deps.verify(jws);
+        verify: async (jws, pressed) => {
+          const reply = await deps.verify(jws, pressed);
           status = reply.status;
           return reply;
         },
-      });
-      say(deps.report, state === 'success' ? 'purchase_succeeded' : 'purchase_unverified', state === 'success' ? null : `${state} ${status}`);
+      }, true);
+      // A success is written by the server, which knows every way a purchase is saved (events.ts, IapClientEvent).
+      if (state !== 'success') say(deps.report, 'purchase_unverified', `${state} ${status}`);
       return state;
     }
     case 'pending':
@@ -206,9 +242,11 @@ export async function purchaseFlow(userId: string, deps: IapDeps): Promise<Paywa
     case 'cancelled':
       say(deps.report, 'purchase_cancelled');
       return 'ready';
-    default:
-      say(deps.report, 'purchase_failed', (typeof r?.message === 'string' && r.message) || `outcome: ${String(r?.outcome ?? 'none')}`);
-      return 'failed';
+    default: {
+      const message = (typeof r?.message === 'string' && r.message) || `outcome: ${String(r?.outcome ?? 'none')}`;
+      say(deps.report, 'purchase_failed', message);
+      return notCompleted(message);
+    }
   }
 }
 

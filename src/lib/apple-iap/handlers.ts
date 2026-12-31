@@ -1,9 +1,11 @@
 import type { X509Certificate } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { AppleJwsError, verifyAppleSignedData } from './jws';
+import type { IapPurchase } from '@/lib/iap/events';
 import {
   APPLE_APP_APPLE_ID,
   APPLE_BUNDLE_ID,
+  APPLE_ENTITLED_STATUSES,
   UUID,
   environmentAllowed,
   isHandledNotificationType,
@@ -36,6 +38,34 @@ export interface AppleDeps {
   roots: readonly X509Certificate[];
   sandboxUserIds: ReadonlySet<string>;
   now: () => number;
+  /**
+   * A purchase has just been saved: the routes write its `purchase_succeeded`
+   * row after the answer is sent (src/lib/iap/events-server.ts, recordPurchase).
+   */
+  onPurchase: (purchase: IapPurchase) => void;
+}
+
+/**
+ * COUNTED WHEN IT IS FIRST SAVED, whichever request saves it: the press on
+ * Subscribe, the app's next opening, Restore, Apple's notification. The INSERT
+ * says which one was first, so an Ask to Buy approved hours later is counted
+ * and a renewal is not. A press on Subscribe is counted too when the row was
+ * already there: a student whose subscription had ended and who subscribes
+ * again keeps the original transaction id, so their row is updated, not
+ * inserted. The two never count one transaction twice (purchaseEventId).
+ *
+ * Not counted: that same subscribing again when its first verify did not
+ * reach us (nothing then tells it from a renewal), and a subscription first
+ * heard of when it had already ended.
+ *
+ * Never a reason for a purchase to fail.
+ */
+function bought(deps: AppleDeps, tx: AppleTransaction, userId: string, how: IapPurchase['how']): void {
+  try {
+    deps.onPurchase({ userId, environment: tx.environment, transactionId: tx.transactionId, how });
+  } catch {
+    // Nothing: Pro is on, and the count is only a count.
+  }
 }
 
 export interface HandlerResult {
@@ -110,7 +140,7 @@ async function writeIfNewer(
   row: AppleRow,
   insertUserId: string | null,
   onlyOwner: string | null = null
-): Promise<{ applied: boolean; error: DbError | null }> {
+): Promise<{ applied: boolean; inserted: boolean; error: DbError | null }> {
   const updateIfOlder = () => {
     const older = admin
       .from(TABLE)
@@ -121,17 +151,17 @@ async function writeIfNewer(
   };
 
   const first = await updateIfOlder();
-  if (first.error) return { applied: false, error: first.error };
-  if (first.data && first.data.length > 0) return { applied: true, error: null };
-  if (!insertUserId) return { applied: false, error: null };
+  if (first.error) return { applied: false, inserted: false, error: first.error };
+  if (first.data && first.data.length > 0) return { applied: true, inserted: false, error: null };
+  if (!insertUserId) return { applied: false, inserted: false, error: null };
 
   const added = await insertIfAbsent(admin, originalTransactionId, row, insertUserId);
-  if (added.error) return { applied: false, error: added.error };
-  if (added.inserted) return { applied: true, error: null };
+  if (added.error) return { applied: false, inserted: false, error: added.error };
+  if (added.inserted) return { applied: true, inserted: true, error: null };
 
   const second = await updateIfOlder();
-  if (second.error) return { applied: false, error: second.error };
-  return { applied: !!(second.data && second.data.length > 0), error: null };
+  if (second.error) return { applied: false, inserted: false, error: second.error };
+  return { applied: !!(second.data && second.data.length > 0), inserted: false, error: null };
 }
 
 /** The account that owns this subscription today, if a row exists. */
@@ -181,9 +211,13 @@ function verifyOrNull(jws: unknown, deps: AppleDeps): { payload: Record<string, 
  * "not this account" to the student who had paid. Such a transaction is
  * applied when the subscription is already this account's, and bound to this
  * account by `bindUnowned` when it is nobody's.
+ *
+ * `pressed`: the app says this transaction answers a press on Subscribe. It
+ * decides only whether the purchase is counted (`bought`), never what is
+ * granted or answered.
  */
 export async function verifyPurchase(
-  input: { signedTransaction: unknown; userId: string },
+  input: { signedTransaction: unknown; userId: string; pressed?: boolean },
   deps: AppleDeps
 ): Promise<HandlerResult> {
   const userId = input.userId.toLowerCase();
@@ -226,7 +260,8 @@ export async function verifyPurchase(
   const now = deps.now();
   const status = statusFromTransaction(tx, now);
   const row = rowFor(tx, status, periodEndFor(status, tx, { gracePeriodExpiresDate: null }), null, now);
-  if (noToken && !owner.userId) return bindUnowned(tx, status, row, userId, deps);
+  const how = input.pressed ? 'press' : 'later';
+  if (noToken && !owner.userId) return bindUnowned(tx, status, row, userId, how, deps);
 
   const result = await writeIfNewer(deps.admin, tx.originalTransactionId, row, userId, userId);
   if (result.error) {
@@ -248,6 +283,7 @@ export async function verifyPurchase(
       return { status: 409, body: { error: 'other-account' } };
     }
   }
+  if (status === 'active' && (result.inserted || input.pressed)) bought(deps, tx, userId, how);
   if (noToken) logBind('kf-iap-bind-own', { applied: result.applied });
   return answerWithEntitlement(result.applied, userId, deps);
 }
@@ -319,7 +355,7 @@ async function proNow(admin: SupabaseClient, userId: string): Promise<{ sources:
  * hand after it still gives Pro until its own end, one period at most. Only
  * Apple's server API could tell, and this server has no key for it.
  */
-async function bindUnowned(tx: AppleTransaction, status: AppleStatus, row: AppleRow, userId: string, deps: AppleDeps): Promise<HandlerResult> {
+async function bindUnowned(tx: AppleTransaction, status: AppleStatus, row: AppleRow, userId: string, how: IapPurchase['how'], deps: AppleDeps): Promise<HandlerResult> {
   const failed = (step: string, code: string | undefined): HandlerResult => {
     logBind('kf-iap-bind-failed', { step, code: code ?? null });
     return { status: 500, body: { error: 'write-failed' } };
@@ -350,6 +386,7 @@ async function bindUnowned(tx: AppleTransaction, status: AppleStatus, row: Apple
     logBind('kf-iap-bind-own', { applied: false });
     return answerWithEntitlement(false, userId, deps);
   }
+  bought(deps, tx, userId, how);
   logBind('kf-iap-bind-done', { environment: row.environment });
   return answerWithEntitlement(true, userId, deps);
 }
@@ -507,6 +544,7 @@ export async function handleNotification(signedPayload: unknown, deps: AppleDeps
     });
     return { status: 500, body: { error: 'write-failed' } };
   }
+  if (result.inserted && APPLE_ENTITLED_STATUSES.has(status)) bought(deps, tx, userId, 'apple');
   if (!result.applied) {
     console.warn('Apple notification: older than the state already applied; not applied', { ...at, signedDate });
   }

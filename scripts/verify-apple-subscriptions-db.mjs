@@ -30,7 +30,12 @@
  *      accounts sending it at the same instant, and by nothing else. The
  *      same checks then run on copies of handlers.ts with one rule broken
  *      each (the old rule among them), and every copy must fail the checks
- *      of its own rule.
+ *      of its own rule;
+ *   7. the purchase's own event: the REAL writer (recordPurchase) puts one
+ *      `purchase_succeeded` row in public.iap_events for each purchase, however
+ *      it was saved (the press, a later opening, Restore, Apple's
+ *      notification, all at once), none for a renewal, a refusal or an ended
+ *      subscription. Then on copies with one rule broken each, as in 6.
  *
  * KF_APPLE_PLANT=skip leaves the Apple migration out; the proof must then
  * FAIL (the CI job asserts it), so it cannot pass without the migration.
@@ -260,6 +265,7 @@ const deps = {
   roots: [chain.root],
   sandboxUserIds: new Set([U.C]),
   now: () => clock,
+  onPurchase: () => {}, // section 7 puts the real writer here
 };
 const DAY = 86400000;
 const iso = (ms) => new Date(ms).toISOString();
@@ -356,7 +362,7 @@ check('Sandbox for C (on the allowlist, the reviewer or TestFlight account): 200
 console.log('');
 console.log('4. POST /api/apple/notifications (handleNotification), on A\'s subscription:');
 let nseq = 0;
-const notify = (type, subtype, txPayload, { signedDate, status, renewal, data = {}, outerKey, innerKey } = {}, h = handlers) => {
+const notify = (type, subtype, txPayload, { signedDate, status, renewal, data = {}, outerKey, innerKey } = {}, h = handlers, using = deps) => {
   const n = {
     notificationType: type,
     ...(subtype ? { subtype } : {}),
@@ -373,7 +379,7 @@ const notify = (type, subtype, txPayload, { signedDate, status, renewal, data = 
       ...data,
     },
   };
-  return h.handleNotification(chain.sign(n, outerKey ? { key: outerKey } : {}), deps);
+  return h.handleNotification(chain.sign(n, outerKey ? { key: outerKey } : {}), using);
 };
 let T = clock - 500; // notification signedDates climb from here
 const next = () => (T += 1);
@@ -689,6 +695,146 @@ async function noTokenChecks(h, races = RACES) {
   return out;
 }
 
+/**
+ * SECTION 7, the same shape: the purchase's one event, on the handlers and the
+ * writer given. The routes hand the writer to after(); here it is awaited.
+ */
+async function countChecks(h, write) {
+  const w = String(++world).padStart(4, '0');
+  const uid = (n) => `000000${String(n).padStart(2, '0')}-${w}-4000-8000-0000000a991e`;
+  const ot = (n) => `5000${w}${String(n).padStart(8, '0')}`;
+  const ids = Array.from({ length: 20 }, (_, i) => uid(i + 1));
+  admin(`insert into auth.users (id, email) values ${ids.map((id) => `('${id}', '${id}@example.invalid')`).join(',')};`);
+  let used = 0;
+  const student = () => ids[used++];
+  const out = [];
+  const add = (rule, name, ok, detail = '') => out.push({ rule, name, ok: !!ok, detail });
+  let writing = [];
+  const using = { ...deps, onPurchase: (p) => { writing.push(write(p, service, () => Date.now())); } };
+  const settle = async () => { const w2 = writing; writing = []; return Promise.all(w2); };
+  const real = { log: console.log, warn: console.warn, error: console.error };
+  const quietly = async (fn) => {
+    for (const k of Object.keys(real)) console[k] = () => {};
+    try { const r = await fn(); await settle(); return r; } finally { Object.assign(console, real); }
+  };
+  const send = (userId, payload, pressed = false, d = using) => quietly(() => h.verifyPurchase({ userId, signedTransaction: chain.sign(payload), pressed }, d));
+  const tell = (type, subtype, payload, opts) => quietly(() => notify(type, subtype, payload, opts, h, using));
+  const press = async (userId, source, at = Date.now()) => { const { error } = await service.from('iap_events').insert({ user_id: userId, event: 'subscribe_pressed', source, created_at: iso(at) }); if (error) throw new Error(error.message); };
+  const events = async (userId) => (await service.from('iap_events').select('*').eq('user_id', userId).eq('event', 'purchase_succeeded').order('created_at')).data ?? [];
+  const seen = (rows) => rows.map((e) => `${e.source}/${e.detail}`).join(',') || 'none';
+  const one = (rows, source, detail) => rows.length === 1 && rows[0].source === source && rows[0].detail === detail;
+  let n = 0;
+  const sub = (userId, over = {}) => { const id = ot(++n); return tx({ transactionId: id, originalTransactionId: id, appAccountToken: userId, signedDate: clock - 9000, ...over }); };
+  const renewal = (first, i, over = {}) => ({ ...first, transactionId: `${first.originalTransactionId}${i}`, signedDate: clock - 9000 + i * 1000, expiresDate: first.expiresDate + i * DAY, ...over });
+  let r;
+
+  // bought at once, on the paywall
+  const A = student();
+  await press(A, 'settings', Date.now() - 60000);
+  await press(A, 'home');
+  const a1 = sub(A);
+  r = await send(A, a1, true);
+  let rows = await events(A);
+  add('press', 'bought on the paywall: one event, from the screen last pressed, no detail', r.body.tier === 'pro' && one(rows, 'home', null), `${JSON.stringify(r.body)} ${seen(rows)}`);
+  add('press', 'the row holds the account, the event and the screen, and no transaction', rows.length === 1 && Object.keys(rows[0]).sort().join() === 'created_at,detail,event,id,source,user_id' && !JSON.stringify(rows).includes(a1.transactionId));
+  await send(A, a1);
+  await send(A, a1, true);
+  await tell('SUBSCRIBED', 'INITIAL_BUY', a1, { signedDate: next(), status: 1 });
+  rows = await events(A);
+  add('once', 'the same purchase again (the next launch, a second press, Apple\'s notification): still one', rows.length === 1, seen(rows));
+  await tell('DID_RENEW', null, renewal(a1, 1), { signedDate: next(), status: 1 });
+  await send(A, renewal(a1, 2, { signedDate: T + 1000 }));
+  rows = await events(A);
+  add('renewal', 'its renewals, from Apple and from the app: still one', rows.length === 1, seen(rows));
+
+  // Ask to Buy: the student pressed, a parent approves while the app is closed
+  const B = student();
+  await press(B, 'limit-subjects', Date.now() - 20 * 3600000);
+  const b1 = sub(B);
+  await tell('SUBSCRIBED', 'INITIAL_BUY', b1, { signedDate: next(), status: 1 });
+  rows = await events(B);
+  add('apple', 'approved later, Apple\'s notification first: one event, from the screen of the press, detail "apple"', one(rows, 'limit-subjects', 'apple'), seen(rows));
+  await send(B, b1);
+  rows = await events(B);
+  add('once', 'the app opens after that and sends it too: still one', rows.length === 1, seen(rows));
+  const C = student();
+  await press(C, 'home', Date.now() - 20 * 3600000);
+  await send(C, sub(C));
+  rows = await events(C);
+  add('later', 'approved later, the app first: one event, detail "later"', one(rows, 'home', 'later'), seen(rows));
+
+  // the first verify failed, a later opening saved it
+  const D = student();
+  await press(D, 'home');
+  const d1 = sub(D);
+  const down = clientFor(token('service_role'), async (url, method) => (method === 'POST' && url.includes('/apple_subscriptions') ? new Response('{"code":"XX000","message":"planted"}', { status: 500, headers: { 'content-type': 'application/json' } }) : null));
+  r = await send(D, d1, true, { ...using, admin: down });
+  add('unsaved', 'paid, but the save failed: 500 and no event, because no Pro yet', r.status === 500 && (await events(D)).length === 0, `${r.status} ${seen(await events(D))}`);
+  await send(D, d1);
+  rows = await events(D);
+  add('later', 'the next opening saves it: one event', one(rows, 'home', 'later'), seen(rows));
+
+  // no press, or an old one, or an account that has used up its day's events
+  const E = student();
+  await press(E, 'home', Date.now() - 8 * DAY);
+  await send(E, sub(E, { appAccountToken: undefined }));
+  rows = await events(E);
+  add('later', 'an offer code (it names no account) and no press this week: one event, from "direct"', one(rows, 'direct', 'later'), seen(rows));
+  const F = student();
+  await service.from('iap_events').insert(Array.from({ length: 200 }, () => ({ user_id: F, event: 'paywall_opened', source: 'home' })));
+  await press(F, 'home');
+  await send(F, sub(F), true);
+  add('press', 'an account past its 200 events of the day: the purchase is still counted', (await events(F)).length === 1);
+
+  // subscribing again keeps the original transaction id: the row is updated, not inserted
+  const G = student();
+  const g1 = sub(G);
+  await send(G, g1, true);
+  await tell('EXPIRED', 'VOLUNTARY', { ...g1, expiresDate: clock - 1000 }, { signedDate: next(), status: 2 });
+  const g2 = renewal(g1, 1, { signedDate: T + 1000 });
+  await tell('SUBSCRIBED', 'RESUBSCRIBE', g2, { signedDate: T + 1000, status: 1 });
+  T += 2000;
+  r = await send(G, g2, true);
+  rows = await events(G);
+  add('again', 'a student whose Pro had ended presses Subscribe again, Apple\'s notification being first: a second event, and only one', r.body.tier === 'pro' && rows.length === 2, `${JSON.stringify(r.body)} ${seen(rows)}`);
+
+  // nothing that is not a purchase of this account
+  const [H, I] = [student(), student()];
+  await send(H, sub(H, { expiresDate: clock - DAY }), true);
+  await send(H, sub(H, { revocationDate: clock - 100 }));
+  await tell('EXPIRED', 'VOLUNTARY', sub(H, { expiresDate: clock - DAY }), { signedDate: next(), status: 2 });
+  await tell('REFUND', null, sub(H, { revocationDate: clock - 100 }), { signedDate: next(), status: 5 });
+  rows = await events(H);
+  add('ended', 'first heard of when it had ended or been refunded: no event', rows.length === 0, seen(rows));
+  const refused = [await send(I, a1, true), await send(I, { ...a1, appAccountToken: undefined }, true), await send(I, sub(I, { productId: 'com.knowflow.app.pro.yearly' }), true), await send(I, sub(I, { environment: 'Sandbox' }), true)];
+  await tell('SUBSCRIBED', 'INITIAL_BUY', sub(GONE), { signedDate: next(), status: 1 });
+  rows = await events(I);
+  add('refused', 'another account\'s purchase, another product, Sandbox off the list, a deleted account: no event', refused.map((x) => x.status).join() === '403,409,422,403' && rows.length === 0, `${refused.map((x) => x.status)} ${seen(rows)}`);
+
+  // every way at the same instant
+  const crowd = Array.from({ length: 8 }, student);
+  const all = await quietly(async () => {
+    await Promise.all(crowd.map(async (id, i) => {
+      const p = sub(id, i % 2 ? { appAccountToken: undefined } : {});
+      const jws = chain.sign(p);
+      await Promise.all([
+        h.verifyPurchase({ userId: id, signedTransaction: jws, pressed: true }, using),
+        h.verifyPurchase({ userId: id, signedTransaction: jws }, using),
+        ...(i % 2 ? [] : [notify('SUBSCRIBED', 'INITIAL_BUY', p, { signedDate: next(), status: 1 }, h, using)]),
+      ]);
+    }));
+    await settle();
+    return Promise.all(crowd.map(async (id) => (await events(id)).length));
+  });
+  add('race', 'the press, the launch sync and Apple at the same instant, eight students: one event each', all.every((x) => x === 1), all.join(','));
+
+  // a count is never a reason for a purchase to fail
+  const Z = student();
+  r = await send(Z, sub(Z), true, { ...using, onPurchase: () => { throw new Error('planted'); } });
+  add('safe', 'the counting itself throws: 200 and Pro all the same', r.status === 200 && r.body.tier === 'pro', JSON.stringify(r.body));
+  return out;
+}
+
 console.log('');
 console.log('6. a purchase with no appAccountToken (offer code, win-back, promoted, App Store direct):');
 const RULES = {
@@ -742,6 +888,45 @@ for (const [i, [name, fails, from]] of PLANTS.entries()) {
   const blind = fails.filter((x) => !failed.has(x));
   check(`plant "${name}" is caught by rule ${fails.map((x) => RULES[x]).join(', ')} (${got.filter((c) => !c.ok).length} of ${got.length} checks fail)`, blind.length === 0,
     `not caught by ${blind.join(', ')}; failed: ${[...failed].join(', ') || 'none'}`);
+}
+
+console.log('');
+console.log('7. one purchase_succeeded event for each purchase, however it is saved:');
+let recordPurchase;
+try {
+  ({ recordPurchase } = await imp('src/lib/iap/events-server.ts'));
+} catch (error) {
+  check('src/lib/iap/events-server.ts loads', false, error.message);
+}
+if (typeof recordPurchase !== 'function') check('events-server.ts exports recordPurchase', false);
+else {
+  for (const c of await countChecks(handlers, recordPurchase)) check(`[${c.rule}] ${c.name}`, c.ok, c.detail);
+  const PRESS_OR_FIRST = "if (status === 'active' && (result.inserted || input.pressed)) bought";
+  const COUNT_PLANTS = [
+    ['every save is counted', ['renewal'], PRESS_OR_FIRST, "if (status === 'active') bought"],
+    ['only a press is counted (main before this change, in the server\'s hands)', ['later'], PRESS_OR_FIRST, "if (status === 'active' && input.pressed) bought"],
+    ['a press on an old subscription is not counted', ['again'], PRESS_OR_FIRST, "if (status === 'active' && result.inserted) bought"],
+    ['an ended one is counted', ['ended'], PRESS_OR_FIRST, 'if (result.inserted || input.pressed) bought'],
+    ['Apple\'s notification does not count', ['apple'], 'if (result.inserted && APPLE_ENTITLED_STATUSES.has(status)) bought', 'if (false) bought'],
+    ['Apple\'s notification counts an ended one', ['ended'], 'if (result.inserted && APPLE_ENTITLED_STATUSES.has(status)) bought', 'if (result.inserted) bought'],
+    ['a purchase that names no account does not count', ['later', 'race'], "  bought(deps, tx, userId, how);\n  logBind('kf-iap-bind-done'", "  logBind('kf-iap-bind-done'"],
+  ];
+  console.log('');
+  console.log('   the same checks with one rule broken at a time:');
+  const caughtBy = (name, fails, got) => {
+    const failed = new Set(got.filter((c) => !c.ok).map((c) => c.rule));
+    const blind = fails.filter((x) => !failed.has(x));
+    check(`plant "${name}" is caught by rule ${fails.join(', ')} (${got.filter((c) => !c.ok).length} of ${got.length} checks fail)`, blind.length === 0, `not caught by ${blind.join(', ')}; failed: ${[...failed].join(', ') || 'none'}`);
+  };
+  for (const [name, fails, from, to] of COUNT_PLANTS) {
+    const times = handlersText.split(from).length - 1;
+    if (times !== 1) { check(`plant "${name}"`, false, `its text is in handlers.ts ${times} times`); continue; }
+    PLANTS.push([name, fails, from, to]);
+    caughtBy(name, fails, await countChecks(await import(`${HANDLERS}?plant=${PLANTS.length - 1}`), recordPurchase));
+  }
+  let k = 0;
+  caughtBy('the event\'s id is not the transaction\'s', ['once', 'race'], await countChecks(handlers, (p, ...rest) => recordPurchase({ ...p, transactionId: `${p.transactionId}-${++k}` }, ...rest)));
+  caughtBy('nothing is written at all (main today, once the app is closed)', ['press', 'apple', 'later', 'again', 'race'], await countChecks(handlers, async () => 'lost'));
 }
 
 console.log('');

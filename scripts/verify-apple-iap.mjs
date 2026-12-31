@@ -38,7 +38,8 @@ installTsxHooks(ROOT, {
   '@/lib/supabase/server': `export async function createClient() {
     return { auth: { getUser: async () => ({ data: { user: globalThis.__appleStub.user } }) } };
   }`,
-  'next/server': `export class NextRequest extends Request {}
+  'next/server': `export function after() {}
+  export class NextRequest extends Request {}
   export class NextResponse extends Response {
     static json(body, init = {}) {
       return new Response(JSON.stringify(body), { status: init.status ?? 200, headers: { 'content-type': 'application/json', ...(init.headers ?? {}) } });

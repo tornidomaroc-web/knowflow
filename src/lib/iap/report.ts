@@ -1,4 +1,4 @@
-import { IAP_SOURCES, iapEventDetail, readIapSource, type IapEvent, type IapSource } from './events';
+import { IAP_SOURCES, iapEventDetail, readIapSource, type IapClientEvent, type IapSource } from './events';
 
 /**
  * THE BROWSER HALF OF THE PAYWALL'S EVENTS (src/lib/iap/events.ts).
@@ -11,7 +11,7 @@ import { IAP_SOURCES, iapEventDetail, readIapSource, type IapEvent, type IapSour
  */
 export const IAP_EVENT_PATH = '/api/iap/event';
 
-export function reportIapEvent(event: IapEvent, source: IapSource, detail?: string | null, fetcher: typeof fetch = fetch): void {
+export function reportIapEvent(event: IapClientEvent, source: IapSource, detail?: string | null, fetcher: typeof fetch = fetch): void {
   try {
     const sending = fetcher(IAP_EVENT_PATH, {
       method: 'POST',

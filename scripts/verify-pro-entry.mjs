@@ -18,6 +18,8 @@
  *      reporter and with one that throws; the sender never throws and is
  *      never awaited; the writer never throws, stops at 200 a day, and
  *      writes four columns; the route takes the account from the session.
+ *      `purchase_succeeded` is the server's: no client sends it, the route
+ *      refuses it, and its row's id is made from the transaction.
  *   E. No new dictionary key and no purchase address.
  *
  * KF_PRO_ENTRY_PLANT=1 draws the home's entry for a Pro student and must
@@ -311,6 +313,7 @@ if (EV) {
   const r = EV.readIapEvent;
   check(r({ event: 'paywall_opened', source: 'home' })?.source === 'home' && r({ event: 'paywall_opened', source: 'pricing' })?.source === 'direct' && r({ event: 'paywall_opened' })?.source === 'direct', 'readIapEvent: a known place is kept, any other is "direct"');
   check(r({ event: 'receipt', source: 'home' }) === null && r(null) === null && r('paywall_opened') === null && r([]) === null && r({ event: 7 }) === null, 'readIapEvent: an event outside the list writes nothing');
+  check(r({ event: 'purchase_succeeded', source: 'home', detail: null }) === null && EV.IAP_EVENTS.filter((e) => r({ event: e }) === null).join() === 'purchase_succeeded', "readIapEvent refuses purchase_succeeded, the server's own, and takes the other ten: a page loaded before that change cannot count a purchase twice");
   const got = r({ event: 'purchase_failed', source: 'home', detail: 'mail a@b.co', user_id: 'someone-else', email: 'x@y.z', extra: 1 });
   check(JSON.stringify(Object.keys(got).sort()) === '["detail","event","source"]' && got.detail === 'mail [email]', 'readIapEvent returns event, source and the cleaned detail only: a user_id or anything else in the body is dropped');
   check(EV.failureMessage(new Error('boom')) === 'boom' && EV.failureMessage({ code: 'E1', message: 'bad' }) === 'E1: bad' && EV.failureMessage('s') === 's' && EV.failureMessage(undefined) === null, 'failureMessage reads an Error, a Capacitor rejection and a string');
@@ -343,7 +346,7 @@ if (flow && EV) {
     return { seen, same: withReport === without && without === thrower, state: withReport };
   };
   const buys = [
-    ['a purchase the server accepts', () => fake({ purchase: { outcome: 'purchased', ...tx(1) }, verify: { 'jws-1': okReply } }), ['subscribe_pressed', 'purchase_succeeded']],
+    ['a purchase the server accepts (the server writes its purchase_succeeded)', () => fake({ purchase: { outcome: 'purchased', ...tx(1) }, verify: { 'jws-1': okReply } }), ['subscribe_pressed']],
     ['the sheet cancelled', () => fake({ purchase: { outcome: 'cancelled' } }), ['subscribe_pressed', 'purchase_cancelled']],
     ['Ask to Buy waiting', () => fake({ purchase: { outcome: 'pending' } }), ['subscribe_pressed', 'purchase_pending']],
     ['StoreKit failed with a message', () => fake({ purchase: { outcome: 'failed', message: 'product unavailable' } }), ['subscribe_pressed', 'purchase_failed:product unavailable']],
@@ -381,7 +384,7 @@ if (flow && EV) {
     const t = await flow.loadProduct(fake({ products: reply }).call, () => { throw new Error('down'); });
     check(JSON.stringify(seen) === JSON.stringify(want) && !!p === has && !!q === has && !!t === has, `${name}: reported ${JSON.stringify(seen)}; the product is ${has ? 'returned' : 'null'} with or without a reporter`);
   }
-  check(flow.PAYWALL_STATES.length === 15, 'the paywall still has its 15 states: the events add none');
+  check(flow.PAYWALL_STATES.length === 16, 'the paywall has its 16 states: the events add none');
 }
 
 if (RP && EV) {
@@ -465,13 +468,60 @@ if (ES && EV) {
   } finally {
     console.error = keep;
   }
+  // The server's own row of a purchase. Real Postgres, races and every way a purchase is saved: section 7 of
+  // scripts/verify-apple-subscriptions-db.mjs. Here: what the row holds, and that nothing it does can throw.
+  {
+    const store = ({ press = [], pressError = null, insertError = null, throws = false } = {}) => {
+      const log = { asked: [], rows: [] };
+      return { log, client: { from: (table) => {
+        if (throws) throw new Error(`socket closed for ${UID}`);
+        const q = {};
+        for (const k of ['select', 'eq', 'gte', 'order']) q[k] = (...a) => { log.asked.push([k, ...a]); return q; };
+        q.limit = async (n) => { log.asked.push(['limit', n]); return { data: pressError ? null : press, error: pressError }; };
+        q.insert = async (row) => { log.rows.push([table, row]); return { error: insertError }; };
+        return q;
+      } } };
+    };
+    const TX = '2000000123456789';
+    const bought = { userId: UID, environment: 'Production', transactionId: TX, how: 'press' };
+    const NOW = Date.UTC(2026, 11, 31, 12);
+    const a = store({ press: [{ source: 'limit-files' }] });
+    const said = await ES.recordPurchase(bought, a.client, () => NOW);
+    const [table, row] = a.log.rows[0] ?? [];
+    check(said === 'written' && a.log.rows.length === 1 && table === 'iap_events' && row.event === 'purchase_succeeded' && row.user_id === UID && row.source === 'limit-files' && row.detail === null, `a purchase is one purchase_succeeded row, from the screen Subscribe was pressed on (${JSON.stringify(row)})`);
+    check(JSON.stringify(a.log.asked) === JSON.stringify([['select', 'source'], ['eq', 'user_id', UID], ['eq', 'event', 'subscribe_pressed'], ['gte', 'created_at', new Date(NOW - 7 * 86400000).toISOString()], ['order', 'created_at', { ascending: false }], ['limit', 1]]), "that screen is this account's last press of the last seven days");
+    check(row && /^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-a[0-9a-f]{3}-[0-9a-f]{12}$/.test(row.id) && !JSON.stringify(row).includes(TX) && !JSON.stringify(row).includes(TX.slice(-7)), 'its id is a digest: the row never holds the transaction');
+    const id = ES.purchaseEventId;
+    check(id('Production', TX) === row?.id && id('Sandbox', TX) !== row?.id && id('Production', '2000000123456788') !== row?.id, 'the same transaction has the same id every time; another transaction or environment has another');
+    const later = store();
+    const noPress = store({ pressError: { message: 'down' } });
+    await ES.recordPurchase({ ...bought, how: 'later' }, later.client);
+    await ES.recordPurchase({ ...bought, how: 'apple' }, noPress.client);
+    check(later.log.rows[0]?.[1].detail === 'later' && later.log.rows[0][1].source === 'direct' && noPress.log.rows[0]?.[1].detail === 'apple' && noPress.log.rows[0][1].source === 'direct', 'saved later by the app: detail "later"; by Apple\'s notification: "apple"; no press, or one that cannot be read: "direct", and still counted');
+    const from = errs.length;
+    console.error = (m) => errs.push(String(m));
+    let ends;
+    try {
+      ends = [await ES.recordPurchase(bought, store({ insertError: { code: '23505', message: `Key (id) for ${UID}` } }).client), await ES.recordPurchase(bought, store({ insertError: { code: '42501', message: `denied to ${UID}` } }).client), await ES.recordPurchase(bought, store({ throws: true }).client), await ES.recordPurchase(bought, null)];
+    } finally {
+      console.error = keep;
+    }
+    check(JSON.stringify(ends) === '["already","lost","lost","lost"]', `counted before: "already"; refused, thrown, no service role: "lost", never a throw (${JSON.stringify(ends)})`);
+    const wrote = errs.slice(from);
+    check(wrote.length === 3 && wrote.every((l) => l.includes('"tag":"kf-iap-event-lost"') && l.includes('"event":"purchase_succeeded"') && !l.includes(UID) && !l.includes(TX)), 'each loss is one tagged line with no account and no transaction; "already" logs nothing');
+    for (const f of ['src/app/api/apple/iap/verify/route.ts', 'src/app/api/apple/notifications/route.ts']) {
+      const c = read(f);
+      check((c.match(/onPurchase: \(purchase\) => after\(\(\) => recordPurchase\(purchase\)\),/g) || []).length === 1, `${f.includes('verify') ? 'the verify route' : "Apple's notification route"} writes it after its answer is sent`);
+    }
+    check(/pressed = body\?\.pressed === true;/.test(read('src/app/api/apple/iap/verify/route.ts')) && /\{ signedTransaction, userId: user\.id, pressed \}/.test(read('src/app/api/apple/iap/verify/route.ts')), 'the verify route reads the mark of a press, true and nothing else');
+  }
   const route = read('src/app/api/iap/event/route.ts');
   check(/const \{\s*data: \{ user \},\s*\} = await supabase\.auth\.getUser\(\);\s*if \(!user\) return empty\(401\);/.test(route), 'the route: no session, 401, before the body is read');
   check(/const userId = user\.id;\s*after\(\(\) => recordIapEvent\(userId, input\)\);\s*return empty\(204\);/.test(route) && !/await recordIapEvent/.test(route), "the account is the session's; the row is written after() the 204 is sent, never awaited");
   check(/MAX_BODY_BYTES = 2 \* 1024/.test(route) && /return empty\(413\)/.test(route) && /if \(!input\) return empty\(400\);/.test(route) && /'Cache-Control': 'no-store'/.test(route), 'a body over 2 KiB is 413, an unknown event 400, nothing is cached');
   check(!/console\.(log|error|warn)/.test(route) && !/\.select\(|\.rpc\(/.test(route), 'the route logs nothing and reads no table');
   const srv = read('src/lib/iap/events-server.ts');
-  check(!/\.insert\([^)]*\)\s*\.select\(/.test(srv) && (srv.match(/\.insert\(/g) || []).length === 1 && !/\.update\(|\.delete\(|\.upsert\(/.test(srv), 'the writer inserts once, reads no row back, and never updates or deletes');
+  check(!/\.insert\([^)]*\)\s*\.select\(/.test(srv) && (srv.match(/\.insert\(/g) || []).length === 2 && !/\.update\(|\.delete\(|\.upsert\(/.test(srv.replace("createHash('sha256').update(", '')), 'each of the two writers inserts once, reads no row back, and never updates or deletes');
 }
 
 // ---- E. strings and addresses ------------------------------------------------------------

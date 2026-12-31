@@ -38,6 +38,37 @@ export const IAP_EVENTS = [
 export type IapEvent = (typeof IAP_EVENTS)[number];
 
 /**
+ * `purchase_succeeded` IS THE SERVER'S ALONE. The paywall used to send it, so
+ * a purchase approved later (Ask to Buy), or verified later (a failed first
+ * verify, a restore, Apple's own notification), turned Pro on and left no
+ * event: the funnel could say 0 purchases when somebody had bought. It is now
+ * written where the subscription is saved (src/lib/apple-iap/handlers.ts,
+ * `onPurchase`; `recordPurchase` in src/lib/iap/events-server.ts). The route
+ * refuses it from a client, so a page loaded before this change cannot count
+ * the same purchase a second time, and nobody can claim one.
+ */
+export type IapClientEvent = Exclude<IapEvent, 'purchase_succeeded'>;
+
+const isClientEvent = (value: string): value is IapClientEvent =>
+  value !== 'purchase_succeeded' && (IAP_EVENTS as readonly string[]).includes(value);
+
+/**
+ * A purchase the server has just saved, for its one `purchase_succeeded` row.
+ *
+ * `how` is the row's detail, and says which request saved it: `press`, the
+ * student's press on Subscribe (kept as null, as these rows always were);
+ * `later`, the app at a later opening, or Restore Purchases; `apple`, Apple's
+ * notification, which can also be first by a moment while the student is
+ * still on the paywall.
+ */
+export interface IapPurchase {
+  userId: string;
+  environment: string;
+  transactionId: string;
+  how: 'press' | 'later' | 'apple';
+}
+
+/**
  * Where a paywall visit started: the screen whose link was pressed (the link
  * notes it in the tab's sessionStorage, src/lib/iap/report.ts; the paywall's
  * address carries nothing). `direct` is a visit with no note: a reload, a
@@ -109,21 +140,21 @@ export function failureMessage(thrown: unknown): string | null {
 
 /** One event as the route accepts it. */
 export interface IapEventInput {
-  event: IapEvent;
+  event: IapClientEvent;
   source: IapSource;
   detail: string | null;
 }
 
 /**
- * The body of a POST, checked. Null when the event is not one of the list:
- * nothing is written. An unknown place becomes `direct`; the detail is
+ * The body of a POST, checked. Null when the event is not one of the list, or
+ * is the server's own (`purchase_succeeded`): nothing is written. An unknown place becomes `direct`; the detail is
  * cleaned again here whatever the client did.
  */
 export function readIapEvent(body: unknown): IapEventInput | null {
   if (!body || typeof body !== 'object') return null;
   const b = body as { event?: unknown; source?: unknown; detail?: unknown };
-  if (typeof b.event !== 'string' || !(IAP_EVENTS as readonly string[]).includes(b.event)) return null;
-  return { event: b.event as IapEvent, source: readIapSource(b.source), detail: iapEventDetail(b.detail) };
+  if (typeof b.event !== 'string' || !isClientEvent(b.event)) return null;
+  return { event: b.event, source: readIapSource(b.source), detail: iapEventDetail(b.detail) };
 }
 
 /** About this many rows for one account in any 24 hours; further events are dropped, silently (events-server.ts says why "about"). */
