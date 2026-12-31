@@ -15,8 +15,11 @@
  *      App Store subscription (cancel it in the Apple Account settings),
  *      refunds by Apple at Apple's refund address, cancelling in the Apple
  *      Account settings; the web's Paddle refund and cancel wording kept.
- *   2. THE APP STORE PIECES name no other way to pay (3.1.1: no Paddle, web,
- *      website, browser, pricing, checkout or tryknowflow) and type no price.
+ *   2. THE APP STORE PIECES, each side read for what it is: the web's as its
+ *      page draws them, the app's as the real AppStoreOnly draws them from the
+ *      twin's own page in the shell that sells. None types a price. The app's
+ *      name no other way to pay, with no exception (3.1.1: no Paddle, web,
+ *      website, browser, pricing, checkout or tryknowflow).
  *   3. BUILD 8 AND ANDROID NEVER SEE PURCHASE WORDS (the forced check). The
  *      twins' server markup (one page for build 8, build 9 before mount, and
  *      the Android shell) holds no App Store piece, none of the false
@@ -44,9 +47,11 @@
  *      docs/copy-drafts/funnel_records.md. The first, where an account was
  *      made, is a plain paragraph everywhere. The second, the offers shown, is
  *      the privacy-offers piece right after it: on the web, and in no shell
- *      whose KnowFlowStore plugin does not answer. It says that the website's
- *      pricing page is counted, so section 2 lets those two phrases of it, and
- *      no other word, name the web.
+ *      whose KnowFlowStore plugin does not answer. It has two versions: the
+ *      web's says that the website's pricing page is counted; the app's names
+ *      neither. Neither side's words are in what the other is SENT, drawn or
+ *      not: every string the page hands the browser is read, not only the
+ *      markup.
  *
  * `--plants` runs the proof once per planted fault of section 7 (the source
  * changed as it is loaded, scripts/lib/plant.mjs); each must be caught by its
@@ -70,18 +75,24 @@ import { installPlant, runPlants } from './lib/plant.mjs';
 import { kfPurchaseHtml, purchaseViolation, kfWording } from './lib/app-wording.mjs';
 
 const PAGE = 'src/app/[locale]/(site)/privacy/page.tsx';
+const TWIN = 'src/app/[locale]/native/(site)/privacy/page.tsx';
 const OFFERS_OPEN = '<AppStoreOnly as="p" mark="privacy-offers" className="mb-6">';
 const PLANTS = {
   'platform-text': { file: PAGE, from: 'or in an app, and which app.</p>', to: 'or in an app, and which app</p>', want: 'signup-platform en web: byte for byte' },
   'offers-text': { file: PAGE, from: 'that count does not say who opened it.', to: 'that count does not say who opened it,', want: 'privacy-offers en web: byte for byte' },
+  'offers-app-text': { file: PAGE, from: 'the day, and where you saw it.', to: 'the day, and where you saw it,', want: 'privacy-offers en app: byte for byte' },
+  // The web's words in the shell that sells: the twin does not say that a shell asks. Then sent there and never drawn.
+  'web-text-in-app': { file: TWIN, from: "platform: 'native' as const", to: "platform: 'web' as const", want: 'privacy-offers en app: names no other way to pay (3.1.1)' },
+  'web-text-sent': { file: PAGE, from: OFFERS_OPEN, to: '<PlatformText web="On the website, we also count how often the pricing page is opened each day" app="" />' + OFFERS_OPEN, want: "privacy-offers en: the web's words are in nothing a shell is sent" },
+  'app-text-on-web': { file: PAGE, from: 'purchaseLinksAllowed(platform)\n', to: 'false\n', want: "privacy-offers en: the app's words are in nothing the web is sent" },
   'platform-web-only': { file: PAGE, from: '<p className="mb-6" data-kf-privacy-signup-platform="">We record with your account whether you made it on the website or in an app, and which app.</p>', to: '<PlatformText web={<p className="mb-6" data-kf-privacy-signup-platform="">We record with your account whether you made it on the website or in an app, and which app.</p>} app="" />', want: 'signup-platform en native: drawn once' },
-  'offers-everywhere': { file: PAGE, from: OFFERS_OPEN, to: '{["When an offer of KnowFlow Pro is on your screen, we record with your account which offer it was, the day, and whether it was on the website or in an app."]}' + OFFERS_OPEN, want: 'privacy-offers en: nothing of it in the page every shell is sent' },
+  'offers-everywhere': { file: PAGE, from: OFFERS_OPEN, to: '{["When an offer of KnowFlow Pro is on your screen, we record with your account which offer it was, the day, and whether it was on the website or in an app."]}' + OFFERS_OPEN, want: 'privacy-offers en: nothing of it in the markup every shell is sent' },
   'gate-open': { file: 'src/components/legal/AppStoreOnly.tsx', from: "storeBridge() !== null) === 'marked'", to: "true) === 'marked'", want: "AppStoreOnly decides with #357's" },
   'android-answers': { file: 'src/lib/iap/bridge.ts', from: "  if (C.getPlatform && C.getPlatform() !== 'ios') return null;\n", to: '', want: 'the Android shell, whatever it claims: privacy-offers is not drawn' },
   'no-plugin-answers': { file: 'src/lib/iap/bridge.ts', from: '!C.isPluginAvailable?.(IAP_PLUGIN) || ', to: '', want: 'an iPhone app with no store plugin: privacy-offers is not drawn' },
   'gate-widened': { file: 'src/components/legal/AppStoreOnly.tsx', from: "=== 'marked') setInApp(true);", to: "=== 'marked' || !web) setInApp(true);", want: 'the Android shell: privacy-offers is not drawn' },
-  'drawn-at-once': { file: 'src/components/legal/AppStoreOnly.tsx', from: 'useState(false)', to: 'useState(true)', want: 'privacy-offers en: nothing of it in the page every shell is sent' },
-  'draft-left': { file: PAGE, from: 'Both approved by the owner 2026-12-31:', to: 'DRAFT, awaiting the owner:', want: 'the funnel sentences\' comment carries no DRAFT mark' },
+  'drawn-at-once': { file: 'src/components/legal/AppStoreOnly.tsx', from: 'useState(false)', to: 'useState(true)', want: 'privacy-offers en: nothing of it in the markup every shell is sent' },
+  'draft-left': { file: PAGE, from: 'All approved by the owner 2026-12-31:', to: 'DRAFT, awaiting the owner:', want: 'the funnel sentences\' comment carries no DRAFT mark' },
 };
 if (process.argv.includes('--plants')) runPlants(process.argv[1], 'KF_LEGAL_PLANT_FUNNEL', PLANTS, / passed, \d+ failed/);
 
@@ -112,8 +123,70 @@ const PAGES = {
   privacy: (await load('src/app/[locale]/(site)/privacy/page.tsx')).default,
   refund: (await load('src/app/[locale]/(site)/refund/page.tsx')).default,
 };
+const TWINS = {
+  privacy: (await load(TWIN)).default,
+  refund: (await load('src/app/[locale]/native/(site)/refund/page.tsx')).default,
+};
+const { PlatformText } = await load('src/components/platform/PlatformText.tsx');
+const { AppStoreOnly } = await load('src/components/legal/AppStoreOnly.tsx');
+const { IAP_PLUGIN } = await load('src/lib/iap/bridge.ts');
 
 const under = (platform, el) => renderToStaticMarkup(h(PlatformProvider, { platform }, el));
+/** A page as its server hands it on: every server component answered, the client components left with all they are given. */
+const CLIENT = [AppStoreOnly, PlatformText];
+async function answered(node) {
+  if (Array.isArray(node)) return Promise.all(node.map(answered));
+  if (!node || typeof node !== 'object') return node;
+  if (!node.props) return node;
+  if (typeof node.type === 'function' && !CLIENT.includes(node.type)) return answered(await node.type(node.props));
+  const props = {};
+  for (const [k, v] of Object.entries(node.props)) props[k] = await answered(v);
+  const { children, ...rest } = props;
+  return React.cloneElement(node, rest, ...(Array.isArray(children) ? children : children === undefined ? [] : [children]));
+}
+const treeOf = (Page, locale) => answered(h(Page, { params: Promise.resolve({ locale }) }));
+/** The twin's server markup: what build 8, build 9 before mount and the Android shell all get. */
+const twinHtml = async (page, locale) => under('native', await treeOf(TWINS[page], locale));
+/** Every element of a tree, props that hold elements included, and every string in it: all of it is sent, drawn or not. */
+function eachNode(node, onElement, onString, into = (el) => el.props) {
+  if (typeof node === 'string') onString(node);
+  else if (Array.isArray(node)) node.forEach((n) => eachNode(n, onElement, onString, into));
+  else if (node && typeof node === 'object') {
+    if (node.props) { onElement(node); eachNode(into(node), onElement, onString, into); } else Object.values(node).forEach((n) => eachNode(n, onElement, onString, into));
+  }
+}
+const sentOf = (tree) => { const out = []; eachNode(tree, () => {}, (s) => out.push(s)); return out.join('\n'); };
+// The real AppStoreOnly, MOUNTED: React's own hooks, answered here, so its effect runs and its state is drawn again
+// (renderToStaticMarkup runs no effect).
+const internals = React.__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
+const mounted = (platform, props) => {
+  const state = [];
+  let effects = [];
+  const draw = () => {
+    let n = 0;
+    effects = [];
+    const before = internals.H;
+    internals.H = {
+      useContext: () => platform,
+      useState: (first) => { const i = n++; if (!(i in state)) state[i] = first; return [state[i], (v) => { state[i] = v; }]; },
+      useEffect: (run) => { effects.push(run); },
+    };
+    try { return AppStoreOnly(props); } finally { internals.H = before; }
+  };
+  const first = draw();
+  effects.forEach((run) => run());
+  return { first, then: draw() };
+};
+const shell = (platform, plugins) => ({ isNativePlatform: () => true, getPlatform: () => platform, isPluginAvailable: (n) => plugins.includes(n), nativePromise: async () => ({}) });
+/** The twin's pieces as the iPhone app that sells draws them, in order. */
+async function appPieces(page, locale) {
+  const given = [];
+  // Of a PlatformText the app draws the app's half alone.
+  const look = (node) => eachNode(node, (el) => { if (el.type === AppStoreOnly) given.push(el.props); }, () => {}, (el) => (el.type === PlatformText ? el.props.app : el.props));
+  look(await treeOf(TWINS[page], locale));
+  globalThis.Capacitor = shell('ios', [IAP_PLUGIN]);
+  try { return given.flatMap((props) => piecesOf(under('native', mounted('native', props).then))); } finally { delete globalThis.Capacitor; }
+}
 const text = (html) => html.replace(/<[^>]+>/g, ' ').replace(/&#x27;|&#39;/g, "'").replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/\s+/g, ' ').trim();
 /** Every App Store piece in the markup, by its mark, with its whole element. */
 const piecesOf = (html) => {
@@ -141,8 +214,6 @@ const FALSE = [
   ['Paddle processes any payment', /processes any payment made for a KnowFlow account/i],
 ];
 const WEB_WAY = /paddle|pricing|website|\bweb\b|browser|checkout|tryknowflow/i;
-/** What privacy-offers may say of the web, and no more: that it is counted, never that it sells. */
-const OFFERS_WEB = ['whether it was on the website or in an app', 'On the website, we also count how often the pricing page is opened each day'];
 const EXPECTED_MARKS = { privacy: ['privacy-offers', 'privacy-events', 'privacy-processor', 'privacy-delete'], refund: ['refund'] };
 
 const PIECE_CLAUSES = {
@@ -202,13 +273,17 @@ for (const page of Object.keys(PAGES)) {
 }
 
 console.log('\n2. The App Store pieces say what they must, and nothing 3.1.1 forbids');
+const app = {};
 for (const page of Object.keys(PAGES)) {
   for (const locale of ['en', 'ar']) {
-    for (const p of piecesOf(web[`${page}/${locale}`])) {
+    app[`${page}/${locale}`] = await appPieces(page, locale);
+    const drawn = app[`${page}/${locale}`];
+    check(JSON.stringify(drawn.map((p) => p.mark)) === JSON.stringify(EXPECTED_MARKS[page]) && drawn.every((p) => p.open.includes(` data-kf-iap="${p.mark}"`)), `${page} ${locale} app: the shell that sells draws the same pieces, each marked data-kf-iap (got ${JSON.stringify(drawn.map((p) => p.mark))})`);
+    for (const [side, p] of [...piecesOf(web[`${page}/${locale}`]).map((x) => ['web', x]), ...drawn.map((x) => ['app', x])]) {
       const t = text(p.html);
       for (const [name, re] of PIECE_CLAUSES[p.mark] || []) check(re.test(t), `${p.mark} ${locale}: "${name}"`);
-      const rest = p.mark === 'privacy-offers' ? OFFERS_WEB.reduce((s, x) => s.replace(x, ''), t) : t;
-      check(!WEB_WAY.test(rest), `${p.mark} ${locale}: names no other way to pay (3.1.1)`);
+      // The web's own privacy-offers may name the website. Nothing the app draws may, and no other piece on either side.
+      if (side === 'app' || p.mark !== 'privacy-offers') check(!WEB_WAY.test(t), `${p.mark} ${locale} ${side}: names no other way to pay (3.1.1)`);
       check(!kfWording(t).includes('currency') && !/\d/.test(t.replace(/24 hours/g, '').replace(/^Section \d: /, '')), `${p.mark} ${locale}: no price and no figure but "24 hours" (and the web's section number)`);
       check(!/—/.test(t), `${p.mark} ${locale}: no em dash`);
       const hrefs = [...p.html.matchAll(/href="([^"]*)"/g)].map((m) => m[1]);
@@ -221,7 +296,7 @@ for (const page of Object.keys(PAGES)) {
 console.log('\n3. Build 8 and Android never see purchase words: the twins\' server markup');
 for (const page of Object.keys(PAGES)) {
   for (const locale of ['en', 'ar']) {
-    let twin = under('native', await PAGES[page]({ params: Promise.resolve({ locale }) }));
+    let twin = await twinHtml(page, locale);
     if (PLANT) twin = twin.replace('</h1>', `</h1>${piecesOf(web[`${page}/${locale}`]).map((p) => p.html).join('')}`);
     const t = text(twin);
     check(!twin.includes('data-kf-app-store-legal') && !/App Store/.test(t), `${page} ${locale}: no App Store piece in the twin's server markup`);
@@ -252,12 +327,13 @@ console.log('\n4. The gate');
   check(!/navigator\.userAgent/.test(src), 'no user-agent sniffing in the client');
   check(AST.appStoreTermsMode(true, false) === 'plain' && AST.appStoreTermsMode(false, true) === 'marked' && AST.appStoreTermsMode(false, false) === null, 'appStoreTermsMode: web plain, build 9 marked, build 8 and Android nothing');
   for (const page of Object.keys(PAGES)) {
-    check(read(`src/app/[locale]/native/(site)/${page}/page.tsx`).replace(/\/\/.*$/gm, '').trim() === `export { default } from '@/app/[locale]/(site)/${page}/page';`, `the ${page} twin is still a bare re-export`);
+    // /privacy's twin says one thing more, that a shell asks: held whole by verify-platform-gate.mjs.
+    if (page !== 'privacy') check(read(`src/app/[locale]/native/(site)/${page}/page.tsx`).replace(/\/\/.*$/gm, '').trim() === `export { default } from '@/app/[locale]/(site)/${page}/page';`, `the ${page} twin is still a bare re-export`);
     for (const locale of ['en', 'ar']) {
-      const base = under('native', await PAGES[page]({ params: Promise.resolve({ locale }) }));
-      const pieces = piecesOf(web[`${page}/${locale}`]).map((p) => p.html);
-      const marked = base + pieces.map((x, i) => x.replace(/^<(\w+)/, `<$1 data-kf-iap="${EXPECTED_MARKS[page][i]}"`)).join('');
-      const plain = base + pieces.join('');
+      const base = await twinHtml(page, locale);
+      const pieces = app[`${page}/${locale}`].map((p) => p.html);
+      const marked = base + pieces.join('');
+      const plain = base + pieces.map((x) => x.replace(/ data-kf-iap="[^"]*"/, '')).join('');
       check(!purchaseViolation(kfPurchaseHtml(marked, 2)), `${page} ${locale}: the pieces drawn marked pass the shell-2 rule`);
       check(purchaseViolation(kfPurchaseHtml(marked, 1)), `${page} ${locale}: the pieces drawn marked FAIL the shell-1 rule (why build 8 must never draw them)`);
       check(purchaseViolation(kfPurchaseHtml(plain, 2)) && purchaseViolation(kfPurchaseHtml(plain, 1)), `${page} ${locale}: the pieces drawn unmarked in the app fail both rules`);
@@ -305,7 +381,7 @@ console.log('\n6. The approved consent events sentence (owner, 2026-12-20, #397)
   const sha = (s) => createHash('sha256').update(s, 'utf8').digest('hex');
   for (const locale of ['en', 'ar']) {
     for (const platform of ['web', 'native']) {
-      const html = platform === 'web' ? web[`privacy/${locale}`] : under('native', await PAGES.privacy({ params: Promise.resolve({ locale }) }));
+      const html = platform === 'web' ? web[`privacy/${locale}`] : await twinHtml('privacy', locale);
       const found = [...html.matchAll(/<p class="mb-6" data-kf-privacy-consent-events="">([^<]*)<\/p>/g)];
       // The opening tag is matched whole: a paragraph that gained any other
       // attribute (an App Store mark, data-kf-iap) would not match.
@@ -323,18 +399,21 @@ console.log('\n6. The approved consent events sentence (owner, 2026-12-20, #397)
   check(!/DRAFT/.test(comment), 'the consent-events comment carries no DRAFT mark (the sentence is approved)');
 }
 
-console.log('\n7. The approved funnel sentences (owner, 2026-12-31, #435): byte for byte, and the second in no shell without the store');
+console.log('\n7. The approved funnel sentences (owner, 2026-12-31, #435): byte for byte, each side its own, and the second in no shell without the store');
 {
-  const MD5 = { platform: '87d14f3909579e3750bd382b07b051f5', offers: '9919567e313d4c05a2c04190414dc080' };
+  const MD5 = { platform: '87d14f3909579e3750bd382b07b051f5', web: '9919567e313d4c05a2c04190414dc080', app: 'fe074fc9dd38ba59df3db351e90bfc81' };
   const md5 = (s) => createHash('md5').update(s, 'utf8').digest('hex');
   const record = read('docs/copy-drafts/funnel_records.md');
-  check(/^# .*\(APPROVED 2026-12-31\)\s*$/m.test(record) && /\*\*Status: APPROVED by the owner 2026-12-31 10:09\.?\*\*/.test(record) && !/NOT APPROVED|DRAFT/.test(record), 'funnel_records.md is marked approved (2026-12-31 10:09), with no DRAFT left');
+  check(/^# .*\(APPROVED 2026-12-31\)\s*$/m.test(record) && /\*\*Status: APPROVED by the owner 2026-12-31, 10:09 \(1 and 2 web\) and 10:22 \(2 app\)\.\*\*/.test(record) && !/NOT APPROVED|DRAFT/.test(record), 'funnel_records.md is marked approved (2026-12-31 10:09 and 10:22), with no DRAFT left');
   const cell = (n) => (record.split(/\r?\n/).find((l) => l.startsWith(`| ${n} |`)) || '').replace(/\s*\|\s*$/, '').split(' | ').pop();
-  check(md5(cell(1)) === MD5.platform && md5(cell(2)) === MD5.offers, `the record holds both approved texts (md5 ${md5(cell(1))}, ${md5(cell(2))})`);
+  check(md5(cell(1)) === MD5.platform && md5(cell('2 web')) === MD5.web && md5(cell('2 app')) === MD5.app, `the record holds the three approved texts (md5 ${md5(cell(1))}, ${md5(cell('2 web'))}, ${md5(cell('2 app'))})`);
+  // What only one side says. Each is in its own text and not in the other, or it would prove nothing.
+  const ONLY = { web: ['whether it was on the website or in an app', 'how often the pricing page is opened each day', 'that count does not say who opened it'], app: ['the day, and where you saw it'] };
+  check(ONLY.web.every((s) => cell('2 web').includes(s) && !cell('2 app').includes(s)) && ONLY.app.every((s) => cell('2 app').includes(s) && !cell('2 web').includes(s)), "each side's own words are its own");
   const PLATFORM = /<p class="mb-6" data-kf-privacy-signup-platform="">([^<]*)<\/p>/g;
   const plain = (s) => s.replace(/&#x27;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&');
   for (const locale of ['en', 'ar']) {
-    const twin = under('native', await PAGES.privacy({ params: Promise.resolve({ locale }) }));
+    const twin = await twinHtml('privacy', locale);
     for (const [platform, html] of [['web', web[`privacy/${locale}`]], ['native', twin]]) {
       const found = [...html.matchAll(PLATFORM)];
       check(found.length === 1 && html.split('data-kf-privacy-signup-platform').length === 2, `signup-platform ${locale} ${platform}: drawn once, as a plain paragraph (no other attribute)`);
@@ -343,38 +422,22 @@ console.log('\n7. The approved funnel sentences (owner, 2026-12-31, #435): byte 
       check(at > html.indexOf('Information We Collect') && at < html.indexOf('How We Use Your Information'), `signup-platform ${locale} ${platform}: under Information We Collect`);
     }
     const html = web[`privacy/${locale}`];
-    const piece = piecesOf(html).find((p) => p.mark === 'privacy-offers')?.html ?? '';
-    const drawn = plain(piece.replace(/^<[^>]+>/, '').replace(/<\/\w+>$/, ''));
-    check(md5(drawn) === MD5.offers, `privacy-offers ${locale} web: byte for byte the approved text (md5 ${md5(drawn)})`);
+    const offers = (pieces) => pieces.find((p) => p.mark === 'privacy-offers')?.html ?? '';
+    const piece = offers(piecesOf(html));
+    for (const [side, x] of [['web', piece], ['app', offers(app[`privacy/${locale}`])]]) {
+      const drawn = plain(x.replace(/^<[^>]+>/, '').replace(/<\/\w+>$/, ''));
+      check(md5(drawn) === MD5[side], `privacy-offers ${locale} ${side}: byte for byte the ${side}'s approved text (md5 ${md5(drawn)})`);
+    }
+    const sent = { web: sentOf(await treeOf(PAGES.privacy, locale)), app: sentOf(await treeOf(TWINS.privacy, locale)) };
+    check(sent.web.includes(cell('2 web')) && sent.app.includes(cell('2 app')), `privacy-offers ${locale}: each side is sent its own text`);
+    check(!ONLY.web.some((s) => sent.app.includes(s)), `privacy-offers ${locale}: the web's words are in nothing a shell is sent (${JSON.stringify(ONLY.web.filter((s) => sent.app.includes(s)))})`);
+    check(!ONLY.app.some((s) => sent.web.includes(s)), `privacy-offers ${locale}: the app's words are in nothing the web is sent (${JSON.stringify(ONLY.app.filter((s) => sent.web.includes(s)))})`);
     const first = [...html.matchAll(PLATFORM)][0];
     check(!!first && !!piece && html.startsWith(piece, first.index + first[0].length), `privacy-offers ${locale} web: right after the first`);
-    const leaked = ['privacy-offers', ...cell(2).split(/(?<=[.;]) /)].filter((s) => plain(twin).includes(s));
-    check(!leaked.length, `privacy-offers ${locale}: nothing of it in the page every shell is sent (${JSON.stringify(leaked)})`);
+    const leaked = ['privacy-offers', ...`${cell('2 web')} ${cell('2 app')}`.split(/(?<=[.;]) /)].filter((s) => plain(twin).includes(s));
+    check(!leaked.length, `privacy-offers ${locale}: nothing of it in the markup every shell is sent (${JSON.stringify(leaked)})`);
   }
-  // The real AppStoreOnly, MOUNTED: React's own hooks, answered here, so its effect runs and its state is drawn again
-  // (renderToStaticMarkup runs no effect). Every shell there is, and the one that sells.
-  const { IAP_PLUGIN } = await load('src/lib/iap/bridge.ts');
-  const { AppStoreOnly } = await load('src/components/legal/AppStoreOnly.tsx');
-  const internals = React.__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
-  const mounted = (platform, props) => {
-    const state = [];
-    let effects = [];
-    const draw = () => {
-      let n = 0;
-      effects = [];
-      const before = internals.H;
-      internals.H = {
-        useContext: () => platform,
-        useState: (first) => { const i = n++; if (!(i in state)) state[i] = first; return [state[i], (v) => { state[i] = v; }]; },
-        useEffect: (run) => { effects.push(run); },
-      };
-      try { return AppStoreOnly(props); } finally { internals.H = before; }
-    };
-    const first = draw();
-    effects.forEach((run) => run());
-    return { first, then: draw() };
-  };
-  const shell = (platform, plugins) => ({ isNativePlatform: () => true, getPlatform: () => platform, isPluginAvailable: (n) => plugins.includes(n), nativePromise: async () => ({}) });
+  // Every shell there is, and the one that sells.
   for (const [name, bridge, want] of [
     ['no bridge at all', undefined, null],
     ['an iPhone app with no store plugin', shell('ios', []), null],
@@ -392,7 +455,7 @@ console.log('\n7. The approved funnel sentences (owner, 2026-12-31, #435): byte 
   const at = src.indexOf('data-kf-privacy-signup-platform');
   const comment = at < 0 ? '' : src.slice(src.lastIndexOf('{/*', at), at);
   check(comment.includes('public.offer_views') && comment.includes('docs/copy-drafts/funnel_records.md'), 'the funnel sentences keep their comment, which points to the record');
-  check(!/DRAFT/.test(comment), "the funnel sentences' comment carries no DRAFT mark (both are approved)");
+  check(!/DRAFT/.test(comment), "the funnel sentences' comment carries no DRAFT mark (all are approved)");
 }
 
 console.log(`\n${passed} passed, ${failures.length} failed${PLANT || PLANT_DRAFT || PLANT_DRAFT_CONSENT || process.env.KF_LEGAL_PLANT_FUNNEL ? ' (PLANTED run: this must fail)' : ''}`);

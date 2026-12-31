@@ -7,7 +7,8 @@
  *
  *   1. before the migration every writer answers false, throws nothing and logs
  *      one `kf-funnel-lost` line that names no account;
- *   2. the VERIFY answers the listed rows, after one apply and after two;
+ *   2. the VERIFY answers the listed rows, after one apply and after two; no
+ *      table has a column /privacy does not name (no time beside the day);
  *   3. a student and a visitor read and write nothing, run nothing; the server
  *      neither changes nor deletes a row;
  *   4. where an account was made: the first word stands, thirty at once leave
@@ -42,7 +43,9 @@ const PLANTS = {
   'student-reads': { from: "grant select, insert on table public.signup_platforms, public.offer_views to service_role;", to: "grant select, insert on table public.signup_platforms, public.offer_views to service_role; grant select on table public.offer_views to authenticated;", want: 'a student reads' },
   'student-counts': { from: 'grant execute on function public.kf_pricing_view() to service_role;', to: 'grant execute on function public.kf_pricing_view() to service_role, anon;', want: 'a visitor runs kf_pricing_view' },
   'no-select': { from: 'grant select, insert on table public.signup_platforms', to: 'grant insert on table public.signup_platforms', want: 'the first word stands' },
-  'every-sight': { from: 'primary key (user_id, place, day)', to: 'primary key (user_id, place, day, seen_at)', want: 'the same place twice in a day is one row' },
+  'every-sight': { from: 'primary key (user_id, place, day)', to: 'primary key (user_id, place, day, platform)', want: 'the same place twice in a day is one row' },
+  'offer-time': { from: "  platform text not null,\n  primary key (user_id, place, day)", to: "  platform text not null,\n  seen_at timestamptz not null default now(),\n  primary key (user_id, place, day)", want: 'offer_views holds what /privacy names and nothing more' },
+  'signup-time': { from: "  platform text not null\n);", to: "  platform text not null,\n  recorded_at timestamptz not null default now()\n);", want: 'signup_platforms holds what /privacy names and nothing more' },
   'place-missing': { from: "'refusal-camera', ", to: '', want: 'every place of the code is one of the table' },
   // Both guards at once: either one alone still stops the day.
   'no-ceiling': { from: `  if exists (select 1 from public.pricing_views p where p.day = v_day and p.views >= 20000) then
@@ -79,7 +82,7 @@ if (process.argv.includes('--plants')) {
 const PG = `kf-funnel-pg-${TAG}`;
 const PREST = `kf-funnel-prest-${TAG}`;
 const NET = `kf-funnel-net-${TAG}`;
-const PORT = Number(process.env.KF_FUNNEL_DB_PORT ?? 3910 + ['real', ...Object.keys(PLANTS)].indexOf(TAG) * 2); // 3910 to 3929
+const PORT = Number(process.env.KF_FUNNEL_DB_PORT ?? 3910 + ['real', ...Object.keys(PLANTS)].indexOf(TAG) * 2); // 3910 to 3933
 const PG_IMAGE = 'supabase/postgres@sha256:80d7b27c3e8d77cfa7226eee9508671796da214781ff15a35b3670d7ad5ee453';
 const PREST_IMAGE = 'postgrest/postgrest:v16.4@sha256:d155c6718ed9a9f990d159a2ab7c0a3f16944dbb6d0a0344557421042acfe0df';
 
@@ -174,12 +177,16 @@ try {
   if (TAG !== 'skip') psqlAs('postgres', APPLY);
   console.log('2. the VERIFY');
   const readVerify = () => { try { return psqlAs('postgres', VERIFY).trim().split('\n'); } catch (e) { return [String(e.stderr).split('\n')[0]]; } };
-  check(`the header counts its rows (${WANT.length})`, L[at('-- Expected rows')] === `-- Expected rows (${WANT.length}):` && WANT.length === 22);
+  check(`the header counts its rows (${WANT.length})`, L[at('-- Expected rows')] === `-- Expected rows (${WANT.length}):` && WANT.length === 25);
   check('after one apply: exactly the listed rows', JSON.stringify(readVerify()) === JSON.stringify(WANT), readVerify());
   if (TAG !== 'skip') psqlAs('postgres', APPLY);
   check('the same after a second apply', JSON.stringify(readVerify()) === JSON.stringify(WANT));
   await waitFor('the new tables in the API', async () => TAG === 'skip' || (await rest('POST', '/rpc/kf_pricing_view')).status === 200, 20);
   admin('truncate public.pricing_views;');
+
+  // docs/copy-drafts/funnel_records.md names the clause of each. A time beside the day is what the text does not say.
+  const columns = (t) => admin(`select string_agg(column_name || ' ' || data_type, ', ' order by ordinal_position) from information_schema.columns where table_schema = 'public' and table_name = '${t}';`);
+  for (const [t, want] of [['signup_platforms', 'user_id uuid, platform text'], ['offer_views', 'user_id uuid, place text, day date, platform text'], ['pricing_views', 'day date, views integer']]) check(`${t} holds what /privacy names and nothing more`, columns(t) === want, columns(t));
 
   console.log('3. who may');
   const NEW = { signup_platforms: { user_id: B, platform: 'web' }, offer_views: { user_id: B, place: 'home', platform: 'web' }, pricing_views: { day: '2026-12-31', views: 1 } };

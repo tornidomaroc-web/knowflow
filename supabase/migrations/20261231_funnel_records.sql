@@ -24,6 +24,10 @@
 --                     table nor the number grows without bound: a day that
 --                     reads 20,000 means "20,000 or more, and probably a flood".
 --
+-- NO COLUMN MORE THAN /privacy NAMES. No table keeps a time of day: the text
+-- says "the day", so the day is all there is. Each column and its clause:
+-- docs/copy-drafts/funnel_records.md.
+--
 -- WHO MAY DO WHAT:
 --   anon, authenticated  nothing: no grant and no policy, their own rows included.
 --   service_role         SELECT and INSERT on the first two. No UPDATE, no
@@ -45,8 +49,7 @@ set local lock_timeout = '5s';
 
 create table if not exists public.signup_platforms (
   user_id uuid primary key references auth.users (id) on delete cascade,
-  platform text not null,
-  recorded_at timestamptz not null default now()
+  platform text not null
 );
 alter table public.signup_platforms drop constraint if exists signup_platforms_platform_check;
 alter table public.signup_platforms add constraint signup_platforms_platform_check
@@ -57,7 +60,6 @@ create table if not exists public.offer_views (
   place text not null,
   day date not null default (now() at time zone 'utc')::date,
   platform text not null,
-  seen_at timestamptz not null default now(),
   primary key (user_id, place, day)
 );
 alter table public.offer_views drop constraint if exists offer_views_place_check;
@@ -134,17 +136,22 @@ notify pgrst, 'reload schema';
 -- union all
 -- select 'check', k.conname from pg_constraint k join t on k.conrelid = ('public.' || t.name)::regclass where k.contype = 'c'
 -- union all
+-- select 'columns', t.name || ' ' || (select string_agg(a.attname, ', ' order by a.attnum) from pg_attribute a where a.attrelid = ('public.' || t.name)::regclass and a.attnum > 0 and not a.attisdropped) from t
+-- union all
 -- select 'execute', f.proname || ' ' || string_agg(r || '=' || has_function_privilege(r, f.oid, 'EXECUTE')::text, ' ' order by o)
 --   from pg_proc f, (values ('anon', 1), ('authenticated', 2), ('service_role', 3)) as rr(r, o)
 --  where f.pronamespace = 'public'::regnamespace and f.proname = 'kf_pricing_view'
 --  group by f.oid, f.proname
 -- order by 1, 2;
 --
--- Expected rows (22):
+-- Expected rows (25):
 --   check   | offer_views_place_check
 --   check   | offer_views_platform_check
 --   check   | pricing_views_views_check
 --   check   | signup_platforms_platform_check
+--   columns | offer_views user_id, place, day, platform
+--   columns | pricing_views day, views
+--   columns | signup_platforms user_id, platform
 --   execute | kf_pricing_view anon=false authenticated=false service_role=true
 --   grant   | offer_views anon: SELECT=false INSERT=false UPDATE=false DELETE=false
 --   grant   | offer_views authenticated: SELECT=false INSERT=false UPDATE=false DELETE=false

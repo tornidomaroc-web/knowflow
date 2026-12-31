@@ -449,21 +449,18 @@ export type Database = {
           day: string
           place: string
           platform: string
-          seen_at: string
           user_id: string
         }
         Insert: {
           day?: string
           place: string
           platform: string
-          seen_at?: string
           user_id: string
         }
         Update: {
           day?: string
           place?: string
           platform?: string
-          seen_at?: string
           user_id?: string
         }
         Relationships: []
@@ -639,17 +636,14 @@ export type Database = {
       signup_platforms: {
         Row: {
           platform: string
-          recorded_at: string
           user_id: string
         }
         Insert: {
           platform: string
-          recorded_at?: string
           user_id: string
         }
         Update: {
           platform?: string
-          recorded_at?: string
           user_id?: string
         }
         Relationships: []

@@ -11,7 +11,8 @@ import { purchaseLinksAllowed } from '@/lib/platform';
  * may not (scripts/lib/app-wording.mjs is the rule). This renders `web` on the
  * web and `app` inside the app, read from the PlatformProvider the app's twin
  * layouts set (src/app/[locale]/native/layout.tsx), so a prerendered page and
- * its twin stay bare re-exports of one file. `app={null}` removes the copy.
+ * its twin stay one file. Both texts are sent to both; words that may not even
+ * be sent to a shell are picked by the page, on the server (/privacy does). `app={null}` removes the copy.
  *
  * It only ever swaps or drops TEXT: no link may appear in one variant and not
  * the other, which scripts/verify-platform-gate.mjs holds (onlyRemoves).

@@ -29,9 +29,10 @@ import { appStoreTermsMode } from '@/components/legal/AppStoreTerms';
  * `data-kf-app-store-legal="<mark>"` so the proofs (scripts/verify-legal-iap.mjs,
  * design-c legal.mjs) find it whether marked or not.
  *
- * The children name no other way to pay (3.1.1) and type no price. One says
- * that visits to the website's pricing page are counted (privacy-offers); it
- * links nothing and sends nobody there.
+ * The children the app is handed name no other way to pay (3.1.1) and type no
+ * price. Children are sent to the browser whether they are drawn or not, so a
+ * piece whose web words name the website (privacy-offers) is given its app
+ * words by the page, on the server, and never holds both.
  */
 export type AppStoreOnlyTag = 'li' | 'p' | 'span' | 'div';
 
