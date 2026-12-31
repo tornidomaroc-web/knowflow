@@ -90,7 +90,7 @@ const PRICE_STATES = STATES.filter((s) => !['loading', 'unavailable', 'success',
  * since Pro's summaries and quizzes went to 20 a day, 2026-12-27).
  */
 export const REFUSAL_SURFACES = ['ask', 'summary', 'quiz', 'upload', 'camera'];
-export const REFUSAL_CODES = [['daily', 'daily-limit'], ['allowance', 'ai-allowance-used'], ['ceiling', 'free-day-full']];
+export const REFUSAL_CODES = [['daily', 'daily-limit'], ['allowance', 'ai-allowance-used'], ['ceiling', 'free-day-full'], ['account', 'account-day-full']];
 /**
  * The way to Pro under a refusal: the dark Pro card under a day's summaries or
  * quizzes (its mark names the limit, `limit-summary`), the "See Pro" button
@@ -118,6 +118,7 @@ export const REFUSALS = {
       native: 'بلغت الحسابات مثل حسابك حدها اليومي. يتجدد الحد بعد نحو 5 ساعات.',
       web: 'بلغت الباقة المجانية حدها اليومي. يتجدد الحد بعد نحو 5 ساعات.',
     },
+    account: 'استنفد حسابك حدّ اليوم. حاول غدًا.',
   },
   en: {
     native: {
@@ -137,6 +138,7 @@ export const REFUSALS = {
       native: "Accounts like yours have reached today's limit. It resets in about 5 hours.",
       web: "The Free plan has reached today's limit. It resets in about 5 hours.",
     },
+    account: "Your account has used today's limit. Try again tomorrow.",
   },
 };
 
@@ -146,6 +148,7 @@ export function refusalText(job) {
   const L = REFUSALS[job.locale];
   const platform = shellOf(job.s.ua) > 0 ? 'native' : 'web';
   if (code === 'free-day-full') return L.ceiling[platform];
+  if (code === 'account-day-full') return L.account;
   return code === 'ai-allowance-used' ? L.allowance : L[platform][KIND[surface]];
 }
 
@@ -243,7 +246,7 @@ export function iapScreens(add, { APP, SAFARI, DESK, DESKTOP }, screens) {
     const q = (platform) => ({ platform, ...(surface === 'ask' ? { view: 'app' } : {}), ...(camera ? { view: `refused-${c2}` } : {}) });
     const shot = surface === 'summary' || surface === 'quiz' ? { shot: 'todo' } : {};
     const limit = refusalLimit(surface, code);
-    const app2 = { shell: 2, refusal: surface, offers: limit ? 0 : 1, ...(surface === 'upload' && c2 === 'ceiling' ? { ceiling: true } : {}), ...(limit ? { limit, limitOn: true } : {}) };
+    const app2 = { shell: 2, refusal: surface, offers: limit ? 0 : 1, ...(surface === 'upload' && (c2 === 'ceiling' || c2 === 'account') ? { ceiling: true } : {}), ...(limit ? { limit, limitOn: true } : {}) };
     c(`refusal-${surface}-${c2}-app2`, path, q('native'), APP2, { ...shot, refusal: { surface, code }, iap: app2 });
     c(`refusal-${surface}-${c2}-app2-360`, path, q('native'), APP2, { ...shot, view: A360, refusal: { surface, code }, iap: app2 });
     // The Free daily ceiling, asked at 393 too, in the app and on the web (light only).
@@ -432,7 +435,7 @@ export function iapCheck(expect) {
     measured.offers = offers.length;
     const want = expect.offers ?? 1;
     if (offers.length !== want) f.push(`check 24: the ${expect.refusal} refusal shows ${offers.length} "See Pro" link(s) to the paywall, want ${want}`);
-    if (expect.ceiling && document.querySelector('[data-kf-upload-error]')?.querySelectorAll('p').length !== 2) f.push('check 24: under the Free daily ceiling an upload still says "try again" (want the title and the line alone)');
+    if (expect.ceiling && document.querySelector('[data-kf-upload-error]')?.querySelectorAll('p').length !== 2) f.push('check 24: under a daily spending limit an upload still says "try again" (want the title and the line alone)');
     // Big item 10 (V3): under a limit the camera screen offers no "Try again" (scripts/verify-ask-failure.mjs drives the real one).
     if (expect.refusal === 'camera' && document.querySelector('[data-kf-camera="read"]')) f.push('check 24: the camera screen offers to send the pages again under a limit');
   }

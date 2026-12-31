@@ -733,6 +733,10 @@ export const en = {
       web: "The Free plan has reached today's limit.",
       app: "Accounts like yours have reached today's limit."
     },
+    // One Free account's own day (src/lib/free-ceiling.ts), on the web and in the
+    // app: it names no plan, and no reset clause follows it. Approved by the owner
+    // 2026-12-31: docs/copy/ARABIC_STRINGS_app_v30.md.
+    accountDay: "Your account has used today's limit. Try again tomorrow.",
     // The AI allowance (src/lib/ai-allowance.ts): the refusal every AI route
     // sends once the account's spend in the last 30 days reaches its ceiling.
     // DRAFT until the owner approves docs/copy-drafts/ai_monthly_allowance.md.

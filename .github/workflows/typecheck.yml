@@ -838,11 +838,12 @@ jobs:
       # for accounts under 7 days old. The five real AI routes: a full pool
       # refuses before anything is counted or sent, a missing one too, Pro never
       # asks. The planted runs (the ceiling open; holds never settled; the app
-      # taken for the web) MUST fail.
+      # taken for the web; the account's day told in the pool's words; an unknown
+      # cost charged to the account) MUST fail.
       # Its SQL is the free-ceiling-db job.
-      - name: Verify the Free ceiling proof fails when the ceiling is open, its holds are kept, or the app is taken for the web
+      - name: Verify the Free ceiling proof fails when the ceiling is open, its holds are kept, a line is the wrong one, or an unknown cost is the account's
         run: |
-          for p in open keep web; do
+          for p in open keep web pool-line blame; do
             if KF_CEILING_ROUTE_PLANT=$p node --experimental-strip-types scripts/verify-free-ceiling.mjs > ceiling-$p.log 2>&1; then
               echo "KF_CEILING_ROUTE_PLANT=$p PASSED: the proof is blind to it"; cat ceiling-$p.log; exit 1
             fi
@@ -1307,17 +1308,20 @@ jobs:
           fi
           echo "KF_MISTAKES_PLANT=skip failed, as it must:"; grep -E 'FAIL|passed,|Error' plant-skip.log | head -40
 
-  # The Free daily ceiling's SQL (supabase/migrations/20261229_free_daily_ceiling.sql,
-  # applied to production BY HAND before the merge) on Supabase's postgres image
+  # The Free daily ceilings' SQL (supabase/migrations/20261229_free_daily_ceiling.sql,
+  # the pool, and 20261231_account_day_cap.sql, one account's own day; both applied
+  # to production BY HAND before their merge) on Supabase's postgres image
   # with every migration, through PostgREST: 180 calls at once cannot pass a
-  # pool, young and old accounts, settling, grants. Then the planted faults,
+  # pool, 50 from one account stop at its cap, a PDF passes at 0.49, a call that
+  # died and a deleted account, the older functions still answering, grants.
+  # Then the planted faults,
   # each of which must fail. Its own job, NOT required (a new check proves
   # itself on main first).
   free-ceiling-db:
     needs: detect
     if: ${{ !cancelled() && needs.detect.outputs.code != 'no' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - name: Check out the repository
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -1334,9 +1338,9 @@ jobs:
       - name: Verify the Free daily ceiling on real Postgres through PostgREST
         run: node --experimental-strip-types scripts/verify-free-ceiling-db.mjs
 
-      - name: The same proof must FAIL without the migration, without its lock, and with one pool
+      - name: The same proof must FAIL with each planted fault
         run: |
-          for p in skip no-lock one-pool; do
+          for p in skip no-lock one-pool no-account no-cap counts-hold many-uploads crash-counts unknown-counts shared-day gives-back waits overload young-unheld; do
             if KF_CEILING_PLANT=$p node --experimental-strip-types scripts/verify-free-ceiling-db.mjs > plant-$p.log 2>&1; then
               echo "KF_CEILING_PLANT=$p PASSED: the proof is blind to it"; cat plant-$p.log; exit 1
             fi
@@ -1383,8 +1387,9 @@ jobs:
   # src/app/api/signup-check): Supabase's own Postgres image, PostgREST and the
   # auth server at production's version with the "Before User Created" hook on
   # and off, our route and the page's own handler, Cloudflare answered by a
-  # stand-in; and the page's second press on two servers that mail, one of them
-  # with its hourly limit used up. Then the planted faults (about 17 seconds
+  # stand-in; the page's second press on two servers that mail, one of them
+  # with its hourly limit used up; and the passes that are left, deleted by the
+  # scheduled job and with the account. Then the planted faults (about 20 seconds
   # each, on one database, in order), each of which must be reported by its own
   # finding. Cloudflare's public test keys last, over the network, and that step
   # blocks nothing. No secret. Its own job, NOT required.
@@ -1392,7 +1397,7 @@ jobs:
     needs: detect
     if: ${{ !cancelled() && needs.detect.outputs.code != 'no' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - name: Check out the repository
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0

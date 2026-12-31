@@ -159,9 +159,9 @@ export async function POST(request: Request) {
       );
     }
 
-    // The daily ceiling of every Free account together (src/lib/free-ceiling.ts),
+    // The daily ceilings of the Free accounts, all together and this one (src/lib/free-ceiling.ts),
     // before the counter too: a refused file is not one of the day's tries.
-    const ceiling = await openFreeHold(user.id, allowance.tier, safeLocale, platformFromRequest(request), uploadHoldUsd(ext, file.size));
+    const ceiling = await openFreeHold(user.id, allowance.tier, safeLocale, platformFromRequest(request), uploadHoldUsd(ext, file.size), 'upload');
     if (!ceiling.allowed) {
       return NextResponse.json(
         { success: false, error: ceiling.error, code: ceiling.code },

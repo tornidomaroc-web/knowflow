@@ -300,9 +300,10 @@ export async function ingestMaterial(input: {
   pyFormData.append('kb_id', kbId);
 
   // The service has the file and its answer never came, or says nothing of the
-  // cost: it may have paid Voyage. The Free ceiling counts the ledger's own
-  // estimate (one token a byte); the account's ledger records nothing.
-  const maybePaid = () => hold.add(uploadEmbedSpend(null, 1, file.size).usd);
+  // cost: it may have paid Voyage. The pool of the Free accounts counts the
+  // ledger's own estimate (one token a byte); the account's day and its ledger
+  // record nothing.
+  const maybePaid = () => hold.maybe(uploadEmbedSpend(null, 1, file.size).usd);
   let pyResponse: Response;
   trace.forwarded = true;
   try {
@@ -416,7 +417,9 @@ export async function ingestMaterial(input: {
   // ack check, because the embedding was paid either way.
   if (typeof ack.chunk_count === 'number') {
     const spend = uploadEmbedSpend(ack.voyage_tokens, ack.chunk_count, file.size);
-    hold.add(spend.usd);
+    // No count came back: one token a byte is the worst case (0.57 USD for a 3 MB
+    // PDF that cost a tenth of a cent). The pool keeps it, the account's day does not.
+    if (spend.estimated) hold.maybe(spend.usd); else hold.add(spend.usd);
     await recordAiSpend(user.id, 'upload_embed', spend.usd, spend.estimated);
   } else {
     maybePaid();

@@ -700,6 +700,8 @@ export const ar: Translation = {
       web: "بلغت الباقة المجانية حدها اليومي.",
       app: "بلغت الحسابات مثل حسابك حدها اليومي."
     },
+    // Approved by the owner 2026-12-31: docs/copy/ARABIC_STRINGS_app_v30.md
+    accountDay: "استنفد حسابك حدّ اليوم. حاول غدًا.",
     // DRAFT: docs/copy-drafts/ai_monthly_allowance.md
     aiAllowance: {
       used: "وصلت إلى حد استخدام الذكاء الاصطناعي المتاح لحسابك خلال آخر 30 يومًا. لم يُرسَل شيء. يعود الرفع والأسئلة والملخصات والاختبارات تدريجيًا كلما مضى 30 يومًا على استخدامك السابق."

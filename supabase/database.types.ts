@@ -317,7 +317,10 @@ export type Database = {
           day: string
           held_usd: number
           id: string
+          kind: string | null
+          known_usd: number | null
           spent_usd: number | null
+          user_id: string | null
           young: boolean
         }
         Insert: {
@@ -325,7 +328,10 @@ export type Database = {
           day: string
           held_usd: number
           id?: string
+          kind?: string | null
+          known_usd?: number | null
           spent_usd?: number | null
+          user_id?: string | null
           young: boolean
         }
         Update: {
@@ -333,7 +339,10 @@ export type Database = {
           day?: string
           held_usd?: number
           id?: string
+          kind?: string | null
+          known_usd?: number | null
           spent_usd?: number | null
+          user_id?: string | null
           young?: boolean
         }
         Relationships: []
@@ -721,17 +730,35 @@ export type Database = {
         }
         Returns: Json
       }
+      free_ai_reserve_for_account: {
+        Args: {
+          p_account: number
+          p_all: number
+          p_kind: string
+          p_usd: number
+          p_user: string
+          p_young: number
+          p_young_days: number
+        }
+        Returns: Json
+      }
       free_ai_settle: {
         Args: { p_id: string; p_usd: number }
         Returns: boolean
       }
+      free_ai_settle_for_account: {
+        Args: { p_id: string; p_known: number; p_usd: number }
+        Returns: boolean
+      }
       has_unresolved_deletion_orphan: { Args: never; Returns: boolean }
       increment_usage: { Args: { p_kind: string }; Returns: number }
+      kf_signup_pass_forget: { Args: { p_email: string }; Returns: number }
       kf_signup_pass_give: {
         Args: { p_email: string; p_token: string }
         Returns: boolean
       }
       kf_signup_pass_hook: { Args: { event: Json }; Returns: Json }
+      kf_signup_pass_sweep: { Args: never; Returns: number }
       match_chunks: {
         Args: {
           match_count?: number

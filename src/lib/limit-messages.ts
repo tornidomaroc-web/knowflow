@@ -497,7 +497,7 @@ export async function readServerLimitMessage(res: Response): Promise<string | nu
  * A refusal's stable code: `code` in a JSON body, or the `X-KF-Refusal` header
  * (the agent's text/plain answers). Null when there is none. In-app Pro reads
  * it to put the Pro offer under a refusal Pro lifts (`daily-limit`,
- * `ai-allowance-used`, `free-day-full`; src/components/iap/ProOffer.tsx).
+ * `ai-allowance-used`, `free-day-full`, `account-day-full`; src/components/iap/ProOffer.tsx).
  */
 export async function readRefusalCode(res: Response): Promise<string | null> {
   const header = res.headers?.get?.('X-KF-Refusal');

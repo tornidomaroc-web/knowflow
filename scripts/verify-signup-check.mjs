@@ -22,7 +22,10 @@
  * by its own finding (`--plants=1/3`: a third of them). `--cloudflare` is the one check with Cloudflare's public
  * test keys, over the network; it blocks nothing.
  *
- * NOT PROVED HERE: Turnstile itself in the iPhone app or on iOS 15; the hosted
+ * WHAT IS LEFT OF A PASS (section 3b): the scheduled job of 20261231_account_day_cap.sql,
+ * run by the server's own pg_cron, and the app's own account deletion.
+ *
+ * NOT PROVED HERE: that production's scheduler runs (cron-check.sql, by hand); Turnstile itself in the iPhone app or on iOS 15; the hosted
  * project's own dashboard step.
  *
  * Requires Docker. Usage:
@@ -43,6 +46,8 @@ import { pullPinned } from './lib/pinned-image.mjs';
 const ROOT = resolvePath(dirname(fileURLToPath(import.meta.url)), '..');
 const SELF = fileURLToPath(import.meta.url);
 const MIG = 'supabase/migrations/20261229_signup_pass.sql';
+const MIG2 = 'supabase/migrations/20261231_account_day_cap.sql';
+const DELETION = 'src/lib/account-deletion/orchestrate.ts';
 const SERVER = 'src/lib/auth/signup-pass-server.ts';
 const CLIENT = 'src/lib/auth/human-check.ts';
 const PAGE = 'src/app/[locale]/signup/page.tsx';
@@ -92,6 +97,14 @@ const PLANTS = {
   'every-429-sent': { file: OUTCOME, from: `return m ? Number(m[1]) : null;`, to: `return Number(m?.[1] ?? 60);`, want: 'the hourly limit' },
   'reload-forgets': { file: OUTCOME, from: `  if (mailedSecondsLeft(error) !== null) return 'check-inbox';\n`, to: ``, want: 'after a reload' },
   'notice-unseen': { file: PAGE, from: `      setAnswered((n) => n + 1);\n`, to: ``, want: 'brought back into view' },
+  'no-job': { file: MIG2, from: `select cron.schedule('kf-signup-pass-sweep', '*/2 * * * *', 'select public.kf_signup_pass_sweep()');`, to: ``, want: 'one job deletes the passes past their time' },
+  'slow-job': { file: MIG2, from: `'kf-signup-pass-sweep', '*/2 * * * *'`, to: `'kf-signup-pass-sweep', '*/10 * * * *'`, want: 'one job deletes the passes past their time' },
+  'idle-job': { file: MIG2, from: `where expires_at <= clock_timestamp();\n  get`, to: `where false;\n  get`, want: 'the job deletes every pass past its time' },
+  'greedy-job': { file: MIG2, from: `where expires_at <= clock_timestamp();\n  get`, to: `;\n  get`, want: 'and leaves one that is still good' },
+  'endless-history': { file: MIG2, from: `< now() - interval '7 days'`, to: `< now() - interval '700 days'`, want: 'a week of its history is kept' },
+  'pass-left-behind': { file: DELETION, from: `  await forgetSignupPass(admin, userId, email);\n`, to: ``, want: 'deleting an account deletes the pass of its address' },
+  'pass-aborts': { file: DELETION, from: "if (reason !== null) console.error(`[account-deletion-pass-kept] user=${userId} reason=${reason}`);", to: `if (reason !== null) throw new Error(reason);`, want: 'a pass that cannot be deleted does not stop the deletion' },
+  'pass-waits': { file: DELETION, from: `.abortSignal(AbortSignal.timeout(5000))`, to: ``, want: 'nor does one that never answers' },
 };
 const real = globalThis.fetch;
 
@@ -166,6 +179,8 @@ if (plantsArg) {
   // a token serves once for good, so every token below carries its run's own name (RUN).
   // `--plants=2/3` takes the second third, so that three can run side by side, each on its own KF_CHECK_PORT.
   process.env.KF_CHECK_SECRET = SECRET;
+  const names = [...readFileSync(SELF, 'utf8').matchAll(/^  '([a-z0-9-]+)': \{ file: /gm)].map((m) => m[1]);
+  if (names.length !== Object.keys(PLANTS).length) throw new Error(`two plants share a name, so one never runs: ${names.filter((n, i) => names.indexOf(n) !== i)}`);
   const [part, of] = (plantsArg.split('=')[1] ?? '1/1').split('/').map(Number);
   runPlants(SELF, 'KF_CHECK_PLANT', Object.fromEntries(Object.entries(PLANTS).filter((_, i) => i % of === part - 1)), /\d+ passed, \d+ failed/, { control: { KF_CHECK_CONTROL: '1' } });
 }
@@ -279,6 +294,10 @@ const idToken = (email) => { const now = Math.floor(Date.now() / 1000); const b 
 // The migration as this run (or its plant) has it, laid over what is there: it must be safe to run again.
 psql(read(MIG));
 psql(read(MIG));
+psql(`select count(cron.unschedule(jobid)) from cron.job`); // an earlier run's, so that a migration that schedules nothing is seen
+psql(read(MIG2));
+psql(read(MIG2));
+psql(`select count(cron.alter_job(jobid, active => false)) from cron.job`); // held until section 3b, which starts them itself
 await new Promise((r) => setTimeout(r, 700)); // PostgREST reloads on the migration's own notify
 
 const { POST } = await load('src/app/api/signup-check/route.ts');
@@ -434,6 +453,68 @@ out('\n3. Supabase\'s auth server, hook on');
     a = await signUp(mail('fault'));
     check(!!a.data?.session, `the hook itself failing lets the sign-up through (${code(a)} ${a.error?.message ?? ''})`);
   } finally { psql('alter table public.signup_passes_away rename to signup_passes'); }
+}
+
+// ── 3b. The passes that are left ─────────────────────────────────────────────────────
+out('\n3b. a pass does not outlive its use: the job, and the account');
+{
+  const jobs = psql(`select jobname || '|' || schedule || '|' || command || '|' || username from cron.job order by 1`).split('\n');
+  const sweep = jobs.filter((j) => j.includes('kf_signup_pass_sweep'));
+  const every = Number(/^kf-signup-pass-sweep\|\*\/(\d+) \* \* \* \*\|select public\.kf_signup_pass_sweep\(\)\|postgres$/.exec(sweep[0] ?? '')?.[1]);
+  // /privacy says 20 minutes at most: ten of life, the wait for the next run, and room for three that were missed.
+  check(sweep.length === 1 && 10 + 4 * every < 20, `one job deletes the passes past their time, often enough for "at most 20 minutes" with three runs missed (${sweep.join(' ; ')})`);
+  check(jobs.length === 2, `after two applies there is one job of each name (${jobs.length})`);
+  psql(`insert into public.signup_passes (token_hash, email_hash, expires_at) select 'gone-${RUN}-' || i, '${HASH(mail('gone'))}', now() - interval '1 second' from generate_series(1, 250) i`);
+  await ask({ email: mail('live'), token: goodToken(), blocked: false });
+  // The same jobs, their clock alone changed: the server's own scheduler runs them.
+  const runs = async (name, done) => {
+    if (!jobs.some((j) => j.startsWith(`${name}|`))) return false;
+    const id = psql(`select cron.alter_job(jobid, schedule => '1 second', active => true) from cron.job where jobname = '${name}'; select jobid from cron.job where jobname = '${name}'`).trim();
+    let ok = false;
+    for (let i = 0; i < 24 && !ok; i++) { await slow(250); ok = done(id); }
+    psql(`select cron.alter_job(${id}, active => false)`);
+    return ok;
+  };
+  const ran = (id) => Number(psql(`select count(*) from cron.job_run_details where jobid = ${id} and status = 'succeeded'`)) > 0;
+  const swept = await runs('kf-signup-pass-sweep', (id) => ran(id) && passes(mail('gone')) === 0);
+  check(swept, `the job deletes every pass past its time, with nobody signing up (${passes(mail('gone'))} of 250 left)`);
+  check(passes(mail('live')) === 1, 'and leaves one that is still good');
+  const old = `select count(*) from cron.job_run_details where jobid = (select jobid from cron.job where jobname = 'kf-signup-pass-sweep') and end_time < now() - interval '7 days'`;
+  psql(`insert into cron.job_run_details (jobid, runid, status, start_time, end_time) select jobid, nextval('cron.runid_seq'), 'succeeded', now() - interval '8 days', now() - interval '8 days' from cron.job where jobname = 'kf-signup-pass-sweep'`, 'supabase_admin');
+  const had = psql(old);
+  check(had === '1' && (await runs('kf-cron-history', () => psql(old) === '0')) && ran(`(select jobid from cron.job where jobname = 'kf-signup-pass-sweep')`), `a week of its history is kept, and no more (${had}, then ${psql(old)})`);
+  for (const role of ['anon', 'authenticated', 'service_role']) check(['42501', 'PGRST202'].includes((await client(jwt(role)).rpc('kf_signup_pass_sweep')).error?.code), `${role} cannot run the sweep`);
+  for (const role of ['anon', 'authenticated']) check(['42501', 'PGRST202'].includes((await client(jwt(role)).rpc('kf_signup_pass_forget', { p_email: mail('live') })).error?.code) && passes(mail('live')) === 1, `${role} cannot delete the pass of an address`);
+  for (const bad of [null, '', 'no-at']) check((await client(jwt('service_role')).rpc('kf_signup_pass_forget', { p_email: bad })).error?.code === '22023', `the pass of ${JSON.stringify(bad)}: a bad argument`);
+
+  // The app's own deletion, on the auth server that has the account. There is no file store here: it answers "no files".
+  // Production's profiles_id_fkey cascades and the repository's does not (PROGRESS register #62): set here as production has it.
+  psql(`alter table public.profiles drop constraint profiles_id_fkey; alter table public.profiles add constraint profiles_id_fkey foreign key (id) references auth.users (id) on delete cascade`);
+  const { deleteAccount } = await load(DELETION);
+  const erase = async (name, givePass = true) => {
+    const email = mail(name);
+    hook = 'off'; const id = (await signUp(email)).data.user.id; hook = 'on';
+    if (givePass) await ask({ email, token: goodToken(), blocked: false });
+    const admin = client(jwt('service_role'));
+    Object.defineProperty(admin, 'storage', { value: { from: () => ({ list: async () => ({ data: [], error: null }), remove: async () => ({ data: [], error: null }) }) } });
+    const from = logs.length;
+    const had2 = passes(email);
+    const r = await Promise.race([deleteAccount(admin, null, id, email.toUpperCase()).catch((e) => ({ ok: false, threw: e.message })), slow(9000).then(() => ({ ok: false, threw: 'still waiting after 9 seconds' }))]);
+    return { r, had: had2, left: passes(email), user: users(email), log: logs.slice(from).filter((l) => l.startsWith('[account-deletion-pass-kept]')) };
+  };
+  let d = await erase('leaver');
+  check(d.r.ok === true && d.user === 0 && d.had === 1 && d.left === 0 && d.log.length === 0 && passes(mail('live')) === 1, `deleting an account deletes the pass of its address, and no other (${d.had}, then ${d.left}; ${JSON.stringify(d.r)})`);
+  d = await erase('leaver2', false);
+  check(d.r.ok === true && d.user === 0 && d.log.length === 0, 'an account with no pass is deleted too');
+  psql('revoke execute on function public.kf_signup_pass_forget(text) from service_role');
+  try { d = await erase('leaver3'); } finally { psql('grant execute on function public.kf_signup_pass_forget(text) to service_role'); }
+  check(d.r.ok === true && d.user === 0 && d.left === 1 && d.log.length === 1 && !d.log[0].includes('@'), `a pass that cannot be deleted does not stop the deletion, and is logged with no address (${JSON.stringify(d.r)} ${d.log[0] ?? 'no line'})`);
+  if (!process.env.KF_CHECK_PLANT || process.env.KF_CHECK_PLANT === 'pass-waits') { // five seconds: not for every plant
+    const lab = globalThis.fetch;
+    globalThis.fetch = (input, init = {}) => (String(input?.url ?? input).includes('kf_signup_pass_forget') ? new Promise((_, no) => init.signal?.addEventListener('abort', () => no(init.signal.reason))) : lab(input, init));
+    try { d = await erase('leaver4'); } finally { globalThis.fetch = lab; }
+    check(d.r.ok === true && d.user === 0 && d.left === 1 && d.log.length === 1, `nor does one that never answers: five seconds, then the deletion goes on (${JSON.stringify(d.r)} ${d.log[0] ?? 'no line'})`);
+  }
 }
 
 // ── 4. The page ──────────────────────────────────────────────────────────────────────
@@ -706,9 +787,15 @@ out('\n6. only on /signup, and the approved words');
   const WANT = { en: ['25f8dcc996ec77ae4dbfa555cafe4a04', '391d5bae8bd9355840e7fa50c5198c14', 'b80e0b22104573e7b5fb72a04ef10b3a'], ar: ['65e42f0de3d9ce7788a70b20cc89be32', '3c86f545ee9ca792045d6c9409377d0d', '7e80bf25f1347d4f7ba5cd72a2a3d911'] };
   for (const [l, d] of [['en', en], ['ar', ar]]) check(JSON.stringify([d.auth.errors.check, d.auth.errors.checkBlocked, d.auth.checkBox].map(md5)) === JSON.stringify(WANT[l]), `${l}: the three strings are the approved ones`);
   const li = /<li><p>(<strong>Cloudflare<\/strong>.*?)<\/p><\/li>/.exec(read('src/app/[locale]/(site)/privacy/page.tsx'))?.[1] ?? '';
-  check(md5(li.replace(/<[^>]+>/g, '')) === 'd376b7b04275193d047991d59b4ef79a' && li.includes('href="https://www.cloudflare.com/turnstile-privacy-policy/"'), '/privacy: the approved line, with Cloudflare\'s addendum linked');
+  check(md5(li.replace(/<[^>]+>/g, '')) === '054ef1d240712725c55f0a870f989a07' && li.includes('href="https://www.cloudflare.com/turnstile-privacy-policy/"'), '/privacy: the approved line, with Cloudflare\'s addendum linked');
   const rule = /We require each of them[^<.]*\./.exec(read('src/app/[locale]/(site)/privacy/page.tsx'))?.[0] ?? '';
   check(md5(rule) === 'e408a4c437eb26c339cba1188bf533da', '/privacy: the approved sentence above the list makes room for what an item says');
+  // Both approved 2026-12-31 (docs/copy/ARABIC_STRINGS_app_v30.md), by the owner's md5.
+  const priv = read('src/app/[locale]/(site)/privacy/page.tsx');
+  const starts = /with an email address\. (This starts[^.]*\.) It receives/.exec(li)?.[1] ?? '';
+  check(md5(starts) === '25cb55a9cf277b77a1f3621f386dced5', '/privacy: the approved sentence on when the check starts, second in Cloudflare\'s item');
+  const kept = /<p className="mb-6" data-kf-privacy-signup-pass="">([^<]*)<\/p>/.exec(priv);
+  check(md5(kept?.[1] ?? '') === '5f99e79f361cd4561f579aaaca71d486' && kept.index > priv.indexOf('How Long We Keep It') && !priv.slice(priv.indexOf('How Long We Keep It'), kept.index).includes('<h2', 20), '/privacy: the approved paragraph on the pass, under "How Long We Keep It"');
   // A build with no site key: nothing at all.
   const { spawnSync } = await import('node:child_process');
   const e = { ...process.env, KF_CHECK_PLANT: '' }; delete e.NEXT_PUBLIC_TURNSTILE_SITE_KEY;

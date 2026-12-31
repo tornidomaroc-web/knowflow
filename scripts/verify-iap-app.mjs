@@ -436,9 +436,10 @@ if (PT && DCI && PW && i18n) {
         if (DCI.REFUSALS[locale][platform][kind] !== live) drift.push(`${locale}.${platform}.${kind}`);
       }
       if (DCI.REFUSALS[locale].allowance !== al2.aiAllowanceRefusalMessage(locale)) drift.push(`${locale}.allowance`);
+      if (DCI.REFUSALS[locale].account !== fc2.accountDayMessage(locale)) drift.push(`${locale}.account`);
       for (const platform of ['native', 'web']) if (DCI.REFUSALS[locale].ceiling[platform] !== fc2.freeCeilingMessage(locale, platform, now)) drift.push(`${locale}.ceiling.${platform}`);
     }
-    check(drift.length === 0, `design-c's refusal sentences equal dailyLimitMessage / aiAllowanceRefusalMessage / freeCeilingMessage (22 of them)${drift.length ? `; drifted: ${drift.join(', ')}` : ''}`);
+    check(drift.length === 0, `design-c's refusal sentences equal dailyLimitMessage / aiAllowanceRefusalMessage / freeCeilingMessage / accountDayMessage (24 of them)${drift.length ? `; drifted: ${drift.join(', ')}` : ''}`);
   }
 }
 
@@ -587,7 +588,7 @@ section('9. The refusals Pro lifts carry a code, and each surface reads it');
   for (const r of ['ingest', 'page-read', 'quiz/generate', 'summarize']) check(/NextResponse\.json\(\{ error: limit\.error, code: limit\.code \}, \{ status: limit\.status \}\)/.test(read(`src/app/api/${r}/route.ts`)), `/api/${r} sends the limiter's code beside its message`);
   check(/'X-KF-Refusal': limit\.code/.test(read('src/app/api/agent/route.ts')), '/api/agent sends it as X-KF-Refusal (its refusal is text/plain)');
   const po = read('src/components/iap/ProOffer.tsx');
-  check(/OFFER_REFUSALS: readonly string\[\] = \['daily-limit', 'ai-allowance-used', 'free-day-full'\]/.test(po), 'the offer follows daily-limit, ai-allowance-used and free-day-full only');
+  check(/OFFER_REFUSALS: readonly string\[\] = \['daily-limit', 'ai-allowance-used', 'free-day-full', 'account-day-full'\]/.test(po), 'the offer follows daily-limit, ai-allowance-used, free-day-full and account-day-full only');
   const al = read('src/lib/ai-allowance.ts');
   check(/AI_ALLOWANCE_REFUSAL = 'ai-allowance-used'/.test(al), 'ai-allowance-used is the allowance\'s own code');
   // Every button names its screen (`from`, the paywall's events). Ask and the

@@ -87,7 +87,7 @@ const INTENDED = {
   chunks:                   { anon: 'r',    authenticated: 'rawd', service_role: 'rawd' },
   conversations:            { anon: 'r',    authenticated: 'raw',  service_role: 'rawd' }, // 20261205 PART B: DELETE revoked (big item 6b, V3)
   documents:                { anon: 'r',    authenticated: 'raw',  service_role: 'rawd' }, // 20261206: DELETE revoked (6b follow-up, V2)
-  free_ai_pool:             { anon: '',     authenticated: '',     service_role: '' },     // 20261229, the Free daily ceiling: nobody, only its two functions
+  free_ai_pool:             { anon: '',     authenticated: '',     service_role: '' },     // 20261229, the Free daily ceiling: nobody, only its functions (20261231 added the account's own two)
   iap_events:               { anon: '',     authenticated: '',     service_role: 'ra' },   // 20261220, the paywall's events: no student reads or writes
   knowledge_bases:          { anon: 'r',    authenticated: 'ra',   service_role: 'rawd' }, // 20261203: UPDATE only on (name, icon), COLUMN_UPDATE below; 20261205 PART B: DELETE revoked (6b, V1)
   messages:                 { anon: 'r',    authenticated: 'raw',  service_role: 'rawd' }, // 20261205 PART B: DELETE revoked
@@ -831,7 +831,7 @@ console.log('9. the real giveBackQuestion, as the server, among questions being 
 console.log('');
 console.log('10. the pass on sign-up:');
 {
-  const FNS = { give: ['kf_signup_pass_give(text, text)', 'service_role'], hook: ['kf_signup_pass_hook(jsonb)', 'supabase_auth_admin'] };
+  const FNS = { forget: ['kf_signup_pass_forget(text)', 'service_role'], give: ['kf_signup_pass_give(text, text)', 'service_role'], hook: ['kf_signup_pass_hook(jsonb)', 'supabase_auth_admin'] };
   for (const [fn, only] of Object.values(FNS)) {
     const who = admin(`select coalesce(string_agg(case a.grantee when 0 then 'PUBLIC' else a.grantee::regrole::text end, ',' order by 1), '') from pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where p.oid = 'public.${fn}'::regprocedure and a.grantee <> p.proowner;`).trim();
     check(`${fn}: only ${only} may execute it, beside its owner`, who === only, who);
@@ -841,6 +841,14 @@ console.log('10. the pass on sign-up:');
   for (const [who, c, fn] of CALLS) {
     const res = await (fn === 'give' ? c.rpc('kf_signup_pass_give', { p_email: 'a@example.invalid', p_token: 'x' }) : c.rpc('kf_signup_pass_hook', { event: {} }));
     check(`${who} calls ${FNS[fn][0]}: 42501 permission denied for function`, res.error?.code === '42501' && /permission denied for function/.test(res.error.message), res.error ? `${res.error.code} ${res.error.message}` : 'it ran');
+  }
+  // 20261231: the sweep is the scheduler's own; the deletion of one address is the server's.
+  const sweepers = admin(`select coalesce(string_agg(case a.grantee when 0 then 'PUBLIC' else a.grantee::regrole::text end, ','), '') from pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where p.oid = 'public.kf_signup_pass_sweep()'::regprocedure and a.grantee <> p.proowner;`).trim();
+  check('kf_signup_pass_sweep(): nobody but its owner may execute it', sweepers === '', sweepers);
+  check('no API role may use the scheduler', admin(`select string_agg(r || '=' || has_schema_privilege(r, 'cron', 'USAGE'), ' ') from unnest(array['anon','authenticated','service_role']) r;`).trim() === 'anon=false authenticated=false service_role=false');
+  for (const [who, c] of [['anon', anon], ['A', asA]]) {
+    const res = await c.rpc('kf_signup_pass_forget', { p_email: 'a@example.invalid' });
+    check(`${who} calls kf_signup_pass_forget: 42501`, res.error?.code === '42501', res.error);
   }
   check('no pass was written', admin('select count(*) from public.signup_passes;').trim() === '0');
   await allowed('the server gives a pass', () => asService.rpc('kf_signup_pass_give', { p_email: 'a@example.invalid', p_token: 'x' }), (d) => d === true);
