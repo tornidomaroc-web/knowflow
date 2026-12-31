@@ -418,6 +418,28 @@ export function iapCheck(expect) {
     const wantRestore = ['ready', 'unavailable', 'failed', 'purchase-unknown', 'verify-failed', 'restore-none', 'restore-failed', 'pending', 'other-account', 'not-this-account'].includes(expect.state);
     if (buy !== wantBuy) f.push(`check 24: buy button ${buy ? 'shown' : 'missing'} in ${expect.state}`);
     if (restore !== wantRestore) f.push(`check 24: Restore ${restore ? 'shown' : 'missing'} in ${expect.state}`);
+    // Restore stands at the foot, under Terms and Privacy, after its question; where the message names it
+    // ('verify-failed') it is the card's own full-width button. Subscribe is alone between the price and the terms.
+    if (restore) {
+      const top = (sel) => { const e = document.querySelector(sel); return e ? e.getBoundingClientRect().top : NaN; };
+      const r = document.querySelector('[data-kf-paywall-restore]').getBoundingClientRect();
+      const ask = document.querySelector('[data-kf-paywall-restore-ask]');
+      const said = document.querySelector('[data-kf-paywall-message]');
+      measured.restore = [Math.round(r.width), Math.round(r.height)];
+      if (r.height < 44) f.push(`check 24: Restore is ${r.height.toFixed(1)} px tall, want 44`);
+      if (r.left < -0.5 || r.right > window.innerWidth + 0.5) f.push('check 24: Restore leaves the screen');
+      if (expect.state === 'verify-failed') {
+        const card = said && said.getBoundingClientRect();
+        if (ask) f.push('check 24: the question before Restore in verify-failed, whose line already names it');
+        if (!card || r.top < card.bottom || r.top - card.bottom > 40 || r.width < window.innerWidth * 0.6) f.push('check 24: in verify-failed Restore is not the large button right under the line that names it');
+      } else {
+        if (!ask || !(ask.textContent || '').trim()) f.push('check 24: no question before Restore');
+        else if (ask.getBoundingClientRect().top > r.bottom || (Math.abs(ask.getBoundingClientRect().top - r.top) < 30 && (document.documentElement.dir === 'rtl' ? ask.getBoundingClientRect().left < r.right - 1 : ask.getBoundingClientRect().right > r.left + 1))) f.push('check 24: the question is not before Restore');
+        if (!(r.top > top('[data-kf-paywall-legal]'))) f.push('check 24: Restore is not at the foot, under Terms and Privacy');
+        const b = document.querySelector('[data-kf-paywall-buy]');
+        if (b && r.top - b.getBoundingClientRect().bottom < 60) f.push(`check 24: Restore is ${(r.top - b.getBoundingClientRect().bottom).toFixed(0)} px under Subscribe, want 60 at least`);
+      }
+    }
     if (price !== disclosure) f.push('check 24: a price without the 3.1.2 disclosure, or the reverse');
     if (expect.state === 'pro-apple' && !document.querySelector('[data-kf-iap-manage]')) f.push('check 24: Apple Pro without Manage');
     if (expect.state === 'pro-web' && (buy || restore || document.querySelector('[data-kf-iap-manage]'))) f.push('check 24: Pro from the web shows a purchase or manage control');

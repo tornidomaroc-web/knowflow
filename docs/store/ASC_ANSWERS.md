@@ -45,7 +45,7 @@ No.**
 | User Content | **Other User Content** | App Functionality | uploaded files and their text, questions asked, answers, summaries, quizzes and quiz answers |
 | Identifiers | **User ID** | App Functionality, **Analytics** | the account id; it is on every `kf-usage` log line the owner reads for cost |
 | Purchases | **Purchase History** | App Functionality, **Analytics** | the App Store's signed record of a KnowFlow Pro subscription (`apple_subscriptions`), and how each try to subscribe or restore ended (`iap_events`), read to find where that screen fails |
-| Usage Data | **Product Interaction** | App Functionality, **Analytics** | study events (streak), daily counters (limits), the per-request usage lines, the paywall and AI-permission events |
+| Usage Data | **Product Interaction** | App Functionality, **Analytics** | study events (streak), daily counters (limits), the per-request usage lines, the paywall and AI-permission events, the Pro offers shown (one a day for each place), the platform an account was made on |
 | Diagnostics | **Other Diagnostic Data** | App Functionality, **Analytics** | server request and error logs (Vercel), kept up to one day; the error kept with the account when loading the offer, a purchase, a restore or saving the AI permission fails, read to find and fix the fault. For App Functionality (fraud prevention) also the IP address and technical details of the browser that Cloudflare Turnstile reads when someone creates an account with an email address: a web frame, no SDK, no name or e-mail address sent, no tracking. No App Privacy type names this exactly; putting it here is our judgement (2026-12-29), not Apple's ruling |
 
 **Not collected (leave unticked), with the reason:**

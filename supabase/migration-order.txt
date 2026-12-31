@@ -244,3 +244,11 @@
 # scripts/verify-free-ceiling-db.mjs and scripts/verify-signup-check.mjs.
 # Applied to production by hand BEFORE the merge.
 20261231_account_day_cap.sql  apply
+# 20261231_funnel_records: where an account was made (signup_platforms, once),
+# which Pro offers were on the screen (offer_views, one row per account, place
+# and UTC day) and the web's /pricing views per day (pricing_views, a count that
+# stops at 20,000, written only by kf_pricing_view()). No student reads or
+# writes any of them. Three new tables and one function, nothing altered.
+# Proved by scripts/verify-funnel-records-db.mjs and
+# scripts/verify-public-grants.mjs. Applied to production by hand BEFORE the merge.
+20261231_funnel_records.sql  apply

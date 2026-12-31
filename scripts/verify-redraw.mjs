@@ -6,6 +6,11 @@
  * cancels a Paddle subscription or, on the web, takes that back; and on the web, the dashboard of a student
  * who has just paid on /pricing, whenever Paddle's webhook lands.
  *
+ * AND THAT AN OFFER IS NOTED WHEN IT IS SEEN (`seen-*`, src/lib/funnel-report.ts):
+ * a real browser scrolls, covers and hides it, and the real routes answer. The
+ * browser says it is driven by a program, and then nothing is sent; these four
+ * scenarios take that word away.
+ *
  * WHY. On Next 15.5 the answer to a bare router.refresh() can arrive in full
  * and never be drawn (src/lib/use-redraw.ts, PR #404), and a refresh still on
  * its way is dropped when the student leaves the screen. Neither shows in a
@@ -39,7 +44,7 @@
  * hands the answer over in another shape, and with it the fault does not show.
  *
  * PLANT (KF_REDRAW_PLANT=faults): the source is changed for the build and put
- * back; six faults at once, each of which must fail the check it names.
+ * back; seven faults at once, each of which must fail the check it names.
  *
  * SAFETY: refuses to run where an .env file could give the server a real key,
  * and drops every such variable from the server's environment.
@@ -75,8 +80,14 @@ const PLANTS = {
     ['src/components/iap/WebOffer.tsx', 'offer: web.offer && !paid', 'offer: web.offer'],
     // Nor does the plan card's Upgrade.
     ['src/components/dashboard/PlanCard.tsx', '<UntilPaid>{offer}</UntilPaid>', 'offer'],
+    // An offer's own button is not watched.
+    ['src/components/iap/OfferLink.tsx', 'return <Link ref={ref} {...link} />;', 'return <Link {...link} />;'],
+    // A view of /pricing says who it is.
+    ['src/lib/funnel-report.ts', "{ credentials: 'omit' }", "{ credentials: 'same-origin' }"],
   ],
   faults: [
+    // The answer to Restore, pressed at the foot, is left where it is: above the screen.
+    ['src/components/iap/Paywall.tsx', "if (pressed.current) answer.current?.scrollIntoView({ block: 'nearest' });", ''],
     // Pro is asked for once and the offer trusts the old layout: what the student's next tap throws away.
     ['src/components/iap/IapProvider.tsx', '  }, [paid, offer, pathname, redraw]);', '  }, [paid, offer, redraw]);'],
     ['src/components/iap/IapProvider.tsx', 'const selling = offer && !paid;', 'const selling = offer;'],
@@ -163,6 +174,8 @@ function build() {
 // --- the one server: Supabase and Apple from memory, everything else the app -------------------
 const worlds = new Map(); // by student id
 const strays = [];
+/** Views of /pricing that arrived: nothing in them says whose, so they are one list. */
+const views = [];
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 const token = (id) => `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: id, role: 'authenticated', aud: 'authenticated', exp: Math.floor(Date.now() / 1000) + 3600 })}.stub`;
 const worldOfToken = (h) => { try { return worlds.get(JSON.parse(Buffer.from(h.split('.')[1], 'base64url')).sub); } catch { return undefined; } };
@@ -201,7 +214,7 @@ function native(w, { method, options }) {
   w.calls.push(method);
   if (method === 'products') return { products: [{ id: options.ids[0], displayPrice: '$9.99' }] };
   if (method === 'purchase') return w.purchase === 'pending' ? { outcome: 'pending' } : { outcome: 'purchased', ...hold(w) };
-  if (method === 'restore') return { transactions: [hold(w)] };
+  if (method === 'restore') return { transactions: w.nothing ? [] : [hold(w)] };
   if (method === 'pending') return { transactions: w.held };
   if (method === 'finish') { w.held = w.held.filter((t) => t.transactionId !== options.transactionId); return { finished: true }; }
   return {};
@@ -265,6 +278,8 @@ const server = createServer(async (req, res) => {
       if (w.delay) await sleep(w.delay);
     }
     const up = httpRequest({ host: '127.0.0.1', port: NEXT_PORT, path: req.url, method: req.method, headers: req.headers }, async (r) => {
+      if (url.pathname === '/api/offer-seen') w?.told.push([JSON.parse(body).place, r.statusCode]);
+      if (url.pathname === '/api/plans-view') views.push({ cookie: !!req.headers.cookie, status: r.statusCode, bytes: body.length });
       res.writeHead(r.statusCode, r.headers);
       if (!screen || !w.pieces) return r.pipe(res);
       for await (const chunk of r) for (let i = 0; i < chunk.length; i += 1400) { res.write(chunk.subarray(i, i + 1400)); await sleep(8); }
@@ -288,7 +303,7 @@ async function student(shape) {
   const now = new Date().toISOString();
   const doc = (n) => ({ id: randomUUID(), kb_id: kb, filename: `File ${n}.pdf`, file_type: 'pdf', status: 'ready', embedding_status: 'ready', chunk_count: 3, summary: null, summary_generated_at: null, pages_total: null, pages_no_text: null, is_sample: false, created_at: now });
   const w = {
-    id, kb, pro: false, paddle: false, cancelled: false, patched: 0, paddleEnd: new Date(Date.now() + 864e5 * 20).toISOString(), held: [], calls: [], asked: [], verified: 0, purchase: 'purchased', verify: 'pro', sold: 0, webhook: 0, delay: 0, pieces: false, ...shape,
+    id, kb, pro: false, paddle: false, cancelled: false, patched: 0, paddleEnd: new Date(Date.now() + 864e5 * 20).toISOString(), held: [], told: [], calls: [], asked: [], verified: 0, purchase: 'purchased', verify: 'pro', sold: 0, webhook: 0, delay: 0, pieces: false, ...shape,
     knowledge_bases: [{ id: kb, user_id: id, name: 'Biology', description: '', language: 'both', icon: null, created_at: now }],
     documents: [doc(1), doc(2)],
     study_events: [{ user_id: id, occurred_at: now }],
@@ -300,6 +315,7 @@ async function student(shape) {
   const cookie = (name, value) => ({ name, value, domain: '127.0.0.1', path: '/', sameSite: 'Lax' });
   await ctx.addCookies([cookie('sb-127-auth-token', `base64-${b64(session)}`), cookie('kf_proof', id), ...(shape.noZone ? [] : [cookie('kf_tz', 'Africa/Casablanca')])]);
   await ctx.route((u) => u.hostname !== '127.0.0.1' && /^https?:$/.test(u.protocol), (r) => r.abort());
+  if (shape.person) await ctx.addInitScript(() => Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false }));
   if (shape.web) await ctx.addInitScript(() => {
     let report = () => {};
     window.PaddleBillingV1 = {
@@ -307,7 +323,7 @@ async function student(shape) {
       Checkout: { open: () => { fetch('/__paid', { method: 'POST' }).then(() => report({ name: 'checkout.completed' })); } },
     };
   });
-  else await ctx.addInitScript(() => {
+  else if (!shape.noStore) await ctx.addInitScript(() => {
     window.Capacitor = {
       isNativePlatform: () => true, getPlatform: () => 'ios', isPluginAvailable: (n) => n === 'KnowFlowStore',
       nativePromise: (plugin, method, options) => fetch('/__native', { method: 'POST', body: JSON.stringify({ method, options }) }).then((r) => r.json()),
@@ -435,6 +451,41 @@ const SCENARIOS = {
   'rename-later': ['a subject is renamed, then back after two seconds: the new name', async (s) => { await open(s); await subject(s); await rename(s); await sleep(2000); await s.page.goBack(); return homeNames(s, 'Chemistry'); }],
   'file-home': ['a file is deleted, then Home: the new count', async (s) => { await open(s); await subject(s); await dropFile(s); await tab(s, HOME); return homeNames(s, '0 of 1'); }],
   'file-back': ['a file is deleted, then back: the new count', async (s) => { await open(s); await subject(s); await dropFile(s); await s.page.goBack(); return homeNames(s, '0 of 1'); }],
+  // Restore is at the foot of the page and its answer in the card above: on a small screen the student must see it.
+  'restore-none': ['Restore, pressed at the foot of the paywall on a small phone on its side, finds nothing: its answer is on the screen, uncovered', async (s) => {
+    await s.page.setViewportSize({ width: 360, height: 320 });
+    await open(s); await paywall(s);
+    await s.page.locator('[data-kf-paywall-restore]').scrollIntoViewIfNeeded();
+    await press(s, 'restore', 'restore-none');
+    await sleep(600);
+    return drawn(s, () => { const m = document.querySelector('[data-kf-paywall-message="restore-none"]'); const r = m.getBoundingClientRect(); return [r.top + 2, r.bottom - 2].every((y) => m.contains(document.elementFromPoint(r.left + r.width / 2, y))); });
+  }, { nothing: true }],
+  // An offer is noted when it is seen (`s.w.told`: what the real route was asked, and its answer).
+  'seen-home': ['a Free student looks at the home on the web: the offer is noted once, and answered 204', async (s) => {
+    await open(s); await sleep(2500);
+    await s.page.click(`aside a[href="${SETTINGS}"]`); await s.page.waitForSelector('[data-kf-plan-action]'); await sleep(2000);
+    await s.page.click(`aside a[href="${HOME}"]`); await s.page.waitForSelector('[data-kf-home]'); await sleep(2000);
+    return { ok: JSON.stringify(s.w.told) === '[["home",204],["settings",204]]', why: JSON.stringify(s.w.told) };
+  }, { web: true, person: true }],
+  'seen-fold': ['in the app the offer is below the fold: noted only once the student scrolls to it', async (s) => {
+    await s.page.setViewportSize({ width: 390, height: 480 });
+    await open(s); await sleep(2500);
+    const before = s.w.told.length;
+    await s.page.evaluate(() => document.querySelector('[data-kf-home-pro-link]').scrollIntoView({ block: 'center' }));
+    await sleep(2500);
+    return { ok: before === 0 && JSON.stringify(s.w.told) === '[["home",204]]', why: `${before} before; ${JSON.stringify(s.w.told)}` };
+  }, { person: true }],
+  'seen-hidden': ['an app with no store: the offer is in the markup and not on the screen, and nothing is noted', async (s) => {
+    await open(s); await s.page.evaluate(() => window.scrollTo(0, document.body.scrollHeight)); await sleep(2500);
+    return { ok: s.w.told.length === 0, why: JSON.stringify(s.w.told) };
+  }, { person: true, noStore: true }],
+  // The cookie is asked about in Chromium alone: Playwright's WebKit on Windows sends one with every `credentials: 'omit'`,
+  // on a bare page too. The route reads none (verify-funnel.mjs, E).
+  'seen-pricing': ['a Free student reads /pricing: one view that names nobody, and the offer noted with the account', async (s) => {
+    await open(s, '/en/pricing');
+    await s.page.locator('button[data-kf-plan-button="pro"]').scrollIntoViewIfNeeded(); await sleep(3000);
+    return { ok: JSON.stringify(s.w.told) === '[["pricing",204]]' && views.length === 1 && views[0].status === 204 && views[0].bytes === 0 && (process.env.KF_REDRAW_ENGINE === 'webkit' || !views[0].cookie), why: JSON.stringify([s.w.told, views]) };
+  }, { web: true, person: true }],
 };
 const takeBack = async (s) => { await s.page.click('[data-kf-resume="offer"] button'); await s.page.waitForFunction(() => document.activeElement?.hasAttribute('data-kf-resume-prompt')); await s.page.locator('[data-kf-resume="confirm"] button').first().click(); };
 const renewing = (s) => drawn(s, () => !!document.querySelector('[data-kf-plan-date="renews"]') && !document.querySelector('[data-kf-plan-date="ends"], [data-kf-resume]') && !!document.activeElement?.matches('[data-kf-cancel-card="open"] [data-kf-sub-note="resumed"]')).then((r) => (r.ok && s.w.patched !== 1 ? { ok: false, why: `Paddle was asked ${s.w.patched} times` } : r));
@@ -504,6 +555,7 @@ else {
     ['pay-home', '40 ms', true], ['pay-home', '400 ms', true], ['pay-home', 'pieces', true], ['pay-pro-home', '40 ms', true], ['pay-pro-home', '400 ms', true], ['pay-pro-home', 'pieces', true],
     ['pay-limit', '40 ms', true], ['pay-settings', '40 ms', true], ['free-limit', '40 ms'], ['elsewhere-home', '400 ms', true],
     ['zone', '400 ms'], ['zone-soft', '40 ms'], ['zone-soft', '400 ms'], ['rename-home', '400 ms'],
+    ['restore-none', '40 ms'], ['seen-home', '40 ms'], ['seen-fold', '40 ms'], ['seen-hidden', '40 ms'], ['seen-pricing', '40 ms'],
   ].filter(([k]) => keys.includes(k));
   const done = await pool(PROOF.map(([key, shape, never]) => () => once(key, shape, never)), 4);
   PROOF.forEach(([key, shape, never], i) => {
@@ -512,6 +564,7 @@ else {
     if (never) check(`  and no offer to buy Pro was on the screen at any moment after it (${key}, ${shape})`, r.seen?.offers === 0, JSON.stringify(r.seen));
     if (r.ok) check(`  in the same document, asked for a bounded number of times (${key}, ${shape})`, r.loads === 1 && r.asked <= r.taps + 3, `loads ${r.loads}, screens asked for ${r.asked}, address changes ${r.taps}`);
   });
+  if (!ONLY.length) check('no other scenario was taken for a reader of /pricing', views.length === 1, JSON.stringify(views));
   check('every read was one this proof knows', strays.length === 0, strays.join(' ; '));
 }
 

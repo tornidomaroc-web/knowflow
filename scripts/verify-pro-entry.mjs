@@ -272,7 +272,7 @@ section('C. Summaries and quizzes: the Pro card under the day\'s limit, which Pr
     }
   }
   check(/:not\(:has\(>div\)\)/.test(read('src/components/materials/MaterialCard.tsx')), 'MaterialCard still arranges its buttons by a direct <div> child (why the card is a <section>)');
-  const from = /const from: IapSource = kind === 'summary' \? 'refusal-summary' : 'refusal-quiz';/;
+  const from = /const from = kind === 'summary' \? 'refusal-summary' : 'refusal-quiz';/;
   check(from.test(read('src/components/iap/ProOffer.tsx')), 'each names its screen for the paywall\'s events');
   for (const [f, clears] of [['src/components/summary/SummarySection.tsx', 'setIsLoading(true);'], ['src/components/quiz/QuizSection.tsx', "setPhase('loading');"]]) {
     const c = read(f);
@@ -424,7 +424,7 @@ if (RP && EV) {
   check(/report\?\.\('products_unavailable', 'no-plugin'\)/.test(pw) && /if \(report && !opened\.current\) \{\n\s*opened\.current = true;\n\s*report\('paywall_opened'\);/.test(pw), 'paywall_opened is sent once a visit; a paywall with no store plugin says so');
   const po = read('src/components/iap/ProOffer.tsx');
   for (const [from, src] of [['settings', read('src/components/dashboard/PlanCardStore.tsx')], ['home', po]]) check(src.includes(`onClick={() => noteIapSource('${from}')}`), `the ${from} link notes its place`);
-  check((po.match(/onClick=\{\(\) => noteIapSource\(from\)\}/g) || []).length === 2 && po.includes("noteIapSource(kind === 'subjects' ? 'limit-subjects' : 'limit-files')"), "the refusal button, the day's Pro card and the limit offer note theirs");
+  check((po.match(/onClick=\{\(\) => noteIapSource\(from\)\}/g) || []).length === 3 && po.includes("const from = kind === 'subjects' ? 'limit-subjects' : 'limit-files';"), "the refusal button, the day's Pro card and the limit offer note theirs");
   check(!/dashboard\/pro\?/.test(po) && /return `\/\$\{locale\}\/dashboard\/pro`;/.test(po), "the paywall's address is unchanged and carries nothing");
 }
 

@@ -444,6 +444,45 @@ export type Database = {
           },
         ]
       }
+      offer_views: {
+        Row: {
+          day: string
+          place: string
+          platform: string
+          seen_at: string
+          user_id: string
+        }
+        Insert: {
+          day?: string
+          place: string
+          platform: string
+          seen_at?: string
+          user_id: string
+        }
+        Update: {
+          day?: string
+          place?: string
+          platform?: string
+          seen_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      pricing_views: {
+        Row: {
+          day: string
+          views: number
+        }
+        Insert: {
+          day: string
+          views: number
+        }
+        Update: {
+          day?: string
+          views?: number
+        }
+        Relationships: []
+      }
       profiles: {
         Row: {
           created_at: string | null
@@ -594,6 +633,24 @@ export type Database = {
           email_hash?: string | null
           expires_at?: string
           token_hash?: string
+        }
+        Relationships: []
+      }
+      signup_platforms: {
+        Row: {
+          platform: string
+          recorded_at: string
+          user_id: string
+        }
+        Insert: {
+          platform: string
+          recorded_at?: string
+          user_id: string
+        }
+        Update: {
+          platform?: string
+          recorded_at?: string
+          user_id?: string
         }
         Relationships: []
       }
@@ -752,6 +809,7 @@ export type Database = {
       }
       has_unresolved_deletion_orphan: { Args: never; Returns: boolean }
       increment_usage: { Args: { p_kind: string }; Returns: number }
+      kf_pricing_view: { Args: never; Returns: boolean }
       kf_signup_pass_forget: { Args: { p_email: string }; Returns: number }
       kf_signup_pass_give: {
         Args: { p_email: string; p_token: string }

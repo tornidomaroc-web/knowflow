@@ -16,6 +16,7 @@ import { claimTools } from '@/lib/auth/claim-account-server';
 import { LOCALE_COOKIE, landingLocale, localisePath } from '@/lib/auth/landing-locale';
 import { NEXT_COOKIE, nextPath, readNext, type NextKey } from '@/lib/auth/next-path';
 import { platformFromRequest } from '@/lib/platform';
+import { noteSignupPlatform } from '@/lib/funnel-server';
 import type { Locale } from '@/lib/i18n';
 
 export const dynamic = 'force-dynamic';
@@ -148,6 +149,7 @@ export async function GET(request: NextRequest) {
     // The confirmation link reads the key the sign-up page wrote, so it works on
     // the phone that opens the mail too. Only this link: the metadata outlives it.
     const next = rawType === 'signup' || rawType === 'email' ? readNext(data?.user?.user_metadata?.next, platform) : null;
+    if (data?.user) noteSignupPlatform(data.user, (name) => request.headers.get(name));
     return applyCookies(landing(request, origin, locale, rawType, next));
   }
 
@@ -240,6 +242,8 @@ export async function GET(request: NextRequest) {
     identity_created_at: data.user?.identities?.map((i) => i.created_at),
     password_replaced: passwordReplaced,
   });
+
+  if (data.user) noteSignupPlatform(data.user, (name) => request.headers.get(name));
 
   // A Google account carries no stored locale, so it lands unprefixed and the
   // i18n hop decides as before; a password signup confirmed on the device

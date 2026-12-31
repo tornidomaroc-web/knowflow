@@ -18,6 +18,7 @@ import { mailedSecondsLeft, signupOutcome } from '@/lib/auth/signup-outcome';
 import { sentMail } from '@/lib/auth/sent-mail';
 import { HumanCheck } from '@/components/auth/HumanCheck';
 import { closeHumanCheck, holdHumanCheck, humanCheckBlocked, humanCheckHolds, passHumanCheck, renewHumanCheck, startHumanCheck } from '@/lib/auth/human-check';
+import { signupPlatformHere } from '@/lib/funnel';
 import { suggestedDomain, withDomain } from '@/lib/auth/email-hint';
 import { nextPath, readNext, withNext, type NextKey } from '@/lib/auth/next-path';
 
@@ -117,7 +118,8 @@ export default function SignupPage({ params }: { params: Promise<{ locale: Local
         // this site. Read back by the callback (`landingLocale`).
         // `next` travels the same way, and only when there is one: the mail's
         // link is built from the Site URL, so nothing on our side can add to it.
-        data: { full_name: fullName, locale, ...(next ? { next } : {}) },
+        // Where the account was made travels too: the mail is often opened elsewhere (src/lib/funnel.ts).
+        data: { full_name: fullName, locale, ...signupPlatformHere(platform), ...(next ? { next } : {}) },
         // Send the mail link back to our own callback instead of letting it
         // default to the bare Site URL, which is where it used to drop people:
         // on the marketing page, still signed out, left to find Sign In alone.

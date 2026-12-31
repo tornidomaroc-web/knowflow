@@ -86,7 +86,7 @@ export function createRouteClient() {
 });
 // The pages and the two buttons run on a tiny hook runtime (state kept between
 // two calls, effects run by hand): their REAL handlers are pressed here.
-const RUNTIME = ['/src/app/[locale]/login/page.tsx', '/src/app/[locale]/signup/page.tsx', '/src/components/auth/GoogleButton.tsx', '/src/components/auth/AppleButton.tsx', '/src/components/plans/ProCheckout.tsx', '/src/components/layout/SiteHeader.tsx'];
+const RUNTIME = ['/src/components/iap/OfferLink.tsx', '/src/app/[locale]/login/page.tsx', '/src/app/[locale]/signup/page.tsx', '/src/components/auth/GoogleButton.tsx', '/src/components/auth/AppleButton.tsx', '/src/components/plans/ProCheckout.tsx', '/src/components/layout/SiteHeader.tsx'];
 // Without a runtime (a plain static render) React's own hooks answer.
 const REACT = `export * from 'react';
 import * as Real from 'react';
@@ -227,6 +227,7 @@ for (const [platform, search, want] of [['web', '?next=pricing', '/pricing'], ['
   const data = globalThis.__kfW.signUps[0]?.options?.data ?? {};
   check(globalThis.__kfW.pushed[0] === `/en${want}`, `${platform} /signup${search}: a sign-up with a session returns to /en${want} (${globalThis.__kfW.pushed[0]})`);
   check(data.next === (carried ? 'pricing' : undefined) && 'next' in data === !!carried && data.locale === 'en', `${platform} /signup${search}: ${carried ? 'the account carries the return key, for the confirmation link' : 'the metadata is what it was'} (${JSON.stringify(data)})`);
+  check(data.signup_platform === (platform === 'web' ? 'web' : undefined), `${platform} /signup${search}: the account says it was made on the web, and a shell that does not name its system says nothing (${data.signup_platform})`);
   check(globalThis.__kfW.signUps[0]?.options?.emailRedirectTo === 'https://kf.test/api/auth/callback', `${platform} /signup${search}: the mail link's address is unchanged`);
   check(JSON.stringify(linkTo(signup.tree, '/login')) === JSON.stringify([`/en/login${carried}`]), `${platform} /signup${search}: the link to login is /en/login${carried}`);
   check(writes.length === 0, `${platform}${search}: no cookie written by either form`);

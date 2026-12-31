@@ -283,6 +283,11 @@ if (PW && i18n && PP && IP && flow && F) {
     const got = createHash('md5').update(line, 'utf8').digest('hex');
     check(got === md5 && [...line].length === points, `${locale}: the unconfirmed purchase's line is the approved one (md5 ${got}, ${[...line].length} code points)`);
   }
+  // Where the question and Restore stand, in every state: scripts/verify-funnel.mjs, section A.
+  for (const [locale, md5] of [['en', '232b4543a6b0dfe607edc9ce69f77235'], ['ar', '4922b9b84b41fcaf3dae4a1334aa6f8c']]) {
+    const got = createHash('md5').update(i18n.useTranslation(locale).dashboard.iap.restoreAsk ?? '', 'utf8').digest('hex');
+    check(got === md5, `${locale}: the question before Restore Purchases is the approved one (md5 ${got})`);
+  }
   for (const locale of ['en', 'ar']) {
     const L = i18n.useTranslation(locale).dashboard.iap;
     for (const state of flow.PAYWALL_STATES) {
@@ -656,10 +661,12 @@ if (i18n) {
   const REPLACED = ['lead', 'offerBody'];
   // And one came after, for a purchase the app could not confirm (app v29, 2026-12-31).
   const v29 = lines('docs/copy/ARABIC_STRINGS_app_v29.md');
-  const from = (k) => (REPLACED.includes(k) ? v11 : k === 'purchaseUnknown' ? v29 : v12);
+  // And the question before Restore Purchases (app v31, 2026-12-31).
+  const v31 = lines('docs/copy/ARABIC_STRINGS_app_v31.md');
+  const from = (k) => (REPLACED.includes(k) ? v11 : k === 'purchaseUnknown' ? v29 : k === 'restoreAsk' ? v31 : v12);
   const enOk = Object.entries(en || {}).filter(([k, v]) => from(k).includes(`- \`dashboard.iap.${k}\`: ${v}`)).length;
   const arOk = Object.entries(ar || {}).filter(([k, v]) => from(k).some((l) => l.startsWith(`| \`dashboard.iap.${k}\` | ${v} | `))).length;
-  check(enOk === Object.keys(en || {}).length && arOk === Object.keys(ar || {}).length, `docs/copy app v12, public v11 for ${REPLACED.join(' and ')}, and app v29 for purchaseUnknown, approve every key at the dictionaries' exact value (en ${enOk}, ar ${arOk} of ${Object.keys(en || {}).length})`);
+  check(enOk === Object.keys(en || {}).length && arOk === Object.keys(ar || {}).length, `docs/copy app v12, public v11 for ${REPLACED.join(' and ')}, app v29 for purchaseUnknown and app v31 for restoreAsk, approve every key at the dictionaries' exact value (en ${enOk}, ar ${arOk} of ${Object.keys(en || {}).length})`);
 }
 
 console.log(`\n${passed} passed, ${failures.length} failed`);

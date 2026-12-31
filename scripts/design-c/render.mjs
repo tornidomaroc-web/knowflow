@@ -716,18 +716,19 @@ const CAPS_RELEASED = [
 }
 for (const s of SCREENS) if (CAPS_RELEASED.includes(s.key)) s.same = false;
 console.log(`check 22, released on purpose (Pro at 20 summaries and 20 quizzes): ${CAPS_RELEASED.length} screen(s): ${CAPS_RELEASED.join(', ')}`);
-// A PURCHASE THE APP COULD NOT CONFIRM (2026-12-31): one new paywall state, which main does not know (it draws the ready
-// paywall for it). Every OTHER paywall state is held to main's picture again: the Pro caps above, on main now, had
-// released them all, and this change moves none.
-const UNKNOWN_RELEASED = ['pro-purchase-unknown-app2', 'pro-purchase-unknown-app2-360'];
+// RESTORE PURCHASES AT THE FOOT OF THE PAYWALL (2026-12-31): new pictures on purpose. Every paywall state that can restore
+// moved its button; the states that cannot (loading, purchasing, restoring, success, both Pro ones) are held to main's
+// picture, 'purchase-unknown' with the moved ones. The release that state had when it was new is gone: main draws it now.
+// Once this is on main, this release can go.
+const RESTORE_STATES = ['unavailable', 'ready', 'pending', 'failed', 'purchase-unknown', 'verify-failed', 'restore-none', 'restore-failed', 'other-account', 'not-this-account'];
 {
-  const held = SCREENS.filter((s) => /^pro-[a-z-]+-app2(-360|-price-[a-z-]+)?$/.test(s.key) && s.same).map((s) => s.key);
-  const gone = UNKNOWN_RELEASED.filter((k) => !held.includes(k));
-  if (gone.length) throw new Error(`the unconfirmed purchase releases ${gone.join(', ')} from check 22, but no such screen is held`);
-  console.log(`check 22, the other paywall screens held to main's picture: ${held.length - UNKNOWN_RELEASED.length}`);
+  const paywall = SCREENS.filter((s) => /^pro-[a-z-]+-app2(-360|-price-[a-z-]+)?$/.test(s.key) && s.same);
+  const moved = paywall.filter((s) => RESTORE_STATES.some((x) => new RegExp(`^pro-${x}-app2`).test(s.key)));
+  for (const x of RESTORE_STATES) if (!moved.some((s) => s.key === `pro-${x}-app2`)) throw new Error(`Restore moved in ${x}, but no such screen is held`);
+  for (const s of moved) s.same = false;
+  console.log(`check 22, released on purpose (Restore Purchases at the foot): ${moved.length} screen(s): ${moved.map((s) => s.key).join(', ')}`);
+  console.log(`check 22, the other paywall screens held to main's picture: ${paywall.length - moved.length}: ${paywall.filter((s) => s.same).map((s) => s.key).join(', ')}`);
 }
-for (const s of SCREENS) if (UNKNOWN_RELEASED.includes(s.key)) s.same = false;
-console.log(`check 22, released on purpose (a purchase the app could not confirm, a new state): ${UNKNOWN_RELEASED.length} screen(s): ${UNKNOWN_RELEASED.join(', ')}`);
 // The photographed material's line (photographed.mjs, check 74): new screens (main has no `view=scanned`). No existing
 // screen shows a scan's card, so not one is released: check 22 holding them all is the proof that nothing else moved.
 photographedScreens(add, { SAFARI, PHONE, A360: A360_VIEW });

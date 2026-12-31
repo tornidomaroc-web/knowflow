@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import { OfferLink } from '@/components/iap/OfferLink';
 import { LatinText } from '@/components/ui/LatinText';
 import { ClayStar } from '@/components/clay/ClayIcons';
 import { useTranslation, type Locale } from '@/lib/i18n';
@@ -136,7 +136,7 @@ export function PlanCard({ locale, surface, isPro, renewsOn, cancelsOn, untilOn 
               <bdi dir="ltr" className="text-2xl font-extrabold md:text-3xl">{t.pricing.pro.price}</bdi>
               <span className={cn('text-sm font-semibold', MUTED)}>{t.pricing.pro.period}</span>
             </p>
-            <Link href={upgradeHref} data-kf-plan-action="" className={action}>{s.upgrade}</Link>
+            <OfferLink place="settings" href={upgradeHref} data-kf-plan-action="" className={action}>{s.upgrade}</OfferLink>
           </>
         ) : (
           <SeeProLink locale={locale} className={action}>

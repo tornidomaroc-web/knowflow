@@ -7,6 +7,7 @@ import { withNext } from '@/lib/auth/next-path';
 import { keepTogetherPricing } from '@/lib/keep-together';
 import { notePaid, notePro, paidLately, readsPro, untilPro } from '@/lib/paid-note';
 import { useRedraw } from '@/lib/use-redraw';
+import { useOfferSeen } from '@/components/iap/OfferLink';
 
 export type ProCheckoutLabels = {
   button: string;
@@ -67,6 +68,10 @@ export function ProCheckout({
   // A ref: the press reads it after a request, when the script may have arrived since the last draw.
   const paddle = useRef<Paddle | undefined>(undefined);
   const payer = useRef<string | null>(null);
+  /** Signed in and not Pro: whose sight of this button is noted (src/lib/funnel.ts, `pricing`). A visitor who is signed out is nobody. */
+  const [reader, setReader] = useState<string | undefined>(undefined);
+  const button = useRef<HTMLButtonElement>(null);
+  useOfferSeen(button, 'pricing', reader);
   const preview = initial !== undefined;
   const redraw = useRedraw();
 
@@ -85,6 +90,7 @@ export function ProCheckout({
         notePro(data.session.user.id);
       }
       else if (paidLately(data.session.user.id)) setStatus('paid');
+      else setReader(data.session.user.id);
     })().catch(() => {});
     return () => { live = false; };
   }, [preview]);
@@ -178,6 +184,7 @@ export function ProCheckout({
         </p>
       ) : (
       <button
+        ref={button}
         data-kf-plan-button="pro"
         onClick={async () => {
           const supabase = createClient();

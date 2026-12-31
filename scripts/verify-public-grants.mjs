@@ -91,11 +91,14 @@ const INTENDED = {
   iap_events:               { anon: '',     authenticated: '',     service_role: 'ra' },   // 20261220, the paywall's events: no student reads or writes
   knowledge_bases:          { anon: 'r',    authenticated: 'ra',   service_role: 'rawd' }, // 20261203: UPDATE only on (name, icon), COLUMN_UPDATE below; 20261205 PART B: DELETE revoked (6b, V1)
   messages:                 { anon: 'r',    authenticated: 'raw',  service_role: 'rawd' }, // 20261205 PART B: DELETE revoked
+  offer_views:              { anon: '',     authenticated: '',     service_role: 'ra' },   // 20261231, the Pro offers a student was shown: no student reads or writes
+  pricing_views:            { anon: '',     authenticated: '',     service_role: '' },     // 20261231, a count per day: nobody, only kf_pricing_view()
   profiles:                 { anon: 'r',    authenticated: 'rawd', service_role: 'rawd' },
   quiz_items:               { anon: 'r',    authenticated: 'rawd', service_role: 'rawd' },
   quiz_mistakes:            { anon: '',     authenticated: 'rawd', service_role: 'rawd' }, // 20261201, G3 (RLS own rows)
   quizzes:                  { anon: 'r',    authenticated: 'rawd', service_role: 'rawd' },
   signup_passes:            { anon: '',     authenticated: '',     service_role: '' },     // 20261229, the human check on sign-up: nobody, only its two functions
+  signup_platforms:         { anon: '',     authenticated: '',     service_role: 'ra' },   // 20261231, where an account was made: written once, never changed
   study_events:             { anon: 'r',    authenticated: 'r',    service_role: 'rawd' }, // PR A
   subscriptions:            { anon: 'r',    authenticated: 'r',    service_role: 'rawd' }, // 20261004
   usage_counters:           { anon: 'r',    authenticated: 'r',    service_role: 'rawd' }, // PR A
@@ -126,11 +129,14 @@ const POLICIES = {
   iap_events: [],
   knowledge_bases: ['Users can manage own KBs'],
   messages: ['Users can manage own messages'],
+  offer_views: [],
+  pricing_views: [],
   profiles: ['Users can manage own profile'],
   quiz_items: ['Users can manage own quiz_items'],
   quiz_mistakes: ['Users can delete own quiz_mistakes', 'Users can insert own quiz_mistakes', 'Users can read own quiz_mistakes', 'Users can update own quiz_mistakes'],
   quizzes: ['Users can manage own quizzes'],
   signup_passes: [],
+  signup_platforms: [],
   study_events: ['Users can read own study events'],
   subscriptions: ['Users can view own subscription'],
   usage_counters: ['Users can read own usage'],
@@ -372,8 +378,8 @@ await refused('A INSERTs into account_deletion_orphans (20260904)', () => asA.fr
 await refused('A INSERTs into subscriptions (20261004)', () => asA.from('subscriptions').insert({ user_id: A, status: 'active' }));
 const probeRow = {
   account_deletion_orphans: {}, ai_consent_events: { user_id: A, event: 'agreed', source: 'ask' }, ai_spend: { user_id: A, kind: 'answer', usd: 0 }, apple_subscriptions: { user_id: A, status: 'active' }, chunks: { chunk_index: 0, content: 'x' }, conversations: { user_id: A }, documents: { filename: 'x' }, free_ai_pool: { day: '2026-12-29', young: false, held_usd: 0.01 }, iap_events: { user_id: A, event: 'paywall_opened' },
-  knowledge_bases: { user_id: A, name: 'x' }, messages: { role: 'user', content: 'x' }, profiles: { id: A, email: 'x@example.invalid' },
-  quiz_items: { question: 'x', options: ['a'], correct_index: 0, position: 0 }, quiz_mistakes: { user_id: A, quiz_item_id: A, due_on: '2026-12-02' }, quizzes: {}, signup_passes: { token_hash: 'x', email_hash: 'y', expires_at: '2099-01-01' }, study_events: { user_id: A, kind: 'quiz_submitted' },
+  knowledge_bases: { user_id: A, name: 'x' }, messages: { role: 'user', content: 'x' }, offer_views: { user_id: A, place: 'home', platform: 'web' }, pricing_views: { day: '2026-12-31', views: 1 }, profiles: { id: A, email: 'x@example.invalid' },
+  quiz_items: { question: 'x', options: ['a'], correct_index: 0, position: 0 }, quiz_mistakes: { user_id: A, quiz_item_id: A, due_on: '2026-12-02' }, quizzes: {}, signup_passes: { token_hash: 'x', email_hash: 'y', expires_at: '2099-01-01' }, signup_platforms: { user_id: A, platform: 'web' }, study_events: { user_id: A, kind: 'quiz_submitted' },
   subscriptions: { user_id: A, status: 'active' }, usage_counters: { user_id: A }, waitlist: { email: 'anon@example.invalid' },
 };
 // PostgREST refuses an UPDATE or DELETE with no filter (21000) before Postgres
@@ -381,12 +387,13 @@ const probeRow = {
 // the one table without `id`. The value matches nothing; the grant, not the
 // row, is what answers.
 const NOBODY = '00000000-0000-4000-8000-000000000000';
-const keyOf = (t) => (t === 'usage_counters' || t === 'quiz_mistakes' ? 'user_id' : t === 'signup_passes' ? 'token_hash' : 'id');
+const KEYS = { usage_counters: 'user_id', quiz_mistakes: 'user_id', offer_views: 'user_id', signup_platforms: 'user_id', signup_passes: 'token_hash', pricing_views: 'day' };
+const keyOf = (t) => KEYS[t] ?? 'id';
 const probeSet = (t) => (t === 'quizzes' ? { model: 'x' } : t === 'account_deletion_orphans' ? { user_id: NOBODY } : probeRow[t]);
 for (const t of tables) {
   await refused(`anon INSERTs into ${t}`, () => anon.from(t).insert(probeRow[t]));
-  await refused(`anon UPDATEs ${t}`, () => anon.from(t).update(probeSet(t)).eq(keyOf(t), NOBODY).select());
-  await refused(`anon DELETEs ${t}`, () => anon.from(t).delete().eq(keyOf(t), NOBODY).select());
+  await refused(`anon UPDATEs ${t}`, () => anon.from(t).update(probeSet(t)).eq(keyOf(t), t === 'pricing_views' ? '1999-01-01' : NOBODY).select());
+  await refused(`anon DELETEs ${t}`, () => anon.from(t).delete().eq(keyOf(t), t === 'pricing_views' ? '1999-01-01' : NOBODY).select());
 }
 
 // --- 4. the real write paths ---------------------------------------------------------------
