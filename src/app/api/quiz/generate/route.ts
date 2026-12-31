@@ -14,6 +14,7 @@ import { documentHoldUsd } from '@/lib/free-ceiling';
 import { NO_HOLD, openFreeHold } from '@/lib/free-ceiling-server';
 import { withServerTiming } from '@/lib/server-timing';
 import { itemsToSave, unreadNoteForQuiz } from '@/lib/unread-mark';
+import { mixQuizOptions } from '@/lib/quiz-shuffle';
 
 // A quiz is a single, bounded Haiku call. THIS CONSTANT IS THIS ROUTE'S OWN and
 // is deliberately NOT tied to another route's: each route is measured and moved
@@ -499,7 +500,9 @@ async function handlePOST(request: Request) {
       return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
     }
 
-    const itemsToInsert = items.map((it, idx) => ({
+    // The options are saved in OUR order: the model's puts the right one at A or
+    // B (src/lib/quiz-shuffle.ts). Every later read uses this saved order.
+    const itemsToInsert = mixQuizOptions(items).map((it, idx) => ({
       quiz_id: quizRow.id,
       question: it.question,
       options: it.options,
