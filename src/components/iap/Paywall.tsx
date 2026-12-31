@@ -14,6 +14,7 @@ import {
   postVerify,
   purchaseFlow,
   restoreFlow,
+  shownAfter,
   type IapDeps,
   type IapReport,
   type PaywallState,
@@ -84,6 +85,8 @@ export function Paywall({ labels, figures, userId, pro, termsHref, privacyHref, 
   // that was pressed noted it), and sent with every event of the visit.
   const source = useRef<IapSource | null>(null);
   const opened = useRef(false);
+  // A purchase of this visit that could not be confirmed (flow.ts, shownAfter).
+  const unsure = useRef(false);
 
   useEffect(() => {
     if (preview) return;
@@ -122,7 +125,8 @@ export function Paywall({ labels, figures, userId, pro, termsHref, privacyHref, 
   async function run(kind: 'purchase' | 'restore') {
     if (!deps) return;
     setState(kind === 'purchase' ? 'purchasing' : 'restoring');
-    const next = kind === 'purchase' ? await purchaseFlow(userId, deps) : await restoreFlow(deps);
+    const next = shownAfter(kind === 'purchase' ? await purchaseFlow(userId, deps) : await restoreFlow(deps), unsure.current);
+    if (next === 'purchase-unknown') unsure.current = true;
     // A cancelled sheet is not a message: back to the offer as it was.
     setState(next === 'ready' && !price ? 'unavailable' : next);
     // The provider, not this screen, brings the plan to the screen: the student may be gone from here.

@@ -85,6 +85,12 @@ export interface AppleTransaction {
   expiresDate: number | null;
   revocationDate: number | null;
   signedDate: number;
+  /**
+   * Apple's own word for why this transaction exists: `PURCHASE`, the customer
+   * bought (subscribing again after a lapse included), or `RENEWAL`. Null when
+   * an older iOS leaves it out. Read for the count alone; it grants nothing.
+   */
+  reason: 'PURCHASE' | 'RENEWAL' | null;
 }
 
 /** Read a verified transaction payload; null when a required field is missing. */
@@ -107,6 +113,7 @@ export function readTransaction(payload: Record<string, unknown>): AppleTransact
     expiresDate: num('expiresDate'),
     revocationDate: num('revocationDate'),
     signedDate,
+    reason: payload.transactionReason === 'PURCHASE' || payload.transactionReason === 'RENEWAL' ? payload.transactionReason : null,
   };
 }
 

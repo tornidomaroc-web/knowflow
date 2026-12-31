@@ -168,6 +168,17 @@ if (flow) {
       check(s === 'purchase-unknown', `${name}: 'purchase-unknown', never "you were not charged" (${s})`);
     }
   }
+  // NOR MAY THE NEXT ANSWER DENY IT: "No active subscription on this Apple Account" after a payment that may be real.
+  {
+    const f = fake({ purchase: { outcome: 'purchased', ...tx(12) }, verify: { 'jws-12': ok('free') } });
+    const s = await flow.purchaseFlow(UID, f.deps);
+    check(s === 'purchase-unknown' && f.finished().length === 1, `paid and saved, but the server did not answer Pro: 'purchase-unknown', not "No active subscription" (${s})`);
+    const after = (next, unsure) => flow.shownAfter?.(next, unsure);
+    check(after('restore-none', true) === 'purchase-unknown' && after('restore-none', false) === 'restore-none', 'a restore that finds nothing keeps the careful line after an unconfirmed purchase, and says so itself otherwise');
+    check(flow.PAYWALL_STATES.filter((x) => x !== 'restore-none').every((x) => after(x, true) === x), 'every other answer is shown as it is (Pro found by that restore among them)');
+    const pw = read('src/components/iap/Paywall.tsx');
+    check(/const next = shownAfter\(kind === 'purchase' \? await purchaseFlow\(userId, deps\) : await restoreFlow\(deps\), unsure\.current\);\n    if \(next === 'purchase-unknown'\) unsure\.current = true;/.test(pw.replace(/\r\n/g, '\n')), 'the paywall remembers it for the visit');
+  }
   // THE PRESS IS MARKED, for the server's one count of a purchase (scripts/verify-apple-subscriptions-db.mjs, section 7).
   {
     const marks = async (run, over) => { const f = fake({ purchase: { outcome: 'purchased', ...tx(1) }, restore: [tx(1)], pending: [tx(1)], verify: { 'jws-1': ok() }, ...over }); await run(f.deps); return f.log.filter((l) => l[0] === 'verify').map((l) => l[2] === true); };

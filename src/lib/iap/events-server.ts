@@ -97,8 +97,9 @@ const PRESS_LOOKBACK_MS = 7 * 24 * 60 * 60 * 1000;
  * 200-a-day bound: only a transaction Apple signed gets here.
  *
  * Never throws; a row that could not be written is logged as `recordIapEvent`
- * logs it, with no account and no transaction. Nothing sends it again, so a
- * lost row stays lost: public.apple_subscriptions is the record of who paid.
+ * logs it, with no account and no transaction. It is written after all if the
+ * same purchase reaches the server again (Apple's notification, a restore);
+ * public.apple_subscriptions stays the record of who paid.
  */
 export async function recordPurchase(
   purchase: IapPurchase,

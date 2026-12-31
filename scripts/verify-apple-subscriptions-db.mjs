@@ -34,7 +34,8 @@
  *   7. the purchase's own event: the REAL writer (recordPurchase) puts one
  *      `purchase_succeeded` row in public.iap_events for each purchase, however
  *      it was saved (the press, a later opening, Restore, Apple's
- *      notification, all at once), none for a renewal, a refusal or an ended
+ *      notification, all at once; subscribing again after a lapse; a count
+ *      lost the first time), none for a renewal, a refusal or an ended
  *      subscription. Then on copies with one rule broken each, as in 6.
  *
  * KF_APPLE_PLANT=skip leaves the Apple migration out; the proof must then
@@ -724,8 +725,8 @@ async function countChecks(h, write) {
   const seen = (rows) => rows.map((e) => `${e.source}/${e.detail}`).join(',') || 'none';
   const one = (rows, source, detail) => rows.length === 1 && rows[0].source === source && rows[0].detail === detail;
   let n = 0;
-  const sub = (userId, over = {}) => { const id = ot(++n); return tx({ transactionId: id, originalTransactionId: id, appAccountToken: userId, signedDate: clock - 9000, ...over }); };
-  const renewal = (first, i, over = {}) => ({ ...first, transactionId: `${first.originalTransactionId}${i}`, signedDate: clock - 9000 + i * 1000, expiresDate: first.expiresDate + i * DAY, ...over });
+  const sub = (userId, over = {}) => { const id = ot(++n); return tx({ transactionId: id, originalTransactionId: id, appAccountToken: userId, signedDate: clock - 9000, transactionReason: 'PURCHASE', ...over }); };
+  const renewal = (first, i, over = {}) => ({ ...first, transactionId: `${first.originalTransactionId}${i}`, signedDate: clock - 9000 + i * 1000, expiresDate: first.expiresDate + i * DAY, transactionReason: 'RENEWAL', ...over });
   let r;
 
   // bought at once, on the paywall
@@ -744,8 +745,10 @@ async function countChecks(h, write) {
   add('once', 'the same purchase again (the next launch, a second press, Apple\'s notification): still one', rows.length === 1, seen(rows));
   await tell('DID_RENEW', null, renewal(a1, 1), { signedDate: next(), status: 1 });
   await send(A, renewal(a1, 2, { signedDate: T + 1000 }));
+  await send(A, renewal(a1, 3, { signedDate: T + 2000 }), true);
+  T += 3000;
   rows = await events(A);
-  add('renewal', 'its renewals, from Apple and from the app: still one', rows.length === 1, seen(rows));
+  add('renewal', 'its renewals, from Apple, from the app, and handed back to a press on Subscribe: still one', rows.length === 1, seen(rows));
 
   // Ask to Buy: the student pressed, a parent approves while the app is closed
   const B = student();
@@ -791,12 +794,39 @@ async function countChecks(h, write) {
   const g1 = sub(G);
   await send(G, g1, true);
   await tell('EXPIRED', 'VOLUNTARY', { ...g1, expiresDate: clock - 1000 }, { signedDate: next(), status: 2 });
-  const g2 = renewal(g1, 1, { signedDate: T + 1000 });
+  const g2 = renewal(g1, 1, { signedDate: T + 1000, transactionReason: 'PURCHASE' });
   await tell('SUBSCRIBED', 'RESUBSCRIBE', g2, { signedDate: T + 1000, status: 1 });
   T += 2000;
   r = await send(G, g2, true);
   rows = await events(G);
   add('again', 'a student whose Pro had ended presses Subscribe again, Apple\'s notification being first: a second event, and only one', r.body.tier === 'pro' && rows.length === 2, `${JSON.stringify(r.body)} ${seen(rows)}`);
+
+  await tell('EXPIRED', 'VOLUNTARY', { ...g2, expiresDate: clock - 1000 }, { signedDate: next(), status: 2 });
+  await send(G, renewal(g1, 2, { signedDate: T + 1000, transactionReason: 'PURCHASE' }));
+  T += 2000;
+  rows = await events(G);
+  add('again', 'and subscribing again once more, approved later and sent by the app: a third', rows.length === 3 && rows[2].detail === 'later', seen(rows));
+
+  // an iOS that names no reason: a press is a purchase, anything else on a known subscription is not
+  const J = student();
+  const j1 = sub(J, { transactionReason: undefined });
+  await send(J, j1, true);
+  await send(J, renewal(j1, 1, { transactionReason: undefined }));
+  rows = await events(J);
+  add('unnamed', 'no reason named, a renewal sent by the app: still one', rows.length === 1, seen(rows));
+  await send(J, renewal(j1, 2, { transactionReason: undefined }), true);
+  rows = await events(J);
+  add('unnamed', 'no reason named, a press on the known subscription: counted', rows.length === 2, seen(rows));
+
+  // saved, but the count was lost (the answer came too late, the write failed): the next request repairs it
+  const K = student();
+  await press(K, 'home');
+  const k1 = sub(K);
+  await send(K, k1, true, { ...using, onPurchase: () => {} });
+  const lostFirst = (await events(K)).length;
+  await send(K, k1);
+  rows = await events(K);
+  add('repaired', 'its first count lost: the same purchase sent again is counted, once', lostFirst === 0 && one(rows, 'home', 'later'), `${lostFirst} ${seen(rows)}`);
 
   // nothing that is not a purchase of this account
   const [H, I] = [student(), student()];
@@ -901,15 +931,19 @@ try {
 if (typeof recordPurchase !== 'function') check('events-server.ts exports recordPurchase', false);
 else {
   for (const c of await countChecks(handlers, recordPurchase)) check(`[${c.rule}] ${c.name}`, c.ok, c.detail);
-  const PRESS_OR_FIRST = "if (status === 'active' && (result.inserted || input.pressed)) bought";
+  const APP = "if (status === 'active' && isPurchase(tx, result.inserted, input.pressed === true)) bought";
+  const NOTICE = 'if (APPLE_ENTITLED_STATUSES.has(status) && isPurchase(tx, result.inserted, false)) bought';
+  const REASON = "inserted || (tx.reason ? tx.reason === 'PURCHASE' : pressed);";
   const COUNT_PLANTS = [
-    ['every save is counted', ['renewal'], PRESS_OR_FIRST, "if (status === 'active') bought"],
-    ['only a press is counted (main before this change, in the server\'s hands)', ['later'], PRESS_OR_FIRST, "if (status === 'active' && input.pressed) bought"],
-    ['a press on an old subscription is not counted', ['again'], PRESS_OR_FIRST, "if (status === 'active' && result.inserted) bought"],
-    ['an ended one is counted', ['ended'], PRESS_OR_FIRST, 'if (result.inserted || input.pressed) bought'],
-    ['Apple\'s notification does not count', ['apple'], 'if (result.inserted && APPLE_ENTITLED_STATUSES.has(status)) bought', 'if (false) bought'],
-    ['Apple\'s notification counts an ended one', ['ended'], 'if (result.inserted && APPLE_ENTITLED_STATUSES.has(status)) bought', 'if (result.inserted) bought'],
-    ['a purchase that names no account does not count', ['later', 'race'], "  bought(deps, tx, userId, how);\n  logBind('kf-iap-bind-done'", "  logBind('kf-iap-bind-done'"],
+    ['every save is counted', ['renewal', 'unnamed'], APP, "if (status === 'active') bought"],
+    ['only a press is counted (main before this change, in the server\'s hands)', ['later'], APP, "if (status === 'active' && input.pressed) bought"],
+    ['only the first save is counted', ['again', 'repaired', 'unnamed'], REASON, 'inserted;'],
+    ['a press is always a purchase', ['renewal'], REASON, "inserted || pressed || tx.reason === 'PURCHASE';"],
+    ['an iOS that names no reason is taken for a purchase', ['unnamed'], REASON, "inserted || tx.reason !== 'RENEWAL';"],
+    ['an ended one is counted', ['ended'], APP, 'if (isPurchase(tx, result.inserted, input.pressed === true)) bought'],
+    ['Apple\'s notification does not count', ['apple'], NOTICE, 'if (false) bought'],
+    ['Apple\'s notification counts an ended one', ['ended'], NOTICE, 'if (isPurchase(tx, result.inserted, false)) bought'],
+    ['a purchase that names no account does not count', ['later'], "  bought(deps, tx, userId, how);\n  logBind('kf-iap-bind-done'", "  logBind('kf-iap-bind-done'"],
   ];
   console.log('');
   console.log('   the same checks with one rule broken at a time:');

@@ -46,20 +46,21 @@ export interface AppleDeps {
 }
 
 /**
- * COUNTED WHEN IT IS FIRST SAVED, whichever request saves it: the press on
- * Subscribe, the app's next opening, Restore, Apple's notification. The INSERT
- * says which one was first, so an Ask to Buy approved hours later is counted
- * and a renewal is not. A press on Subscribe is counted too when the row was
- * already there: a student whose subscription had ended and who subscribes
- * again keeps the original transaction id, so their row is updated, not
- * inserted. The two never count one transaction twice (purchaseEventId).
+ * IS THIS SAVED TRANSACTION A PURCHASE, or only a renewal of one? A purchase
+ * when it is what first told this server of the subscription, whichever
+ * request brought it: the press on Subscribe, the app's next opening, Restore,
+ * Apple's notification. When the row was there already, Apple's signed
+ * `transactionReason` says: a student who subscribes again after a lapse keeps
+ * their row, and so does a purchase whose save was answered too late to be
+ * counted the first time. An older iOS that names no reason: only a press.
  *
- * Not counted: that same subscribing again when its first verify did not
- * reach us (nothing then tells it from a renewal), and a subscription first
- * heard of when it had already ended.
- *
- * Never a reason for a purchase to fail.
+ * Every request that brings the purchase may say yes, at once or days apart:
+ * one transaction is one row (purchaseEventId).
  */
+const isPurchase = (tx: AppleTransaction, inserted: boolean, pressed: boolean): boolean =>
+  inserted || (tx.reason ? tx.reason === 'PURCHASE' : pressed);
+
+/** Counts it. Never a reason for a purchase to fail. */
 function bought(deps: AppleDeps, tx: AppleTransaction, userId: string, how: IapPurchase['how']): void {
   try {
     deps.onPurchase({ userId, environment: tx.environment, transactionId: tx.transactionId, how });
@@ -283,7 +284,7 @@ export async function verifyPurchase(
       return { status: 409, body: { error: 'other-account' } };
     }
   }
-  if (status === 'active' && (result.inserted || input.pressed)) bought(deps, tx, userId, how);
+  if (status === 'active' && isPurchase(tx, result.inserted, input.pressed === true)) bought(deps, tx, userId, how);
   if (noToken) logBind('kf-iap-bind-own', { applied: result.applied });
   return answerWithEntitlement(result.applied, userId, deps);
 }
@@ -544,7 +545,7 @@ export async function handleNotification(signedPayload: unknown, deps: AppleDeps
     });
     return { status: 500, body: { error: 'write-failed' } };
   }
-  if (result.inserted && APPLE_ENTITLED_STATUSES.has(status)) bought(deps, tx, userId, 'apple');
+  if (APPLE_ENTITLED_STATUSES.has(status) && isPurchase(tx, result.inserted, false)) bought(deps, tx, userId, 'apple');
   if (!result.applied) {
     console.warn('Apple notification: older than the state already applied; not applied', { ...at, signedDate });
   }

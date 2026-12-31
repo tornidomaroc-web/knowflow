@@ -55,8 +55,8 @@ const isClientEvent = (value: string): value is IapClientEvent =>
 /**
  * A purchase the server has just saved, for its one `purchase_succeeded` row.
  *
- * `how` is the row's detail, and says which request saved it: `press`, the
- * student's press on Subscribe (kept as null, as these rows always were);
+ * `how` is the row's detail, and says which request counted it first: `press`,
+ * the student's press on Subscribe (kept as null, as these rows always were);
  * `later`, the app at a later opening, or Restore Purchases; `apple`, Apple's
  * notification, which can also be first by a moment while the student is
  * still on the paywall.

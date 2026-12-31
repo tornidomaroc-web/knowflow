@@ -108,9 +108,9 @@ function say(report: IapReport | undefined, event: IapClientEvent, detail?: stri
 
 /**
  * The verify route, through the page's own session cookie (same origin).
- * `pressed` tells the server that this purchase was just made on the paywall,
- * so it is counted (`purchase_succeeded`) even when the subscription is an old
- * one taken up again; it grants nothing and changes no answer.
+ * `pressed` tells the server that this transaction answers a press on
+ * Subscribe, for its count of purchases alone (src/lib/apple-iap/handlers.ts,
+ * isPurchase); it grants nothing and changes no answer.
  */
 export async function postVerify(jws: string, pressed = false, fetcher: typeof fetch = fetch): Promise<VerifyReply> {
   try {
@@ -224,7 +224,7 @@ export async function purchaseFlow(userId: string, deps: IapDeps): Promise<Paywa
       // The App Store took the payment. What the server then answered is the
       // detail: its status beside the state, never the transaction.
       let status = -1;
-      const state = await verifyThenFinish(r, {
+      const answer = await verifyThenFinish(r, {
         ...deps,
         verify: async (jws, pressed) => {
           const reply = await deps.verify(jws, pressed);
@@ -233,8 +233,10 @@ export async function purchaseFlow(userId: string, deps: IapDeps): Promise<Paywa
         },
       }, true);
       // A success is written by the server, which knows every way a purchase is saved (events.ts, IapClientEvent).
-      if (state !== 'success') say(deps.report, 'purchase_unverified', `${state} ${status}`);
-      return state;
+      if (answer !== 'success') say(deps.report, 'purchase_unverified', `${answer} ${status}`);
+      // Saved, yet not Pro (the plan could not be read back, or it had ended): "No active subscription" is a
+      // restore's answer, never the one to a student whose payment the App Store has just taken.
+      return answer === 'restore-none' ? 'purchase-unknown' : answer;
     }
     case 'pending':
       say(deps.report, 'purchase_pending');
@@ -267,6 +269,17 @@ export async function restoreFlow(deps: IapDeps): Promise<PaywallState> {
   // other-account, not-this-account or verify-failed.
   say(deps.report, 'restore_result', result);
   return result;
+}
+
+/**
+ * What the paywall shows after `unsure`, a purchase of this visit it could not
+ * confirm. Restore then finds nothing when this phone cannot verify that same
+ * purchase (KnowFlowStore.swift, `restore`, leaves it out and does not say so),
+ * so "No active subscription" would deny a payment that may have gone through:
+ * the careful line stays. The event keeps the restore's own result.
+ */
+export function shownAfter(next: PaywallState, unsure: boolean): PaywallState {
+  return unsure && next === 'restore-none' ? 'purchase-unknown' : next;
 }
 
 async function restoreResult(txs: NativeTransaction[], deps: IapDeps): Promise<PaywallState> {
