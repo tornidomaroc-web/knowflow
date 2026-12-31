@@ -765,6 +765,8 @@ export const en = {
       pending: "Your purchase is waiting for approval. Pro starts as soon as it is approved.",
       success: "Pro is on. Thank you.",
       failed: "The purchase did not finish, and you were not charged. Try again.",
+      // Payment may have gone through (flow.ts, purchaseFlow). Approved by the owner 2026-12-31 (app v29).
+      purchaseUnknown: "We could not confirm this purchase. Check your subscriptions in the App Store before you try again.",
       verifyFailed: "Payment received, but Pro is not on yet. Tap Restore Purchases.",
       restoreNone: "No active subscription on this Apple Account.",
       restoreFailed: "Could not restore your purchases. Try again.",

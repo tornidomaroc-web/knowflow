@@ -728,6 +728,8 @@ export const ar: Translation = {
       pending: "الشراء ينتظر الموافقة. يبدأ الاحترافي فور قبوله.",
       success: "تم تفعيل الاحترافي. شكرًا لك.",
       failed: "لم يكتمل الشراء، ولم يُخصم أي مبلغ. حاول مجددًا.",
+      // Payment may have gone through (flow.ts, purchaseFlow). Approved by the owner 2026-12-31 (app v29).
+      purchaseUnknown: "تعذّر تأكيد هذا الشراء. راجع اشتراكاتك في App Store قبل أن تحاول مرة أخرى.",
       verifyFailed: "دُفع المبلغ، لكن الاحترافي لم يُفعَّل بعد. اضغط «استعادة المشتريات».",
       restoreNone: "لا يوجد اشتراك نشط في حساب Apple هذا.",
       restoreFailed: "تعذّرت استعادة المشتريات. حاول مجددًا.",

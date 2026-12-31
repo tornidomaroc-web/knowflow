@@ -14,6 +14,7 @@ import {
   postVerify,
   purchaseFlow,
   restoreFlow,
+  shownAfter,
   type IapDeps,
   type IapReport,
   type PaywallState,
@@ -52,9 +53,9 @@ export interface PaywallProps {
 
 const BUSY: PaywallState[] = ['loading', 'purchasing', 'restoring'];
 /** States after which the buy button stays (a retry is possible). */
-const CAN_BUY: PaywallState[] = ['ready', 'failed', 'restore-none', 'restore-failed'];
+const CAN_BUY: PaywallState[] = ['ready', 'failed', 'purchase-unknown', 'restore-none', 'restore-failed'];
 /** States that keep Restore Purchases on screen. */
-const CAN_RESTORE: PaywallState[] = ['ready', 'unavailable', 'failed', 'verify-failed', 'restore-none', 'restore-failed', 'pending', 'other-account', 'not-this-account'];
+const CAN_RESTORE: PaywallState[] = ['ready', 'unavailable', 'failed', 'purchase-unknown', 'verify-failed', 'restore-none', 'restore-failed', 'pending', 'other-account', 'not-this-account'];
 
 const fill = (s: string, k: string, v: string | number) => s.split(`{${k}}`).join(String(v));
 
@@ -84,6 +85,8 @@ export function Paywall({ labels, figures, userId, pro, termsHref, privacyHref, 
   // that was pressed noted it), and sent with every event of the visit.
   const source = useRef<IapSource | null>(null);
   const opened = useRef(false);
+  // A purchase of this visit that could not be confirmed (flow.ts, shownAfter).
+  const unsure = useRef(false);
 
   useEffect(() => {
     if (preview) return;
@@ -105,7 +108,7 @@ export function Paywall({ labels, figures, userId, pro, termsHref, privacyHref, 
       }
       return;
     }
-    const d: IapDeps = { call, verify: (jws) => postVerify(jws), report };
+    const d: IapDeps = { call, verify: (jws, pressed) => postVerify(jws, pressed), report };
     setDeps(d);
     if (pro) return;
     let gone = false;
@@ -122,7 +125,8 @@ export function Paywall({ labels, figures, userId, pro, termsHref, privacyHref, 
   async function run(kind: 'purchase' | 'restore') {
     if (!deps) return;
     setState(kind === 'purchase' ? 'purchasing' : 'restoring');
-    const next = kind === 'purchase' ? await purchaseFlow(userId, deps) : await restoreFlow(deps);
+    const next = shownAfter(kind === 'purchase' ? await purchaseFlow(userId, deps) : await restoreFlow(deps), unsure.current);
+    if (next === 'purchase-unknown') unsure.current = true;
     // A cancelled sheet is not a message: back to the offer as it was.
     setState(next === 'ready' && !price ? 'unavailable' : next);
     // The provider, not this screen, brings the plan to the screen: the student may be gone from here.
@@ -137,13 +141,14 @@ export function Paywall({ labels, figures, userId, pro, termsHref, privacyHref, 
     pending: labels.pending,
     success: labels.success,
     failed: labels.failed,
+    'purchase-unknown': labels.purchaseUnknown,
     'verify-failed': labels.verifyFailed,
     'restore-none': labels.restoreNone,
     'restore-failed': labels.restoreFailed,
     'other-account': labels.otherAccount,
     'not-this-account': labels.notThisAccount,
   };
-  const tone = (['failed', 'restore-failed', 'verify-failed', 'other-account', 'not-this-account'] as PaywallState[]).includes(state)
+  const tone = (['failed', 'purchase-unknown', 'restore-failed', 'verify-failed', 'other-account', 'not-this-account'] as PaywallState[]).includes(state)
     ? 'text-danger'
     : state === 'success'
       ? 'text-success'

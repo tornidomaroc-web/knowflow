@@ -1,7 +1,7 @@
 # Every Arabic UI string, by screen
 
-Generated 2026-12-29 by `scripts/export-arabic-strings.mjs` from
-`src/lib/i18n/locales/ar.ts` and `en.ts`. **663 Arabic strings.**
+Generated 2026-12-31 by `scripts/export-arabic-strings.mjs` from
+`src/lib/i18n/locales/ar.ts` and `en.ts`. **664 Arabic strings.**
 
 How to use it: rewrite the Arabic column in a friendly voice for young
 students; keep every `{placeholder}` exactly as it is (it is filled by the
@@ -730,6 +730,7 @@ file is not read by the app.
 | `dashboard.iap.pending` | الشراء ينتظر الموافقة. يبدأ الاحترافي فور قبوله. | Your purchase is waiting for approval. Pro starts as soon as it is approved. |
 | `dashboard.iap.success` | تم تفعيل الاحترافي. شكرًا لك. | Pro is on. Thank you. |
 | `dashboard.iap.failed` | لم يكتمل الشراء، ولم يُخصم أي مبلغ. حاول مجددًا. | The purchase did not finish, and you were not charged. Try again. |
+| `dashboard.iap.purchaseUnknown` | تعذّر تأكيد هذا الشراء. راجع اشتراكاتك في App Store قبل أن تحاول مرة أخرى. | We could not confirm this purchase. Check your subscriptions in the App Store before you try again. |
 | `dashboard.iap.verifyFailed` | دُفع المبلغ، لكن الاحترافي لم يُفعَّل بعد. اضغط «استعادة المشتريات». | Payment received, but Pro is not on yet. Tap Restore Purchases. |
 | `dashboard.iap.restoreNone` | لا يوجد اشتراك نشط في حساب Apple هذا. | No active subscription on this Apple Account. |
 | `dashboard.iap.restoreFailed` | تعذّرت استعادة المشتريات. حاول مجددًا. | Could not restore your purchases. Try again. |

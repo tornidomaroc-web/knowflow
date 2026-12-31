@@ -6,7 +6,10 @@
  *   2. The purchase flow, driven with a fake plugin and a fake verify route:
  *      finish() ONLY after a 200, never on 409/403/500/no network; pending,
  *      cancelled and failed; restore with none, Pro and an expired one; the
- *      launch sync; the product read.
+ *      launch sync; the product read. "You were not charged" only after a
+ *      failure that proves no payment was started; after any other, the line
+ *      the owner approved on 2026-12-31, byte for byte. A press on Subscribe
+ *      is marked for the server's count, and nothing else is.
  *   3. The price is StoreKit's: no price is typed in the app half; the product
  *      id is the same bytes in the server rules, the client and Swift.
  *   4. What Pro gives is read from the limits code.
@@ -35,6 +38,7 @@
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { dirname, resolve as resolvePath, join } from 'node:path';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { installTsxHooks } from './lib/tsx-hooks.mjs';
 import { kfPurchaseHtml, purchaseViolation } from './lib/app-wording.mjs';
 
@@ -96,7 +100,7 @@ function fake({ purchase, restore = [], pending = [], products = [{ id: 'com.kno
     if (method === 'finish') return { finished: true };
     return {};
   };
-  const v = async (jws) => { log.push(['verify', jws]); const r = verify[jws] ?? { status: 500, body: { error: 'write-failed' } }; return r; };
+  const v = async (jws, pressed) => { log.push(['verify', jws, pressed]); const r = verify[jws] ?? { status: 500, body: { error: 'write-failed' } }; return r; };
   return { deps: { call, verify: v }, log, finished: () => log.filter((l) => l[0] === 'call' && l[1] === 'finish').map((l) => l[2].transactionId) };
 }
 const tx = (n) => ({ jws: `jws-${n}`, transactionId: String(1000 + n) });
@@ -127,11 +131,65 @@ if (flow) {
     const s = await flow.purchaseFlow(UID, f.deps);
     check(s === want && f.finished().length === 0, `${name}: '${want}' and the transaction is NOT finished (${s}, finished ${f.finished().length})`);
   }
-  for (const [outcome, want] of [[{ outcome: 'pending' }, 'pending'], [{ outcome: 'cancelled' }, 'ready'], [{ outcome: 'failed', message: 'x' }, 'failed'], [new Error('bridge'), 'failed'], [{ outcome: 'purchased', jws: '', transactionId: '1' }, 'verify-failed']]) {
+  for (const [outcome, want] of [[{ outcome: 'pending' }, 'pending'], [{ outcome: 'cancelled' }, 'ready'], [{ outcome: 'failed', message: 'product unavailable' }, 'failed'], [{ outcome: 'failed', message: 'x' }, 'purchase-unknown'], [new Error('bridge'), 'purchase-unknown'], [{ outcome: 'purchased', jws: '', transactionId: '1' }, 'verify-failed']]) {
     const f = fake({ purchase: outcome });
     const s = await flow.purchaseFlow(UID, f.deps);
     const label = outcome instanceof Error ? 'a thrown bridge error' : `outcome ${outcome.outcome}${outcome.outcome === 'purchased' ? ' without a JWS' : ''}`;
     check(s === want && f.finished().length === 0 && !f.log.some((l) => l[0] === 'verify' && l[1]), `${label}: '${want}', nothing verified, nothing finished (${s})`);
+  }
+  // WHICH FAILURE MAY SAY "YOU WERE NOT CHARGED". The plugin's own messages are read from the Swift file, so a new
+  // one there has to be placed here by name.
+  {
+    const after = async (purchase) => flow.purchaseFlow(UID, fake({ purchase }).deps);
+    const swift = read('ios/App/App/KnowFlowStore.swift');
+    const own = [...swift.matchAll(/"outcome": "failed", "message": "([^"]+)"/g)].map((m) => m[1]).sort();
+    check(JSON.stringify(own) === JSON.stringify(['no account token', 'product unavailable', 'unknown result', 'unverified transaction']), `the plugin's own failures are the four this proof places (${own.join(', ')})`);
+    const buy = swift.indexOf('product.purchase(options:');
+    for (const m of ['no account token', 'product unavailable']) {
+      check(swift.indexOf(`"${m}"`) > 0 && swift.indexOf(`"${m}"`) < buy && (await after({ outcome: 'failed', message: m })) === 'failed', `"${m}" is sent before the plugin asks for a purchase: 'failed' ("you were not charged")`);
+    }
+    for (const m of ['productUnavailable', 'purchaseNotAllowed', 'notAvailableInStorefront']) check((await after({ outcome: 'failed', message: m })) === 'failed', `StoreKit's ${m}: no purchase was opened, 'failed'`);
+    check(flow.NEVER_STARTED?.size === 5, `those five, whole message by whole message, and no other (${flow.NEVER_STARTED?.size})`);
+    const unsure = [
+      ['a completed purchase this phone could not verify', { outcome: 'failed', message: 'unverified transaction' }],
+      ['a result this build does not know', { outcome: 'failed', message: 'unknown result' }],
+      ['a network error', { outcome: 'failed', message: 'networkError(Error Domain=NSURLErrorDomain Code=-1005 "The network connection was lost.")' }],
+      ['a system error', { outcome: 'failed', message: 'systemError(Error Domain=ASDErrorDomain Code=500 "(null)")' }],
+      ['a system error that quotes a safe name', { outcome: 'failed', message: 'systemError(productUnavailable)' }],
+      ['StoreKit\'s notEntitled, reported beside real charges', { outcome: 'failed', message: 'notEntitled' }],
+      ['StoreKit\'s unknown', { outcome: 'failed', message: 'unknown' }],
+      ['a failure with no message', { outcome: 'failed' }],
+      ['an outcome no build sends today', { outcome: 'deferred' }],
+      ['an empty answer', null],
+      ['a bridge that rejected', new Error('bridge gone')],
+    ];
+    for (const [name, purchase] of unsure) {
+      const s = await after(purchase);
+      check(s === 'purchase-unknown', `${name}: 'purchase-unknown', never "you were not charged" (${s})`);
+    }
+  }
+  // NOR MAY THE NEXT ANSWER DENY IT: "No active subscription on this Apple Account" after a payment that may be real.
+  {
+    const f = fake({ purchase: { outcome: 'purchased', ...tx(12) }, verify: { 'jws-12': ok('free') } });
+    const s = await flow.purchaseFlow(UID, f.deps);
+    check(s === 'purchase-unknown' && f.finished().length === 1, `paid and saved, but the server did not answer Pro: 'purchase-unknown', not "No active subscription" (${s})`);
+    const after = (next, unsure) => flow.shownAfter?.(next, unsure);
+    check(after('restore-none', true) === 'purchase-unknown' && after('restore-none', false) === 'restore-none', 'a restore that finds nothing keeps the careful line after an unconfirmed purchase, and says so itself otherwise');
+    check(flow.PAYWALL_STATES.filter((x) => x !== 'restore-none').every((x) => after(x, true) === x), 'every other answer is shown as it is (Pro found by that restore among them)');
+    const pw = read('src/components/iap/Paywall.tsx');
+    check(/const next = shownAfter\(kind === 'purchase' \? await purchaseFlow\(userId, deps\) : await restoreFlow\(deps\), unsure\.current\);\n    if \(next === 'purchase-unknown'\) unsure\.current = true;/.test(pw.replace(/\r\n/g, '\n')), 'the paywall remembers it for the visit');
+  }
+  // THE PRESS IS MARKED, for the server's one count of a purchase (scripts/verify-apple-subscriptions-db.mjs, section 7).
+  {
+    const marks = async (run, over) => { const f = fake({ purchase: { outcome: 'purchased', ...tx(1) }, restore: [tx(1)], pending: [tx(1)], verify: { 'jws-1': ok() }, ...over }); await run(f.deps); return f.log.filter((l) => l[0] === 'verify').map((l) => l[2] === true); };
+    check(JSON.stringify([await marks((d) => flow.purchaseFlow(UID, d)), await marks((d) => flow.restoreFlow(d)), await marks((d) => flow.syncPending(d))]) === '[[true],[false],[false]]', 'a press on Subscribe is marked as one; a restore and the launch sync are not');
+    const bodies = [];
+    const net = async (_url, init) => { bodies.push(init.body); return new Response('{}', { status: 200 }); };
+    await flow.postVerify('j', true, net);
+    await flow.postVerify('j', false, net);
+    await flow.postVerify('j', undefined, net);
+    check(JSON.stringify(bodies) === JSON.stringify(['{"signedTransaction":"j","pressed":true}', '{"signedTransaction":"j"}', '{"signedTransaction":"j"}']), `the mark is sent only when it is true (${bodies.join(' ')})`);
+    check(/verify: \(jws, pressed\) => postVerify\(jws, pressed\)/.test(read('src/components/iap/Paywall.tsx')) && /verify: \(jws\) => postVerify\(jws\) /.test(read('src/components/iap/IapProvider.tsx')), 'the paywall passes the mark on; the launch sync has none to pass');
   }
   {
     const f = fake({ restore: [] });
@@ -160,7 +218,7 @@ if (flow) {
     // The purchase's own failure text ("you were not charged") never follows a restore.
     const outs = [];
     for (const r of [new Error('sync'), [], [tx(9)]]) for (const v of [ok(), ok('free'), { status: 409, body: { error: 'other-account' } }, { status: 403, body: { error: 'not-this-account' } }, { status: 500, body: { error: 'write-failed' } }, { status: 0, body: null }]) outs.push(await flow.restoreFlow(fake({ restore: r, verify: { 'jws-9': v } }).deps));
-    check(outs.length === 18 && !outs.includes('failed'), `no restore outcome is the purchase's 'failed' (${[...new Set(outs)].join(', ')})`);
+    check(outs.length === 18 && !outs.includes('failed') && !outs.includes('purchase-unknown'), `no restore outcome is the purchase's 'failed' (${[...new Set(outs)].join(', ')})`);
   }
   {
     const f = fake({ pending: [tx(6), tx(7)], verify: { 'jws-6': ok(), 'jws-7': { status: 409, body: { error: 'other-account' } } } });
@@ -175,7 +233,7 @@ if (flow) {
     check((await flow.loadProduct(fake({ products: [] }).deps.call)) === null, 'no product (agreement not active, unsupported storefront): no price, so \'unavailable\'');
     check((await flow.loadProduct(fake({ products: new Error('net') }).deps.call)) === null, 'a failed product read: no price');
   }
-  check(flow.PAYWALL_STATES.length === 15, `the paywall has its 15 states (${flow.PAYWALL_STATES.join(', ')})`);
+  check(flow.PAYWALL_STATES.length === 16, `the paywall has its 16 states (${flow.PAYWALL_STATES.join(', ')})`);
 }
 
 // ---- 3. the price and the product id -----------------------------------------------------
@@ -220,6 +278,11 @@ const text = (html) => html.replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').repl
 const shell2 = (el, { preview = true, offer = true, locale = 'en' } = {}) =>
   h(PP.PlatformProvider, { platform: 'native', shell: 2 }, h(IP.IapProvider, { userId: UID, offer, locale, offerLabel: i18n.useTranslation(locale).dashboard.iap.offerButton, preview }, el));
 if (PW && i18n && PP && IP && flow && F) {
+  for (const [locale, md5, points] of [['en', '68ca954344b4a5785649bc2059f5c2e2', 99], ['ar', '6f9dd5b0c2ef9919ca7d9375a56d955f', 74]]) {
+    const line = i18n.useTranslation(locale).dashboard.iap.purchaseUnknown ?? '';
+    const got = createHash('md5').update(line, 'utf8').digest('hex');
+    check(got === md5 && [...line].length === points, `${locale}: the unconfirmed purchase's line is the approved one (md5 ${got}, ${[...line].length} code points)`);
+  }
   for (const locale of ['en', 'ar']) {
     const L = i18n.useTranslation(locale).dashboard.iap;
     for (const state of flow.PAYWALL_STATES) {
@@ -240,9 +303,9 @@ if (PW && i18n && PP && IP && flow && F) {
       const restore = html.includes('data-kf-paywall-restore');
       const manage = html.includes('data-kf-iap-manage');
       const disclosure = html.includes('data-kf-paywall-disclosure');
-      const wantBuy = ['ready', 'failed', 'restore-none', 'restore-failed'].includes(state);
+      const wantBuy = ['ready', 'failed', 'purchase-unknown', 'restore-none', 'restore-failed'].includes(state);
       if (buy !== wantBuy) bad.push(`buy button ${buy}, want ${wantBuy}`);
-      const wantRestore = ['ready', 'unavailable', 'failed', 'verify-failed', 'restore-none', 'restore-failed', 'pending', 'other-account', 'not-this-account'].includes(state);
+      const wantRestore = ['ready', 'unavailable', 'failed', 'purchase-unknown', 'verify-failed', 'restore-none', 'restore-failed', 'pending', 'other-account', 'not-this-account'].includes(state);
       if (restore !== wantRestore) bad.push(`restore ${restore}, want ${wantRestore}`);
       if (manage !== (state === 'pro-apple')) bad.push(`manage ${manage}`);
       if (price && !pro && state !== 'success') {
@@ -252,8 +315,12 @@ if (PW && i18n && PP && IP && flow && F) {
         if (!t.includes(L.pricePerMonth.split('{price}')[0].trim() || '$9.99')) bad.push('no price per month');
       }
       if (!price && (html.includes('data-kf-paywall-price') || disclosure)) bad.push('a price or disclosure without a StoreKit price');
-      const msgKey = { loading: 'loading', unavailable: 'unavailable', purchasing: 'purchasing', restoring: 'restoring', pending: 'pending', success: 'success', failed: 'failed', 'verify-failed': 'verifyFailed', 'restore-none': 'restoreNone', 'restore-failed': 'restoreFailed', 'other-account': 'otherAccount', 'not-this-account': 'notThisAccount' }[state];
+      const msgKey = { loading: 'loading', unavailable: 'unavailable', purchasing: 'purchasing', restoring: 'restoring', pending: 'pending', success: 'success', failed: 'failed', 'purchase-unknown': 'purchaseUnknown', 'verify-failed': 'verifyFailed', 'restore-none': 'restoreNone', 'restore-failed': 'restoreFailed', 'other-account': 'otherAccount', 'not-this-account': 'notThisAccount' }[state];
       if (msgKey && !squash(t).includes(squash(L[msgKey]).slice(0, 30))) bad.push(`its message (${msgKey}) is not shown`);
+      // The whole approved line, and "you were not charged" in no state but 'failed'.
+      if (state === 'purchase-unknown' && !squash(t).includes(squash(L.purchaseUnknown))) bad.push('the approved line is not drawn whole');
+      if (state === 'purchase-unknown' && !/class="[^"]*text-danger[^"]*" data-kf-paywall-message="purchase-unknown"/.test(html)) bad.push('not in the error tone');
+      if (state !== 'failed' && squash(t).includes(squash(L.failed))) bad.push('"you were not charged" is shown');
       if (state === 'restore-failed' && squash(t).includes(squash(L.failed))) bad.push('a failed restore shows the purchase\'s failure text');
       if (state === 'restore-failed' && !/class="[^"]*text-danger[^"]*" data-kf-paywall-message="restore-failed"/.test(html)) bad.push('a failed restore is not in the error tone');
       if (state === 'pro-web') {
@@ -586,10 +653,12 @@ if (i18n) {
   const lines = (f) => read(f).split(/\r?\n/);
   const v12 = lines('docs/copy/ARABIC_STRINGS_app_v12.md'), v11 = lines('docs/copy/ARABIC_STRINGS_public_v11.md');
   const REPLACED = ['lead', 'offerBody'];
-  const from = (k) => (REPLACED.includes(k) ? v11 : v12);
+  // And one came after, for a purchase the app could not confirm (app v29, 2026-12-31).
+  const v29 = lines('docs/copy/ARABIC_STRINGS_app_v29.md');
+  const from = (k) => (REPLACED.includes(k) ? v11 : k === 'purchaseUnknown' ? v29 : v12);
   const enOk = Object.entries(en || {}).filter(([k, v]) => from(k).includes(`- \`dashboard.iap.${k}\`: ${v}`)).length;
   const arOk = Object.entries(ar || {}).filter(([k, v]) => from(k).some((l) => l.startsWith(`| \`dashboard.iap.${k}\` | ${v} | `))).length;
-  check(enOk === Object.keys(en || {}).length && arOk === Object.keys(ar || {}).length, `docs/copy app v12, and public v11 for ${REPLACED.join(' and ')}, approve every key at the dictionaries' exact value (en ${enOk}, ar ${arOk} of ${Object.keys(en || {}).length})`);
+  check(enOk === Object.keys(en || {}).length && arOk === Object.keys(ar || {}).length, `docs/copy app v12, public v11 for ${REPLACED.join(' and ')}, and app v29 for purchaseUnknown, approve every key at the dictionaries' exact value (en ${enOk}, ar ${arOk} of ${Object.keys(en || {}).length})`);
 }
 
 console.log(`\n${passed} passed, ${failures.length} failed`);
