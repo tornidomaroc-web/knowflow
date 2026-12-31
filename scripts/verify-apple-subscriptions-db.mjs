@@ -830,7 +830,7 @@ async function countChecks(h, write) {
 
   // bought before the server counted: the paywall wrote that event itself, with the table's random id
   const L = student();
-  const l1 = sub(L);
+  const l1 = sub(L, { purchaseDate: Date.now() - 60000 }); // by the database's clock; `clock` runs two minutes ahead of it
   await send(L, l1, true, { ...using, onPurchase: () => {} });
   const { error: oldError } = await service.from('iap_events').insert({ user_id: L, event: 'purchase_succeeded', source: 'settings' });
   if (oldError) throw new Error(oldError.code);
