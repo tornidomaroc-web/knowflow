@@ -704,7 +704,7 @@ async function countChecks(h, write) {
   const w = String(++world).padStart(4, '0');
   const uid = (n) => `000000${String(n).padStart(2, '0')}-${w}-4000-8000-0000000a991e`;
   const ot = (n) => `5000${w}${String(n).padStart(8, '0')}`;
-  const ids = Array.from({ length: 20 }, (_, i) => uid(i + 1));
+  const ids = Array.from({ length: 24 }, (_, i) => uid(i + 1));
   admin(`insert into auth.users (id, email) values ${ids.map((id) => `('${id}', '${id}@example.invalid')`).join(',')};`);
   let used = 0;
   const student = () => ids[used++];
@@ -827,6 +827,21 @@ async function countChecks(h, write) {
   await send(K, k1);
   rows = await events(K);
   add('repaired', 'its first count lost: the same purchase sent again is counted, once', lostFirst === 0 && one(rows, 'home', 'later'), `${lostFirst} ${seen(rows)}`);
+
+  // bought before the server counted: the paywall wrote that event itself, with the table's random id
+  const L = student();
+  const l1 = sub(L);
+  await send(L, l1, true, { ...using, onPurchase: () => {} });
+  const { error: oldError } = await service.from('iap_events').insert({ user_id: L, event: 'purchase_succeeded', source: 'settings' });
+  if (oldError) throw new Error(oldError.code);
+  await send(L, l1);
+  await tell('SUBSCRIBED', 'INITIAL_BUY', l1, { signedDate: next(), status: 1 });
+  rows = await events(L);
+  add('before', 'counted by the paywall before this change, then restored and sent by Apple again: still one', rows.length === 1, seen(rows));
+  await send(L, renewal(l1, 1, { signedDate: T + 1000, transactionReason: 'PURCHASE', purchaseDate: Date.now() + 60000 }), true);
+  T += 2000;
+  rows = await events(L);
+  add('before', 'that student subscribing again later: counted', rows.length === 2, seen(rows));
 
   // nothing that is not a purchase of this account
   const [H, I] = [student(), student()];
@@ -960,6 +975,7 @@ else {
   }
   let k = 0;
   caughtBy('the event\'s id is not the transaction\'s', ['once', 'race'], await countChecks(handlers, (p, ...rest) => recordPurchase({ ...p, transactionId: `${p.transactionId}-${++k}` }, ...rest)));
+  caughtBy('the paywall\'s own older rows are not looked for', ['before'], await countChecks(handlers, (p, ...rest) => recordPurchase({ ...p, purchasedAt: null }, ...rest)));
   caughtBy('nothing is written at all (main today, once the app is closed)', ['press', 'apple', 'later', 'again', 'race'], await countChecks(handlers, async () => 'lost'));
 }
 

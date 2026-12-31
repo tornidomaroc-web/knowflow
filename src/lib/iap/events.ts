@@ -65,6 +65,8 @@ export interface IapPurchase {
   userId: string;
   environment: string;
   transactionId: string;
+  /** Apple's time of the purchase, in milliseconds; null when it was not named. */
+  purchasedAt: number | null;
   how: 'press' | 'later' | 'apple';
 }
 

@@ -63,7 +63,7 @@ const isPurchase = (tx: AppleTransaction, inserted: boolean, pressed: boolean): 
 /** Counts it. Never a reason for a purchase to fail. */
 function bought(deps: AppleDeps, tx: AppleTransaction, userId: string, how: IapPurchase['how']): void {
   try {
-    deps.onPurchase({ userId, environment: tx.environment, transactionId: tx.transactionId, how });
+    deps.onPurchase({ userId, environment: tx.environment, transactionId: tx.transactionId, purchasedAt: tx.purchaseDate, how });
   } catch {
     // Nothing: Pro is on, and the count is only a count.
   }

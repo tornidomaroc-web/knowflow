@@ -88,6 +88,25 @@ const UNIQUE_VIOLATION = '23505';
 const PRESS_LOOKBACK_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
+ * COUNTED ALREADY BY THE PAYWALL ITSELF? Until 2026-12-31 the paywall sent
+ * this event, and its row has the table's random id, so the key cannot see
+ * that a restore or Apple's notification now brings the same purchase. Such a
+ * row, written once the purchase was made, is that purchase's. Only those rows
+ * are asked about: one of this file's own (version 8) never stops a purchase.
+ */
+async function countedByThePaywall(purchase: IapPurchase, admin: IapEventsAdmin): Promise<boolean> {
+  if (purchase.purchasedAt === null) return false;
+  const { data } = await admin
+    .from('iap_events')
+    .select('id')
+    .eq('user_id', purchase.userId)
+    .eq('event', 'purchase_succeeded')
+    .gte('created_at', new Date(purchase.purchasedAt).toISOString())
+    .limit(100);
+  return ((data as { id?: unknown }[] | null) ?? []).some((row) => typeof row.id === 'string' && row.id[14] !== '8');
+}
+
+/**
  * THE ONE `purchase_succeeded` ROW OF A PURCHASE, written by the server when it
  * saves the subscription (src/lib/apple-iap/handlers.ts, `onPurchase`).
  *
@@ -111,6 +130,7 @@ export async function recordPurchase(
       lost('purchase_succeeded', 'no service role');
       return 'lost';
     }
+    if (await countedByThePaywall(purchase, admin)) return 'already';
     const { data } = await admin
       .from('iap_events')
       .select('source')

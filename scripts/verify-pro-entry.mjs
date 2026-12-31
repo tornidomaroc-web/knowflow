@@ -483,7 +483,7 @@ if (ES && EV) {
       } } };
     };
     const TX = '2000000123456789';
-    const bought = { userId: UID, environment: 'Production', transactionId: TX, how: 'press' };
+    const bought = { userId: UID, environment: 'Production', transactionId: TX, purchasedAt: null, how: 'press' };
     const NOW = Date.UTC(2026, 11, 31, 12);
     const a = store({ press: [{ source: 'limit-files' }] });
     const said = await ES.recordPurchase(bought, a.client, () => NOW);
@@ -493,6 +493,9 @@ if (ES && EV) {
     check(row && /^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-a[0-9a-f]{3}-[0-9a-f]{12}$/.test(row.id) && !JSON.stringify(row).includes(TX) && !JSON.stringify(row).includes(TX.slice(-7)), 'its id is a digest: the row never holds the transaction');
     const id = ES.purchaseEventId;
     check(id('Production', TX) === row?.id && id('Sandbox', TX) !== row?.id && id('Production', '2000000123456788') !== row?.id, 'the same transaction has the same id every time; another transaction or environment has another');
+    const old = async (rowId) => { const s = store({ press: [{ id: rowId }] }); return [await ES.recordPurchase({ ...bought, purchasedAt: NOW }, s.client), s.log.rows.length, s.log.asked[3]?.[2]]; };
+    const [paywalls, own] = [await old('0b9a2c1e-5d3f-4e7a-9c1b-2f6d8e4a7b10'), await old(id('Production', '1'))];
+    check(paywalls[0] === 'already' && paywalls[1] === 0 && paywalls[2] === new Date(NOW).toISOString() && own[0] === 'written' && own[1] === 1, `a purchase the paywall itself counted before this change (a random id, written since it was bought) is not counted again; the server's own rows stop nothing (${JSON.stringify([paywalls, own])})`);
     const later = store();
     const noPress = store({ pressError: { message: 'down' } });
     await ES.recordPurchase({ ...bought, how: 'later' }, later.client);

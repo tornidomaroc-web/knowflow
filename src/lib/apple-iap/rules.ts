@@ -85,6 +85,8 @@ export interface AppleTransaction {
   expiresDate: number | null;
   revocationDate: number | null;
   signedDate: number;
+  /** When this transaction was bought, by Apple's clock. Read for the count alone. */
+  purchaseDate: number | null;
   /**
    * Apple's own word for why this transaction exists: `PURCHASE`, the customer
    * bought (subscribing again after a lapse included), or `RENEWAL`. Null when
@@ -113,6 +115,7 @@ export function readTransaction(payload: Record<string, unknown>): AppleTransact
     expiresDate: num('expiresDate'),
     revocationDate: num('revocationDate'),
     signedDate,
+    purchaseDate: num('purchaseDate'),
     reason: payload.transactionReason === 'PURCHASE' || payload.transactionReason === 'RENEWAL' ? payload.transactionReason : null,
   };
 }
