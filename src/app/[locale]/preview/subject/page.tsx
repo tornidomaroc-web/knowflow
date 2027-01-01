@@ -5,6 +5,7 @@ import { SubjectSettingsControl, type SubjectSettingsDemo } from '@/components/m
 import { subjectIconKey } from '@/lib/subject-icons'
 import { MaterialCard } from '@/components/materials/MaterialCard'
 import { DropZone } from '@/components/upload/DropZone'
+import { PracticeEntry } from '@/components/practice/PracticeEntry'
 import { DashboardShell } from '@/components/layout/DashboardShell'
 import { PlatformProvider } from '@/components/platform/PlatformProvider'
 import { iapAllowed, resolvePlatform } from '@/lib/platform'
@@ -43,7 +44,7 @@ export default async function SubjectPreview({
   searchParams,
 }: {
   params: Promise<{ locale: string }>
-  searchParams: Promise<{ platform?: string; view?: string; icon?: string; sheet?: string }>
+  searchParams: Promise<{ practice?: string; platform?: string; view?: string; icon?: string; sheet?: string }>
 }) {
   if (process.env.VERCEL_ENV === 'production') notFound()
   const { locale } = await params
@@ -60,7 +61,7 @@ export default async function SubjectPreview({
   // Subject settings PR 2: `?icon=<key>` the subject with a chosen icon (any
   // other value is the book, as in the app); `?sheet=<state>` the settings
   // sheet open at once in that state (SubjectSettingsDemo), never writing.
-  const { platform: rawPlatform, view, icon: rawIcon, sheet: rawSheet } = await searchParams
+  const { practice, platform: rawPlatform, view, icon: rawIcon, sheet: rawSheet } = await searchParams
   const icon = subjectIconKey(rawIcon)
   // Listed here, not imported: a constant from a client module is a client
   // reference on the server, not the array.
@@ -182,6 +183,8 @@ export default async function SubjectPreview({
               askAbout: sd.askAbout,
             }}
           />
+          {/* Only when asked for (design-c's own screens of it): on the real page it pushes every card below it down. */}
+          {practice === 'entry' && <PracticeEntry href={`/${safeLocale}/preview/practice`} labels={t.dashboard.practice} />}
           <DropZone kbId="00000000-0000-0000-0000-000000000000" />
           <section className="space-y-3">
             <h2 className="text-xs font-semibold uppercase text-muted-foreground">{t.dashboard.kbDetail.documents}</h2>

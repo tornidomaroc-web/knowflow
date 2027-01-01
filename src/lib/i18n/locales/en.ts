@@ -579,6 +579,24 @@ export const en = {
       unit: { one: "question", other: "questions" } as PluralForms,
       empty: "Nothing to review today."
     },
+    // The practice test, from saved questions. No plan name and no price here, on any
+    // platform. Owner-approved 2026-12-31 (docs/copy/ARABIC_STRINGS_app_v32.md).
+    practice: {
+      name: "Practice test",
+      entry: "Questions from your files.",
+      choose: "Choose files",
+      fileCount: "Questions: {n}",
+      thin: "Too little text for questions.",
+      length: "Number of questions",
+      uses: "Counts toward today's quizzes: {n}.",
+      start: "Start",
+      progress: "Answered: {n} of {total}",
+      blank: "Not answered: {n}.",
+      gone: "Questions from a deleted file were removed.",
+      byFile: "By file",
+      comeBack: "The questions you got wrong come back tomorrow.",
+      another: "Another test"
+    },
     subjectSettings: {
       open: "Subject settings",
       title: "Subject settings",

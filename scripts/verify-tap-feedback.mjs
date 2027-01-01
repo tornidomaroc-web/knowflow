@@ -174,6 +174,8 @@ export const GUARDED = [
   ['src/components/summary/SummarySection.tsx', 'generate', /disabled=\{isLoading\}[\s\S]{0,200}s\.generating/],
   ['src/components/quiz/QuizSection.tsx', 'start', /disabled=\{phase === 'loading'\}/],
   ['src/components/quiz/QuizSection.tsx', 'submit', /disabled=\{phase === 'submitting'\}/],
+  ['src/components/practice/PracticeTest.tsx', 'start', /onClick=\{start\} disabled=\{phase === 'starting' \|\|/],
+  ['src/components/practice/PracticeTest.tsx', 'submit', /onClick=\{submit\} disabled=\{phase === 'submitting'\}/],
   ['src/components/agent/ChatBox.tsx', 'handleSend', /disabled=\{isLoading \|\| !input\.trim\(\)\}/],
   ['src/components/materials/DeleteMaterialControl.tsx', 'onConfirm', /disabled=\{busy\}[\s\S]{0,80}labels\.deleting/],
   ['src/components/materials/RenameMaterialControl.tsx', 'onSave', /disabled=\{busy \|\| value\.trim\(\) === ''\}/],

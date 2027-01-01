@@ -7,6 +7,7 @@ import { createClient } from '@/lib/supabase/client';
 import { Button } from '@/components/ui';
 import type { Locale } from '@/lib/i18n';
 import { useSingleFlight } from '@/lib/use-single-flight';
+import { clearAllDrafts } from '@/lib/practice/draft';
 
 /**
  * Signs the student out and returns to the login page. Three shapes: the
@@ -37,6 +38,7 @@ export function SignOutButton({
     try {
       const supabase = createClient();
       await supabase.auth.signOut();
+      clearAllDrafts();
       router.push(`/${locale}/login`);
     } catch {
       setLeaving(false);

@@ -11,6 +11,7 @@ import { RenameMaterialControl } from '@/components/materials/RenameMaterialCont
 import { SubjectHeader } from '@/components/materials/SubjectHeader'
 import { SubjectSettingsControl } from '@/components/materials/SubjectSettings'
 import { MaterialCard } from '@/components/materials/MaterialCard'
+import { PracticeEntry } from '@/components/practice/PracticeEntry'
 import { SubjectSkeleton } from '@/components/skeleton/DashboardSkeletons'
 import type { Document } from '@/types'
 import { Locale, useTranslation, resolveLocale } from '@/lib/i18n'
@@ -18,6 +19,7 @@ import { withSupportEmail } from '@/lib/site'
 import { subjectStats, emptyStats } from '@/lib/subject-stats'
 import { hasNoText, pagesWithoutText } from '@/lib/material-text'
 import { isPhotographed } from '@/lib/photographed'
+import { offersPractice } from '@/lib/practice/plan'
 
 interface KB {
   id: string
@@ -142,6 +144,11 @@ export default function KBDetailPage({ params }: { params: Promise<{ id: string;
           <header>
             <h1 className="text-2xl font-bold text-foreground md:text-3xl">...</h1>
           </header>
+        )}
+
+        {/* The practice test, once a file can give questions. */}
+        {kb && offersPractice(docs, quizzedIds) && (
+          <PracticeEntry href={`/${safeLocale}/dashboard/practice/${kb.id}`} labels={t.dashboard.practice} />
         )}
 
         <DropZone kbId={id} onSuccess={(doc) => setDocs(prev => [doc, ...prev])} />

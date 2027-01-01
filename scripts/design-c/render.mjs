@@ -253,6 +253,11 @@
  * /refund; five forced cases. The two pages are the screens this change is
  * about; every other screen stays held by check 22.
  *
+ * THE PRACTICE TEST (practice.mjs) adds preview/practice: choosing, the test,
+ * the result, the day full, a deleted file, a test opened again and no
+ * connection. CHECK 77 on every one: no plan named, no key before grading,
+ * only ids and choices on the device; seven forced cases.
+ *
  * TODAY'S REVIEW OF PAST MISTAKES (mistakes.mjs, G3 PR 2) adds the home
  * with mistakes due (3 at 390 in the app, 360 and 1280 on the web; 111 at
  * 360) and the review screen (questions, result, empty; 390, 360, 1280).
@@ -430,6 +435,7 @@ import { askCitedScreens, askCitedMock, askCitedAct, askCitedMeasure, askCitedLi
 import { rateScreens, rateExpect, rateStubSrc, rateCheck, ratePlant, rateHref, rateDesc, rateLineRules, rateBreakAt, RATE_LINE_KINDS, RATE_KINDS } from './review.mjs';
 import { tapScreens, realUrl, skelRead, realRead, skelVerdict, skelPlant, skelPlantCaught, tapHold, tapAct, tapVerdict } from './tap.mjs';
 import { mistakesScreens, mistakesExpect, mistakesMock, mistakesAct, mistakesCheck, mistakesPlant, MISTAKES_KINDS } from './mistakes.mjs';
+import { practiceScreens, practiceExpect, practiceMock, practiceAct, practiceCheck, practicePlant, PRACTICE_KINDS } from './practice.mjs';
 import { signupConfirmScreens, signupConfirmWords, suPrepare, suAct, suTakeHint, signupConfirmCheck, signupConfirmPlant, SU_KINDS } from './signupconfirm.mjs';
 import { signupCheckScreens, signupCheckWords, turnstileMock, hcPrepare, hcAct, signupCheckCheck, signupCheckPlant, HC_KINDS, CF_UNREACHABLE } from './signupcheck.mjs';
 import { photographedScreens, photographedWords, photographedCheck, photographedPlant, PHOTO_KINDS } from './photographed.mjs';
@@ -575,6 +581,9 @@ for (const s of SCREENS) if (s.path === 'privacy') s.same = false;
 // after every marking of check 22, and each marked same: false: main draws no card and has no review
 // screen. Every screen above (the 0-due homes and every quiz screen) stays held to main's picture.
 mistakesScreens(add, { APP, SAFARI, DESK, DESKTOP });
+// The practice test (practice.mjs): new screens, check 77. The subject page's card is drawn on its own screens only
+// (`?practice=entry`), so every other subject, quiz, summary and review screen stays held to main's picture.
+practiceScreens(add, { APP, SAFARI, DESK, DESKTOP });
 // Subject settings PR 2 (subjectsettings.mjs): every preview/subject screen leaves check 22 on purpose
 // (the header now shows the subject's tile at every width, where main drew the spark book from sm only);
 // then the sheet, the chosen icons and the blank-name form, check 37, each new (same: false). Every
@@ -746,6 +755,8 @@ signupConfirmScreens(add, { SAFARI, PHONE, A360: A360_VIEW });
 const CEILING_RELEASED = SCREENS.filter((s) => s.same && /^refusal-([a-z]+-account-app2|upload-account-)/.test(s.key));
 for (const s of CEILING_RELEASED) s.same = false;
 console.log(`check 22, released on purpose (the refusal of one account's own day, new): ${CEILING_RELEASED.length} screen(s): ${CEILING_RELEASED.map((s) => s.key).join(', ') || 'none'}`);
+// THE PRACTICE TEST (2026-12-31): its screens are new, so they leave check 22 with the rest of the app's.
+for (const s of SCREENS) if (s.practice) s.same = false;
 const WORDS75 = signupConfirmWords(resolve('.'));
 // Check 45's refusal line, both locales, read from the dictionaries (askcited.mjs).
 const REFUSED45 = refusalLines(resolve('.'), readFileSync, join);
@@ -831,7 +842,7 @@ if (SHARD?.kind === 'render' && SHARD.n !== RENDER_SHARDS) { console.log(`FAIL $
 // declared in the block before shoot() must be here (declaredCounters reads
 // the source), or no run starts: an unregistered counter would read zero in
 // the gate.
-const COUNTER_NAMES = ['results', 'failures', 'fontSets', 'dottedForced', 'authForced', 'sampleForced', 'wholeForced', 'a360Forced', 'askwForced', 'asksForced', 'shift22Seen', 'askpForced', 'pill22Seen', 'same22Forced', 'cameraForced', 'iapForced', 'webOfferForced', 'priceForced', 'splitForced', 'adjacentForced', 'keepForced', 'sameSeen', 'voiceForced', 'stackForced', 'phraseForced', 'appleForced', 'rateForced', 'termsForced', 'photoForced', 'suForced', 'hcForced', 'shiftForced', 'offerForced', 'legalForced', 'pricingForced', 'mistakesForced', 'ssForced', 'skelForced', 'tapSeen'];
+const COUNTER_NAMES = ['results', 'failures', 'fontSets', 'dottedForced', 'authForced', 'sampleForced', 'wholeForced', 'a360Forced', 'askwForced', 'asksForced', 'shift22Seen', 'askpForced', 'pill22Seen', 'same22Forced', 'cameraForced', 'iapForced', 'webOfferForced', 'priceForced', 'splitForced', 'adjacentForced', 'keepForced', 'sameSeen', 'voiceForced', 'stackForced', 'phraseForced', 'appleForced', 'rateForced', 'termsForced', 'photoForced', 'suForced', 'hcForced', 'shiftForced', 'offerForced', 'legalForced', 'pricingForced', 'mistakesForced', 'practiceForced', 'ssForced', 'skelForced', 'tapSeen'];
 {
   const declared = declaredCounters(readFileSync(new URL(import.meta.url), 'utf8'));
   const unregistered = declared.filter((x) => !COUNTER_NAMES.includes(x));
@@ -1588,6 +1599,8 @@ const legalForced = {};
 const pricingForced = {};
 // Check 36's forced cases (mistakes.mjs): per kind (MISTAKES_KINDS), the AFTER renders it ran on and those flagged.
 const mistakesForced = {};
+// Check 77's forced cases (practice.mjs): per kind (PRACTICE_KINDS), the AFTER renders it ran on and those flagged.
+const practiceForced = {};
 // Check 37's forced cases (subjectsettings.mjs): per kind (SS_KINDS), the AFTER renders it ran on and those flagged.
 const ssForced = {};
 // Check 32's forced cases (tap.mjs): AFTER skeleton renders that ran them, and those where both were flagged.
@@ -1616,6 +1629,8 @@ async function shoot(side, job) {
     if (job.s.voice && voiceMock(job, r)) return;
     // G3 PR 2: the review screen's grading route, answered in the page (mistakes.mjs).
     if (job.s.mistakes && mistakesMock(job, r)) return;
+    // The practice test's three routes, answered in the page (practice.mjs).
+    if (job.s.practice && practiceMock(job, r)) return;
     // Check 45 (askcited.mjs): its fixtures' questions answered in the page, both sides, before PR 4's answers.
     if (job.s.askc && askCitedMock(job, r, REFUSED45)) return;
     if (job.s.pr4 && pr4Mock(job, LONG, r, held)) return;
@@ -1663,12 +1678,13 @@ async function shoot(side, job) {
   // pin reflows every card; that is design-c's doing, not the page's).
   const shift49Rec = job.s.shift ? await tab.evaluate(shiftStop) : null;
   await tab.addStyleTag({ content: PIN });
-  const fonts = await tab.evaluate(async (family, weights) => {
+  const pinned = () => tab.evaluate(async (family, weights) => {
     await Promise.all(weights.map((w) => document.fonts.load(`${w} 16px "${family}"`, 'اب ab')));
     await document.fonts.ready;
     const loaded = [...document.fonts].filter((f) => f.family.replace(/"/g, '') === family && f.status === 'loaded').map((f) => `${f.weight}/${f.unicodeRange.slice(0, 18)}`).sort();
     return { loaded, body: getComputedStyle(document.body).fontFamily, weightsLoaded: [...new Set([...document.fonts].filter((f) => f.family.replace(/"/g, '') === family && f.status === 'loaded').map((f) => Number(f.weight)))].sort() };
   }, FAMILY, WEIGHTS);
+  const fonts = await pinned();
   // PR 4: the interaction through the real controls, before the animations
   // are ended (a new bubble rises in, the drawer slides).
   const acted = job.s.askc && job.s.askc !== 'reopen' ? await askCitedAct(tab, job).catch((e) => ({ act: `askc-${job.s.askc}`, error: String(e).slice(0, 200) }))
@@ -1681,6 +1697,7 @@ async function shoot(side, job) {
     : job.s.voice ? await voiceAct(tab, job, side).catch((e) => ({ act: `voice-${job.s.voice.view}`, error: String(e).slice(0, 200) }))
     : job.s.apple?.open ? await appleOpenAct(tab).catch((e) => ({ act: 'delete-open', error: String(e).slice(0, 200) }))
     : job.s.mistakes?.act ? await mistakesAct(tab, job).catch((e) => ({ act: `mistakes-${job.s.mistakes.act}`, error: String(e).slice(0, 200) }))
+    : job.s.practice && side === 'after' ? await practiceAct(tab, job, async () => { await tab.addStyleTag({ content: PIN }); await pinned(); }).catch((e) => ({ act: `practice-${job.s.practice.view}`, error: String(e).slice(0, 200) }))
     : job.s.ss?.kind === 'blank' ? await subjectSettingsAct(tab).catch((e) => ({ act: 'blank-name', error: String(e).slice(0, 200) })) : null;
   // Finite animations are finished. An INFINITE one (a processing spinner,
   // Tailwind's `animate-spin`, which reduced motion does not stop: it is the
@@ -1835,6 +1852,10 @@ async function shoot(side, job) {
   const want36 = mistakesExpect(job);
   if (want36 && side === 'after') await tab.evaluate(`window.mistakesCheck = ${mistakesCheck.toString()};`);
   const mistakes36 = want36 && side === 'after' ? await tab.evaluate(mistakesCheck, want36) : null;
+  // Check 77 (practice.mjs): the practice test's states. AFTER only (main has no such screen); forced cases after the shot.
+  const want77 = job.s.practice && side === 'after' ? practiceExpect(job) : null;
+  if (want77) await tab.evaluate(`window.practiceCheck = ${practiceCheck.toString()};`);
+  const practice77 = want77 ? await tab.evaluate(practiceCheck, want77) : null;
   // Check 37 (subjectsettings.mjs): the sheet, the chosen icons, the blank name. AFTER only (main has none of them),
   // at the screen's own size; forced cases after the shot.
   const want37 = side === 'after' ? subjectSettingsExpect(job, SS37) : null;
@@ -1985,6 +2006,8 @@ async function shoot(side, job) {
   const rate31Plant = job.s.rate && side === 'after' ? await tab.evaluate(ratePlant, rateExpect(job, HREF31, DESC31)) : null;
   // Check 36's forced cases, after the shot, on AFTER (mistakes.mjs, mistakesPlant).
   const mistakes36Plant = want36 && side === 'after' ? await tab.evaluate(mistakesPlant, want36) : null;
+  // Check 77's forced cases, after the shot, on AFTER (practice.mjs, practicePlant).
+  const practice77Plant = want77 ? await tab.evaluate(practicePlant, want77) : null;
   // Check 37's forced cases, after the shot, on AFTER (subjectsettings.mjs, subjectSettingsPlant). The shot made the
   // viewport as tall as the page; the sheet's geometry checks hold at any height, so they read the same.
   const ss37Plant = want37 ? await tab.evaluate(subjectSettingsPlant, want37) : null;
@@ -2040,7 +2063,7 @@ async function shoot(side, job) {
   const su75Take = job.s.su === 'hint' && side === 'after' ? await suTakeHint(tab) : null;
   for (const h of held) h.abort().catch(() => {});
   await ctx.close();
-  return { url, su75: su75 || su75Take, su75Plant, hc76, hc76Plant, landed, webOffer24Plant, status: res.status(), fonts, anim, theme, a, home, lines, gate, tiles, pr3, picker, review, plant, acted, pr4, hidden, shotCard: job.s.shot ? !!card : undefined, phrases, ring, labelPlant, latin, markers, orphans, firstView, firstPlant, stepsView, stepsPlant, crossLink, askPath, askPlant, dzError, dzPlant, runs15, runs15Plant, auth16, auth16Plant, sample17, sample17Plant, whole18, whole18Plant, whole18Revert, stats19, stats19Plant, note20, note20Plant, term20Plant, chipCut, camera21, camera21Plant, iap24, iap24Plant, price25, price25Plant, split24Plant, adjacent24Plant, paywall26, keep26Plant, voice27, voice27Plant, voice28, voice28Plant, voice29, voice29Plant, apple30, apple30Plant, rate31, rate31Plant, terms34, terms34Plant, photo74, photo74Plant, legal35, legal35Plant, pricing40, pricing40Plant, mistakes36, mistakes36Plant, ss37, ss37Plant, skel32, tap33, askw41, askw41Plant, same22, asks42, asks42Plant, shift22, pill22, askp44, askp44Plant, askc45, shift49, shift49Plant, shift49Late, offer50, offer50Plant };
+  return { url, su75: su75 || su75Take, su75Plant, hc76, hc76Plant, landed, webOffer24Plant, status: res.status(), fonts, anim, theme, a, home, lines, gate, tiles, pr3, picker, review, plant, acted, pr4, hidden, shotCard: job.s.shot ? !!card : undefined, phrases, ring, labelPlant, latin, markers, orphans, firstView, firstPlant, stepsView, stepsPlant, crossLink, askPath, askPlant, dzError, dzPlant, runs15, runs15Plant, auth16, auth16Plant, sample17, sample17Plant, whole18, whole18Plant, whole18Revert, stats19, stats19Plant, note20, note20Plant, term20Plant, chipCut, camera21, camera21Plant, iap24, iap24Plant, price25, price25Plant, split24Plant, adjacent24Plant, paywall26, keep26Plant, voice27, voice27Plant, voice28, voice28Plant, voice29, voice29Plant, apple30, apple30Plant, rate31, rate31Plant, terms34, terms34Plant, photo74, photo74Plant, legal35, legal35Plant, pricing40, pricing40Plant, mistakes36, mistakes36Plant, practice77, practice77Plant, ss37, ss37Plant, skel32, tap33, askw41, askw41Plant, same22, asks42, asks42Plant, shift22, pill22, askp44, askp44Plant, askc45, shift49, shift49Plant, shift49Late, offer50, offer50Plant };
 }
 
 // THE GATE (--merge): every shard's state checked (shards.mjs loadStates), then
@@ -2048,7 +2071,7 @@ async function shoot(side, job) {
 let MERGED_PASSES = null;
 if (MERGE_DIR) {
   const states = loadStates(MERGE_DIR, { names: ALL_NAMES, fontHashes });
-  const counters = { sampleForced, wholeForced, a360Forced, asksForced, shift22Seen, askpForced, pill22Seen, same22Forced, keepForced, sameSeen, webOfferForced, voiceForced, stackForced, phraseForced, appleForced, rateForced, termsForced, photoForced, suForced, hcForced, shiftForced, offerForced, legalForced, pricingForced, mistakesForced, ssForced, skelForced, tapSeen, askcMain };
+  const counters = { sampleForced, wholeForced, a360Forced, asksForced, shift22Seen, askpForced, pill22Seen, same22Forced, keepForced, sameSeen, webOfferForced, voiceForced, stackForced, phraseForced, appleForced, rateForced, termsForced, photoForced, suForced, hcForced, shiftForced, offerForced, legalForced, pricingForced, mistakesForced, practiceForced, ssForced, skelForced, tapSeen, askcMain };
   for (const st of states) {
     addInto(counters, st.counters, `${st.shard}.counters`);
     failures += st.scalars.failures; dottedForced += st.scalars.dottedForced; authForced += st.scalars.authForced; askwForced += st.scalars.askwForced;
@@ -2178,7 +2201,9 @@ for (const job of MERGE_DIR ? [] : JOBS) {
       ...(r.pricing40Plant || []).filter((x) => !x.caught).map((x) => `pricing: check 40 is blind: the forced case "${x.kind}" was not flagged`),
       // Check 36 (mistakes.mjs), and its forced cases on AFTER.
       ...(r.mistakes36?.finding ? [`mistakes: ${r.mistakes36.finding}`] : []),
+      ...(r.practice77?.finding ? [`practice: ${r.practice77.finding}`] : []),
       ...(r.mistakes36Plant || []).filter((x) => !x.caught).map((x) => `mistakes: check 36 is blind: the forced case "${x.kind}" was not flagged`),
+      ...(r.practice77Plant || []).filter((x) => !x.caught).map((x) => `practice: check 77 is blind: the forced case "${x.kind}" was not flagged`),
       // Check 37 (subjectsettings.mjs), its act, and its forced cases on AFTER.
       ...(r.ss37?.finding ? [`subject settings: ${r.ss37.finding}`] : []),
       ...(job.s.ss?.kind === 'blank' && side === 'after' && r.acted?.error ? [`subject settings: the blank-name act failed: ${r.acted.error}`] : []),
@@ -2249,6 +2274,7 @@ for (const job of MERGE_DIR ? [] : JOBS) {
     if (side === 'after') for (const x of r.legal35Plant || []) { const c = (legalForced[x.kind] ||= { ran: 0, caught: 0 }); c.ran++; if (x.caught) c.caught++; }
     if (side === 'after') for (const x of r.pricing40Plant || []) { const c = (pricingForced[x.kind] ||= { ran: 0, caught: 0 }); c.ran++; if (x.caught) c.caught++; }
     if (side === 'after') for (const x of r.mistakes36Plant || []) { const c = (mistakesForced[x.kind] ||= { ran: 0, caught: 0 }); c.ran++; if (x.caught) c.caught++; }
+    if (side === 'after') for (const x of r.practice77Plant || []) { const c = (practiceForced[x.kind] ||= { ran: 0, caught: 0 }); c.ran++; if (x.caught) c.caught++; }
     if (side === 'after') for (const x of r.ss37Plant || []) { const c = (ssForced[x.kind] ||= { ran: 0, caught: 0 }); c.ran++; if (x.caught) c.caught++; }
     if (side === 'after') for (const x of r.rate31Plant || []) { const c = (rateForced[x.kind] ||= { ran: 0, caught: 0 }); c.ran++; if (x.caught) c.caught++; }
     if (side === 'after' && r.skel32?.forced) { skelForced.ran++; if (r.skel32.forced.word && r.skel32.forced.push) skelForced.caught++; }
@@ -2300,6 +2326,7 @@ for (const job of MERGE_DIR ? [] : JOBS) {
       ...(r.pricing40 ? { pricing: { expect: job.s.pricing, ...r.pricing40.measured, finding: r.pricing40.finding, ...(r.pricing40Plant ? { forced: r.pricing40Plant.map((x) => ({ kind: x.kind, caught: x.caught })) } : {}) } } : {}),
       ...(r.ss37 ? { subjectSettings: { expect: { kind: job.s.ss.kind, state: job.s.ss.state ?? null, where: job.s.ss.where ?? null }, ...r.ss37.measured, finding: r.ss37.finding, act: r.acted || null, ...(r.ss37Plant ? { forced: r.ss37Plant.map((x) => ({ kind: x.kind, caught: x.caught })) } : {}) } } : {}),
       ...(r.mistakes36 ? { mistakes: { expect: mistakesExpect(job), ...r.mistakes36.measured, finding: r.mistakes36.finding, act: r.acted || null, ...(r.mistakes36Plant ? { forced: r.mistakes36Plant.map((x) => ({ kind: x.kind, caught: x.caught })) } : {}) } } : {}),
+      ...(r.practice77 ? { practice: { ...r.practice77.measured, finding: r.practice77.finding, act: r.acted || null, ...(r.practice77Plant ? { forced: r.practice77Plant.map((x) => ({ kind: x.kind, caught: x.caught })) } : {}) } } : {}),
       ...(job.s.native ? { app: { appleButtons: r.gate.apple.length, googleButtons: r.gate.google.length, purchaseWords: words } } : {}),
       ...(r.skel32 ? { skeleton: { route: job.s.skel, findings: r.skel32.findings, deltas: r.skel32.deltas, skeleton: r.skel32.skeleton, real: r.skel32.real, ...(r.skel32.forced ? { forced: r.skel32.forced } : {}) } } : {}),
       ...(r.tap33 ? { tap: r.tap33 } : {}),
@@ -2417,7 +2444,7 @@ if (SHARD) {
     commits: { before: process.env.KF_DESIGN_C_BEFORE_SHA || null, after: process.env.KF_DESIGN_C_AFTER_SHA || null },
     done: JOBS.map((j) => j.name),
     scalars: { failures, dottedForced, authForced, askwForced, cameraForced, iapForced, priceForced, splitForced, adjacentForced },
-    counters: { sampleForced, wholeForced, a360Forced, asksForced, shift22Seen, askpForced, pill22Seen, same22Forced, keepForced, sameSeen, webOfferForced, voiceForced, stackForced, phraseForced, appleForced, rateForced, termsForced, photoForced, suForced, hcForced, shiftForced, offerForced, legalForced, pricingForced, mistakesForced, ssForced, skelForced, tapSeen, askcMain },
+    counters: { sampleForced, wholeForced, a360Forced, asksForced, shift22Seen, askpForced, pill22Seen, same22Forced, keepForced, sameSeen, webOfferForced, voiceForced, stackForced, phraseForced, appleForced, rateForced, termsForced, photoForced, suForced, hcForced, shiftForced, offerForced, legalForced, pricingForced, mistakesForced, practiceForced, ssForced, skelForced, tapSeen, askcMain },
     fontSets: [...fontSets], results,
     passes: SHARD.kind === 'passes' ? { sheetPortal, subjectDelete, consentScrim, authInset, cameraFirst, landingTwo, accountPage, proMoments } : null,
   };
@@ -2567,6 +2594,13 @@ for (const k of MISTAKES_KINDS) {
   if (!c || !c.ran) never(`check 36 was never forced for "${k}": no AFTER home or review render ran it`);
   else if (c.caught !== c.ran) never(`check 36 is blind for "${k}": caught on ${c.caught} of ${c.ran} AFTER render(s)`);
   else console.log(`check 36 ("Today's review": the card, the two-up row, the review screen), forced case "${k}": caught on ${c.caught} of ${c.ran} AFTER render(s)`);
+}
+// Check 77 (practice.mjs): every forced kind ran and was caught on every AFTER render it ran on.
+for (const k of PRACTICE_KINDS) {
+  const c = practiceForced[k];
+  if (!c || !c.ran) never(`check 77 was never forced for "${k}": no AFTER practice render ran it`);
+  else if (c.caught !== c.ran) never(`check 77 is blind for "${k}": caught on ${c.caught} of ${c.ran} AFTER render(s)`);
+  else console.log(`check 77 (the practice test: no plan, no early key, only ids on the device), forced case "${k}": caught on ${c.caught} of ${c.ran} AFTER render(s)`);
 }
 // Check 37 (subjectsettings.mjs): every forced kind ran and was caught on every AFTER render it ran on.
 for (const k of SS_KINDS) {

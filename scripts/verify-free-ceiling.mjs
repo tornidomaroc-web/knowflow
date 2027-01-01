@@ -216,7 +216,8 @@ const LINES = {
   web: { en: ['1a17aeb4364331213534576d85482fe7', "The Free plan has reached today's limit."], ar: ['d331859ac269922a35e842803541714c', 'بلغت الباقة المجانية حدها اليومي.'] },
   app: { en: ['53f786c30ec6b7a561f10d505578bebe', "Accounts like yours have reached today's limit."], ar: ['b0c1682ed70a1de0f7403a2e48ae1a46', 'بلغت الحسابات مثل حسابك حدها اليومي.'] },
 };
-const RESET = { en: /^ It resets in about \d+ hours?\.$/, ar: /^ يتجدد الحد بعد نحو .+\.$/ };
+// Every phrase resetClause can say: the last hour before midnight UTC counts in minutes, midnight itself is "a day".
+const RESET = { en: /^ It resets in about (?:a minute|an hour|a day|\d+ (?:minutes|hours))\.$/, ar: /^ يتجدد الحد بعد نحو .+\.$/ };
 const says = (where, locale, said) => said.startsWith(LINES[where][locale][1]) && RESET[locale].test(said.slice(LINES[where][locale][1].length));
 for (const where of ['web', 'app']) for (const l of ['en', 'ar']) check(`the ${where} line, ${l}, is the approved bytes`, createHash('md5').update(LINES[where][l][1], 'utf8').digest('hex') === LINES[where][l][0]);
 for (const r of ROUTES) for (const locale of ['en', 'ar']) {
