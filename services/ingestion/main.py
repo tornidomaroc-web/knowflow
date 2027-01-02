@@ -225,19 +225,26 @@ def _check_auth(authorization: str | None) -> None:
         raise HTTPException(status_code=401, detail="Invalid token")
 
 
-def _safe_basename(name: str | None) -> str:
-    """Reduce a client-supplied filename to a safe, flat basename (B4).
+# The file types the app accepts (src/types/index.ts, ALLOWED_FILE_TYPES).
+CONVERTIBLE_EXTENSIONS = frozenset({".pdf", ".docx", ".pptx", ".xlsx", ".txt", ".md"})
 
-    Mirrors the Next-side sanitizer (src/app/api/ingest/route.ts) so the two
-    layers behave the same: a name like ../../evil.pdf can't inject ../ into a
-    path. os.path.basename is posix-only here, so backslashes are normalized to
-    forward slashes first to also strip Windows-style separators.
+
+def _temp_suffix(name: str | None) -> str:
+    """The only part of a client's filename that may reach a path: an accepted
+    extension, or "" for anything else (B4).
+
+    The whole sanitized name used to be the temp file's suffix. A name that
+    arrives percent-encoded takes six characters per Arabic letter, so about 40
+    letters passed the 255 bytes a file name may have and the upload failed with
+    Errno 36 (production, 2027-01-01). MarkItDown chooses its converter and the
+    text's charset by the path's extension alone and compares it with its letter
+    case kept, so the case is kept here too. Backslashes are separators as well:
+    os.path is posix here.
     """
     base = os.path.basename((name or "").replace("\\", "/"))
-    base = re.sub(r"[\x00-\x1f\x7f]", "", base)   # strip control chars
-    base = re.sub(r"[^A-Za-z0-9._-]", "_", base)  # allowlist
-    base = base.lstrip(".")                        # drop leading dots ("..", etc.)
-    return base or "upload"                        # mkstemp adds its own entropy
+    base = re.sub(r"[\x00-\x1f\x7f]", "", base)  # strip control chars
+    ext = os.path.splitext(base.lstrip("."))[1]
+    return ext if ext.lower() in CONVERTIBLE_EXTENSIONS else ""
 
 
 def _strip_nul(text: str) -> str:
@@ -1266,7 +1273,7 @@ def _convert_to_markdown(file: UploadFile) -> tuple[str, PageCounts | None]:
     (_run_converter); over either bound the file is refused with
     FILE_TOO_HEAVY and this process is untouched.
     """
-    fd, tmp_path = tempfile.mkstemp(suffix=f"_{_safe_basename(file.filename)}")
+    fd, tmp_path = tempfile.mkstemp(suffix=_temp_suffix(file.filename))
     os.close(fd)
     try:
         with open(tmp_path, "wb") as buffer:
