@@ -173,7 +173,7 @@ export function refusalMock(job, r) {
   const { surface, code } = job.s.refusal;
   if (new URL(r.url()).pathname !== REFUSAL_PATH[surface]) return false;
   const msg = refusalText(job);
-  if (surface === 'ask') r.respond({ status: 429, contentType: 'text/plain; charset=utf-8', headers: { 'X-KF-Refusal': code }, body: msg });
+  if (surface === 'ask') r.respond({ status: 429, contentType: 'text/plain; charset=utf-8', headers: { 'X-KF-Refusal': code, 'X-KF-Said': '1' }, body: msg });
   else r.respond({ status: 429, contentType: 'application/json', body: JSON.stringify({ success: false, error: msg, code }) });
   return true;
 }

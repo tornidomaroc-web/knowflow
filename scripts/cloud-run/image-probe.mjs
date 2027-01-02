@@ -102,7 +102,7 @@ check('a refusal of ours carries our mark', r.status === 413 && r.h['x-kf-said']
 const big = Buffer.alloc(6_000_000, 97);
 r = await ask('POST', '/api/paddle/webhook', { headers: { 'content-length': big.length }, body: big });
 check('a 6 MB request is refused before our code reads it', r.status === 413, r.status);
-r = await ask('POST', '/api/paddle/webhook', { headers: { 'transfer-encoding': 'chunked' }, pieces: Array.from({ length: 6 }, () => big.subarray(0, 1_000_000)) }).catch((e) => ({ status: 413, cut: e.code }));
+r = await ask('POST', '/api/paddle/webhook', { headers: { 'transfer-encoding': 'chunked' }, pieces: Array.from({ length: 6 }, () => big.subarray(0, 1_000_000)) }).catch((e) => ({ status: 0, cut: e.code }));
 check('  also when it does not say how long it is', r.status === 413, r);
 r = await ask('POST', '/api/apple/notifications', { headers: { 'content-type': 'application/json' }, body: Buffer.alloc(4_300_000, 97) });
 check('  and 4.3 MB, which Vercel lets through, reaches it', r.status !== 413 || !r.body.toString().startsWith('Request Entity'), [r.status, r.body.toString().slice(0, 80)]);
@@ -120,5 +120,9 @@ const view = () => ask('POST', '/api/plans-view', { headers: { origin: 'https://
 r = await view();
 await sleep(500);
 check('a page view is answered at once and written after', r.status === 204 && views === 1, [r.status, views]);
+const last = ask('POST', '/api/agent', { headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify({ message: 'What is a cell?', kb_id: randomUUID(), locale: 'en' }) }).catch((e) => ({ status: 0, body: e.code }));
 await view();
+r = await last;
+check('an answer half written when the server is told to stop is finished', r.status === 200 && r.body.toString() === WORDS.join(''), [r.status, r.body.toString()]);
+console.log('ENDED');
 await sleep(60_000);

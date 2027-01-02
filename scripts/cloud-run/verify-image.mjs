@@ -53,7 +53,7 @@ for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => process.exit(130));
 
 // The plant is a line of the build, so no file here is touched.
 const recipe = readFileSync(resolve(ROOT, 'Dockerfile'), 'utf8').replaceAll('\r\n', '\n');
-const planted = recipe.replace('\nCOPY . .\n', () => `\nCOPY . .\nRUN f=src/app/api/auth/callback/route.ts && grep -q 'const origin = siteOrigin();' $f && sed -i 's/const origin = siteOrigin();/const { origin } = new URL(request.url);/' $f\n`);
+const planted = recipe.replace('\nCOPY . .\n', () => `\nCOPY . .\nRUN f=src/app/api/auth/callback/route.ts && grep -qF 'const origin = siteOrigin(request.url);' $f && sed -i 's/const origin = siteOrigin(request.url);/const { origin } = new URL(request.url);/' $f\n`);
 if (planted === recipe) throw new Error('the plant does not fit the Dockerfile');
 const t0 = Date.now();
 must(['build', '-t', IMAGE, '-f', '-',
@@ -92,12 +92,14 @@ check('sharp makes a JPEG with the library in the image', Number(inside('node', 
 check('the two sample files are in the image', inside('sh', '-c', 'ls data/sample-file/*.pdf | wc -l') === '2');
 
 await line('PROBED', 120_000);
-// A page view is being written (the stub holds its answer 3 s) when Google says stop.
+// An answer is half written, and a page view is being stored (the stub holds
+// it 3 s), when Google says stop.
 const t1 = Date.now();
 must(['stop', '-t', '10', `${ID}-web`]);
 const took = Date.now() - t1;
 const code = must(['inspect', '-f', '{{.State.ExitCode}}', `${ID}-web`]);
 check('told to stop, it finishes the work begun after an answer, then leaves by itself', code === '0' && took > 1500 && took < 9500, `exit ${code} after ${took} ms`);
+await line('ENDED', 15_000);
 console.log(said.split('\n').filter((l) => /^ {2}(OK|FAIL)|^ {8}/.test(l)).join('\n'));
 pass += (said.match(/^ {2}OK /gm) ?? []).length;
 for (const [, name] of said.matchAll(/^ {2}FAIL {2}(.+)$/gm)) failures.push(name);

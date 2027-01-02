@@ -19,7 +19,14 @@ function refuse(res) {
   res.end('Request Entity Too Large');
 }
 
+let stopping = false;
 http.Server.prototype.emit = function (event, req, res) {
+  // Told to stop, Next waits until every connection is closed. One that served
+  // its last answer during the stop would stay open for its full 620 s.
+  if (!stopping && event === 'request') {
+    stopping = true;
+    process.once('SIGTERM', () => setInterval(() => this.closeIdleConnections(), 200).unref());
+  }
   if (event === 'request') {
     if (Number(req.headers['content-length']) > MAX) {
       // Read and dropped, not cut off: a sender still writing would otherwise
@@ -34,10 +41,11 @@ http.Server.prototype.emit = function (event, req, res) {
       req.push = function (chunk, ...rest) {
         if (chunk) seen += chunk.length;
         if (seen > MAX) {
-          req.push = () => false;
+          // The rest is read and dropped. What reads the body is told it broke,
+          // never that this was all of it.
+          req.push = (rest) => { if (rest === null) req.destroy(); return true; };
           refuse(res);
-          res.once('finish', () => req.destroy());
-          return false;
+          return true;
         }
         return push.call(this, chunk, ...rest);
       };

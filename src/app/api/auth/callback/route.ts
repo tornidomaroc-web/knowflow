@@ -51,7 +51,7 @@ export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   // Every redirect below is built on the configured address, never on the one
   // in `request.url` (src/lib/site-origin.ts; scripts/verify-site-origin.mjs).
-  const origin = siteOrigin();
+  const origin = siteOrigin(request.url);
 
   // #132: the language every redirect below opens in. This device's cookie
   // first, then a `locale` the link carries (nothing sends one today; the mail

@@ -79,7 +79,15 @@ jobs:
         run: |
           set -euo pipefail
           url=$(gcloud run services describe web --project="$P" --region="$REGION" --format='value(status.url)')
-          if [ "$STAGE" = temporary ]; then site=$url; else site=$DOMAIN; fi
+          if [ "$STAGE" = temporary ]; then
+            if curl -sI -m 20 "$DOMAIN/robots.txt" | grep -qi '^x-kf-build:'; then
+              echo "::error::tryknowflow.com is served from here: a temporary deploy would send every sign-in to $url. Run it again with the stage production."
+              exit 1
+            fi
+            site=$url
+          else
+            site=$DOMAIN
+          fi
           python3 - "$RUNNER_TEMP/public.env" "$site" > "$RUNNER_TEMP/run.json" <<'PY'
           import json, sys
           env = dict(l.rstrip('\n').split('=', 1) for l in open(sys.argv[1]) if '=' in l)
@@ -131,7 +139,7 @@ jobs:
         run: |
           set -euo pipefail
           for _ in 1 2 3 4 5 6; do
-            live=$(curl -sI -m 20 "$DOMAIN/robots.txt" | tr -d '\r' | sed -n 's/^x-kf-build: //Ip')
+            live=$(curl -sI -m 20 "$DOMAIN/robots.txt" | tr -d '\r' | sed -n 's/^x-kf-build: //Ip' || true)
             if [ "$live" = "$GITHUB_SHA" ]; then break; fi
             sleep 10
           done

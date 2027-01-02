@@ -51,17 +51,19 @@ gcloud services enable run.googleapis.com artifactregistry.googleapis.com secret
   iamcredentials.googleapis.com sts.googleapis.com compute.googleapis.com certificatemanager.googleapis.com billingbudgets.googleapis.com
 
 say "Budget alerts (mail only: nothing here can stop the site)"
-if [ -z "$(gcloud billing budgets list --billing-account="$ACCOUNT" --filter='displayName:knowflow' --format='value(name)')" ]; then
-  CREDIT=300; MONTH=100
-  if [ "$CURRENCY" != USD ]; then
-    read -rp "The credit is shown in $CURRENCY. Type its amount (numbers only): " CREDIT
-    MONTH=$((CREDIT / 3))
-  fi
+BUDGETS=$(again gcloud billing budgets list --billing-account="$ACCOUNT" --format='value(displayName)')
+CREDIT=300
+if [ "$CURRENCY" != USD ] && [ "$(grep -c '^knowflow-' <<< "$BUDGETS")" -lt 2 ]; then
+  read -rp "The credit is shown in $CURRENCY. Type its amount (numbers only): " CREDIT
+fi
+if ! grep -qx knowflow-credit <<< "$BUDGETS"; then
   # The credit pays every bill, so a budget that counts credits stays at zero and never writes.
   again gcloud billing budgets create --billing-account="$ACCOUNT" --display-name=knowflow-credit --budget-amount="$CREDIT" \
     --credit-types-treatment=exclude-all-credits --start-date="$(date +%F)" --end-date="$(date -d '+90 days' +%F)" \
     --threshold-rule=percent=0.25 --threshold-rule=percent=0.5 --threshold-rule=percent=0.75 --threshold-rule=percent=0.9
-  gcloud billing budgets create --billing-account="$ACCOUNT" --display-name=knowflow-month --budget-amount="$MONTH" \
+fi
+if ! grep -qx knowflow-month <<< "$BUDGETS"; then
+  again gcloud billing budgets create --billing-account="$ACCOUNT" --display-name=knowflow-month --budget-amount="$((CREDIT / 3))" \
     --credit-types-treatment=exclude-all-credits --calendar-period=month --threshold-rule=percent=0.5 --threshold-rule=percent=1.0
 fi
 
@@ -90,8 +92,10 @@ again gcloud projects add-iam-policy-binding "$P" --role=roles/run.developer --m
 gcloud artifacts repositories add-iam-policy-binding web --location=$REGION --role=roles/artifactregistry.writer --member="serviceAccount:$DEPLOY" >/dev/null
 
 say "The values (from Vercel: Settings, Environment Variables, Production). Nothing you type is shown or kept in this window."
+has() { there gcloud secrets versions describe latest --secret="$1"; }
 keep() { # the value on standard input
-  gcloud secrets create "$1" --replication-policy=user-managed --locations=$REGION --data-file=- >/dev/null
+  there gcloud secrets describe "$1" || gcloud secrets create "$1" --replication-policy=user-managed --locations=$REGION </dev/null >/dev/null
+  gcloud secrets versions add "$1" --data-file=- >/dev/null
 }
 may_read() { # name, who
   again gcloud secrets add-iam-policy-binding "$1" --role=roles/secretmanager.secretAccessor --member="serviceAccount:$2" >/dev/null
@@ -108,7 +112,7 @@ ask() { # name; sets VALUE. A private key is several lines and ends with its own
   VALUE=${VALUE%$'\r'}
   echo " (${#VALUE} characters)"
 }
-if ! there gcloud secrets describe web-public-env; then
+if ! has web-public-env; then
   ALL=
   for n in "${PUBLIC_VALUES[@]}"; do
     while ask "${n%\?}"; do
@@ -121,7 +125,7 @@ if ! there gcloud secrets describe web-public-env; then
 fi
 may_read web-public-env "$DEPLOY"
 for n in "${SECRETS[@]}"; do
-  if ! there gcloud secrets describe "$n"; then
+  if ! has "$n"; then
     VALUE=; while [ -z "$VALUE" ]; do ask "$n"; done
     printf '%s' "$VALUE" | keep "$n"
   fi
@@ -138,10 +142,8 @@ gcloud logging sinks describe _Default --format='value(exclusions.name)' | grep 
 
 say "The address and its certificate"
 there gcloud certificate-manager dns-authorizations describe kf-dns || again gcloud certificate-manager dns-authorizations create kf-dns --domain=$DOMAIN --type=PER_PROJECT_RECORD
-there gcloud certificate-manager certificates describe kf-cert || gcloud certificate-manager certificates create kf-cert --domains="$DOMAIN,*.$DOMAIN" --dns-authorizations=kf-dns
-there gcloud certificate-manager maps describe kf-certs || gcloud certificate-manager maps create kf-certs
-there gcloud certificate-manager maps entries describe kf-apex --map=kf-certs || gcloud certificate-manager maps entries create kf-apex --map=kf-certs --certificates=kf-cert --hostname=$DOMAIN
-there gcloud certificate-manager maps entries describe kf-www --map=kf-certs || gcloud certificate-manager maps entries create kf-www --map=kf-certs --certificates=kf-cert --hostname=www.$DOMAIN
+PROOF=$(gcloud certificate-manager dns-authorizations describe kf-dns --format='value(dnsResourceRecord.name)')
+WANT=$(gcloud certificate-manager dns-authorizations describe kf-dns --format='value(dnsResourceRecord.data)')
 g() { gcloud compute "$@" --global; }
 there g addresses describe kf-ip || again g addresses create kf-ip --network-tier=PREMIUM --ip-version=IPV4
 there gcloud compute network-endpoint-groups describe kf-neg --region=$REGION || gcloud compute network-endpoint-groups create kf-neg --region=$REGION --network-endpoint-type=serverless --cloud-run-service=web
@@ -164,13 +166,22 @@ name: kf-http
 defaultUrlRedirect: {httpsRedirect: true, redirectResponseCode: PERMANENT_REDIRECT, stripQuery: false}
 Y
 for m in https http; do there g url-maps describe kf-$m || g url-maps import kf-$m --source="$MAPS/$m.yaml" --quiet; done
-there g target-https-proxies describe kf-https || g target-https-proxies create kf-https --url-map=kf-https --certificate-map=kf-certs
 there g target-http-proxies describe kf-http || g target-http-proxies create kf-http --url-map=kf-http
-there g forwarding-rules describe kf-443 || g forwarding-rules create kf-443 --load-balancing-scheme=EXTERNAL_MANAGED --network-tier=PREMIUM --address=kf-ip --target-https-proxy=kf-https --ports=443
 there g forwarding-rules describe kf-80 || g forwarding-rules create kf-80 --load-balancing-scheme=EXTERNAL_MANAGED --network-tier=PREMIUM --address=kf-ip --target-http-proxy=kf-http --ports=80
+# Google does not ask again for a certificate it gave up on, so it is asked only
+# once its record can be read by everyone.
+CERT='not asked for yet: enter the DNS record below, wait 10 minutes, run this again'
+if curl -s -m 20 "https://dns.google/resolve?type=CNAME&name=$PROOF" | grep -qiF "${WANT%.}"; then
+there gcloud certificate-manager certificates describe kf-cert || gcloud certificate-manager certificates create kf-cert --domains="$DOMAIN,*.$DOMAIN" --dns-authorizations=kf-dns
+there gcloud certificate-manager maps describe kf-certs || gcloud certificate-manager maps create kf-certs
+there gcloud certificate-manager maps entries describe kf-apex --map=kf-certs || gcloud certificate-manager maps entries create kf-apex --map=kf-certs --certificates=kf-cert --hostname=$DOMAIN
+there gcloud certificate-manager maps entries describe kf-www --map=kf-certs || gcloud certificate-manager maps entries create kf-www --map=kf-certs --certificates=kf-cert --hostname=www.$DOMAIN
+there g target-https-proxies describe kf-https || g target-https-proxies create kf-https --url-map=kf-https --certificate-map=kf-certs
+there g forwarding-rules describe kf-443 || g forwarding-rules create kf-443 --load-balancing-scheme=EXTERNAL_MANAGED --network-tier=PREMIUM --address=kf-ip --target-https-proxy=kf-https --ports=443
+CERT=$(gcloud certificate-manager certificates describe kf-cert --format='value(managed.state)')
+fi
 
 IP=$(g addresses describe kf-ip --format='value(address)')
-CERT=$(gcloud certificate-manager certificates describe kf-cert --format='value(managed.state)')
 # Through Google's address, before any name points there: must be our callback, going to our own login page.
 SEEN=$(curl -s -o /dev/null -m 20 -w '%{http_code} %{redirect_url}' --resolve "$DOMAIN:443:$IP" "https://$DOMAIN/api/auth/callback?error=access_denied" || true)
 say "DONE. Copy these"
@@ -179,5 +190,5 @@ echo "GitHub variable  GCP_PROJECT_NUMBER  $N"
 gcloud certificate-manager dns-authorizations describe kf-dns --format='value[separator="  "](dnsResourceRecord.type,dnsResourceRecord.name,dnsResourceRecord.data)' | sed 's/^/DNS record       /'
 echo "DNS address      A  $DOMAIN and www  $IP   (only on the day of the switch)"
 echo "Temporary site   $(gcloud run services describe web --region=$REGION --format='value(status.url)')"
-echo "Certificate      $CERT   (ACTIVE is needed for the switch)"
+echo "Certificate      $CERT   (ACTIVE is needed for the switch; FAILED: stop and ask Claude)"
 if [ "$CERT" = ACTIVE ] && [ "$SEEN" = "307 https://$DOMAIN/login" ]; then echo "READY TO SWITCH  yes"; else echo "READY TO SWITCH  no   (certificate $CERT; the callback answered: $SEEN)"; fi

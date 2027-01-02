@@ -27,7 +27,7 @@ const CALLBACK = resolvePath(ROOT, 'src/app/api/auth/callback/route.ts');
 
 if (process.argv.includes('--plant')) {
   const was = readFileSync(CALLBACK, 'utf8');
-  const fixed = 'const origin = siteOrigin();';
+  const fixed = 'const origin = siteOrigin(request.url);';
   if (was.split(fixed).length !== 2) { console.error('the plant does not fit the callback'); process.exit(1); }
   let run;
   try {
@@ -40,7 +40,7 @@ if (process.argv.includes('--plant')) {
   process.exit(red ? 0 : 1);
 }
 
-for (const k of ['SITE_ORIGIN', 'NEXT_PUBLIC_SITE_URL', 'VERCEL_ENV', 'VERCEL_URL']) delete process.env[k];
+for (const k of ['SITE_ORIGIN', 'NEXT_PUBLIC_SITE_URL', 'VERCEL_ENV', 'VERCEL_URL', 'VERCEL_BRANCH_URL']) delete process.env[k];
 installTsxHooks(ROOT, {
   'next/server': `export * from 'next/server.js';`,
   '@/lib/supabase/route': `
@@ -62,9 +62,15 @@ for (const [env, want, why] of [
   [{ VERCEL_ENV: 'production', VERCEL_URL: 'knowflow-abc.vercel.app' }, LIVE, 'Vercel production keeps the domain'],
   [{ VERCEL_ENV: 'preview', VERCEL_URL: 'knowflow-abc.vercel.app' }, 'https://knowflow-abc.vercel.app', 'a Vercel preview stays on itself'],
   [{ VERCEL_ENV: 'production', SITE_ORIGIN: 'https://web-1.example.run.app/' }, 'https://web-1.example.run.app', 'the temporary address, its slash dropped'],
-]) check(siteOrigin(env) === want, `siteOrigin, ${why}: ${siteOrigin(env)}, want ${want}`);
+]) check(siteOrigin('https://0.0.0.0:8080/x', env) === want, `siteOrigin, ${why}: ${siteOrigin('https://0.0.0.0:8080/x', env)}, want ${want}`);
+{
+  const env = { VERCEL_ENV: 'preview', VERCEL_URL: 'knowflow-abc.vercel.app', VERCEL_BRANCH_URL: 'knowflow-git-b.vercel.app' };
+  check(siteOrigin('https://knowflow-git-b.vercel.app/x', env) === 'https://knowflow-git-b.vercel.app', 'siteOrigin: a preview asked at its branch address stays there');
+  check(siteOrigin('https://evil.example/x', env) === 'https://knowflow-abc.vercel.app', 'siteOrigin: a preview never follows a third address');
+  check(siteOrigin('https://knowflow-git-b.vercel.app/x', { ...env, VERCEL_ENV: 'production' }) === LIVE, 'siteOrigin: production never follows the branch address');
+}
 let threw = false;
-try { siteOrigin({ SITE_ORIGIN: 'tryknowflow' }); } catch { threw = true; }
+try { siteOrigin(undefined, { SITE_ORIGIN: 'tryknowflow' }); } catch { threw = true; }
 check(threw, 'siteOrigin: a malformed SITE_ORIGIN throws');
 
 // ── 2. Every arm of the callback.

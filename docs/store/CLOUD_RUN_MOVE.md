@@ -36,7 +36,7 @@ Three things to know before starting:
 
 At this rate the credit would last 103 days, so the 90 days end first. Above **3.33 USD a day** the credit ends before day 90: a second copy running all day adds 2.28. The alerts write at 25, 50, 75 and 90% of the credit, and at 50 and 100% of 100 USD in a month. They only send mail.
 
-## Your actions, in order: 23
+## Your actions, in order: 24
 
 ### A. Google (Tuesday 2027-01-05, about 40 minutes): 8
 
@@ -55,33 +55,34 @@ At this rate the credit would last 103 days, so the 90 days end first. Above **3
 7. In GitHub, Actions, **cloud-run-deploy**, Run workflow, stage **temporary**. About 6 minutes.
 8. Open the temporary address on the phone and try: Google sign-in, one question, one photo. Do not create an account with email and do not buy there: both are tied to the real address. **It is the real database.**
 
-### B. The names (from Wednesday 2027-01-06): 5
+### B. The names (from Wednesday 2027-01-06): 6
 
 Vercel holds the DNS records, and nobody says what happens to them when its trial ends. So they move first, with the site still on Vercel.
 
-9. In Name.com, without changing the nameservers yet, enter every record Vercel shows (Domains, `tryknowflow.com`, DNS Records). Compare with the list below.
-10. Enter the record the setup printed (`CNAME _acme-challenge_…`) in Name.com **and** in Vercel. It proves the domain to Google, so the certificate is ready before the switch. Keep it for ever.
-11. In Name.com set the nameservers back to Name.com's own. Students notice nothing: both places answer the same.
-12. Wait 48 hours. Any DNS change in that time must be made in both places.
-13. Send a mail to the support address and ask for a password reset mail. Both must arrive.
+9. In Name.com, without changing the nameservers yet, enter every record Vercel shows except CAA (Domains, `tryknowflow.com`, DNS Records). Compare with the list below.
+10. Enter the record the setup printed (`CNAME _acme-challenge_…`) in Name.com **and** in Vercel. It proves the domain to Google. Keep it for ever.
+11. Ten minutes later run the setup once more. Now it asks Google for the certificate, which takes up to an hour.
+12. In Name.com set the nameservers back to Name.com's own. Students notice nothing: both places answer the same.
+13. Wait 48 hours. Any DNS change in that time must be made in both places.
+14. Send a mail to the support address and ask for a password reset mail. Both must arrive.
 
 ### C. The switch (Monday 2027-01-11, a quiet hour): 7
 
-14. Merge the `/privacy` line that names Google (its own pull request, after you approve the words).
-15. Run **cloud-run-deploy** again, stage **production**. Sign-in now returns to tryknowflow.com. It announces nothing yet, because the domain is still on Vercel.
-16. In Cloud Shell run the setup once more. Its last line must be `READY TO SWITCH  yes`. If not, stop here.
-17. In Name.com change the two A records (`tryknowflow.com` and `www`) to the printed address, TTL 300.
-18. After 30 minutes, in the app and on the web: sign in, ask, take a photo, open Settings.
-19. Run **cloud-run-deploy** once more, stage **production**. Now it announces the deployment and starts the signed-in run, which must be green.
-20. In Supabase delete the address of step 6.
+15. Merge the `/privacy` lines about Google and Vercel (their own pull request, after you approve the words).
+16. Run **cloud-run-deploy** again, stage **production**. Sign-in now returns to tryknowflow.com. It announces nothing yet, because the domain is still on Vercel.
+17. In Cloud Shell run the setup once more. Its last line must be `READY TO SWITCH  yes`. If not, stop here.
+18. In Name.com change the two A records (`tryknowflow.com` and `www`) to the printed address, TTL 300.
+19. After 30 minutes, in the app and on the web: sign in, ask, take a photo, open Settings.
+20. Run **cloud-run-deploy** once more, stage **production**. Now it announces the deployment and starts the signed-in run, which must be green.
+21. In Supabase delete the address of step 6.
 
 ### D. The day after: 3
 
-21. In Vercel, project Settings, Git, **Disconnect**. Otherwise each merge still announces a Vercel deployment that no student sees. The last Vercel copy keeps running.
-22. In Paddle (Notifications) and App Store Connect, look that deliveries after the switch say success. Nothing is changed there.
-23. In Google Cloud, Billing, read the days left and the use per day, and compare with the table above.
+22. In Vercel, project Settings, Git, **Disconnect**. Otherwise each merge still announces a Vercel deployment that no student sees. The last Vercel copy keeps running.
+23. In Paddle (Notifications) and App Store Connect, look that deliveries after the switch say success. Nothing is changed there.
+24. In Google Cloud, Billing, read the days left and the use per day, and compare with the table above.
 
-**From then on a merge does not reach students by itself.** After each merge, run **cloud-run-deploy**, stage **production**.
+**From then on a merge does not reach students by itself.** After each merge, run **cloud-run-deploy**, stage **production**. The other stage is refused once the domain is here.
 
 ## The values the setup asks for (names only)
 
@@ -94,17 +95,17 @@ They are kept in Google Secret Manager. None is stored in GitHub. To change a se
 
 ## Addresses allowed elsewhere
 
-- **Supabase:** one added (step 6), one deleted (step 20). The Site URL stays.
+- **Supabase:** one added (step 6), one deleted (step 21). The Site URL stays.
 - **Turnstile:** none. `tryknowflow.com` is allowed already, and no sign-up is tried on the temporary address.
 - **Google and Apple sign-in, Paddle, App Store notifications, universal links:** none. All point at `tryknowflow.com` or at Supabase.
 
-## The DNS records at Name.com: 16
+## The DNS records at Name.com: 13
 
 Read from public DNS on 2027-01-02. Public DNS cannot show a name nobody asks for, so **Vercel's page decides** if it has more.
 
 | Name | Records |
 |---|---|
-| `tryknowflow.com` | A 1 (Vercel's Domains page gives the value), MX 2 (improvmx), TXT 2 (brevo-code, SPF), CAA 3 (letsencrypt.org, sectigo.com, pki.goog) |
+| `tryknowflow.com` | A 1 (Vercel's Domains page gives the value), MX 2 (improvmx), TXT 2 (brevo-code, SPF) |
 | `www` | A 1, the same value |
 | `_dmarc` | TXT 1 |
 | `resend._domainkey` | TXT 1 |
@@ -112,11 +113,11 @@ Read from public DNS on 2027-01-02. Public DNS cannot show a name nobody asks fo
 | `send` | MX 1, TXT 1 |
 | `_acme-challenge_…` | CNAME 1 (new, from the setup) |
 
-`pki.goog` must be among the CAA records, or Google may not make the certificate. The domain itself must be renewed by **2027-04-12**.
+Vercel also shows 3 CAA records. Leave them out: Name.com is reported not to hold that kind, and with none any authority, Google's included, may make the certificate. The domain itself must be renewed by **2027-04-12**.
 
 ## Going back
 
-- **A bad deploy.** The copy that fails its test never gets a visitor. If a fault shows later, the run's summary holds one command that returns the visitors to the copy before it. It takes seconds.
+- **A bad deploy.** The copy that fails its test never gets a visitor. If a fault shows later, the run's summary holds one command that returns the visitors to the copy before it. It takes seconds. Then mark the bad deployment inactive with the command below; its number is in the same summary.
 - **The switch went wrong.** In Name.com put Vercel's value back in the two A records. Most students are back within 5 to 10 minutes. This works as long as Vercel serves: until the trial's end (2027-01-18 at the latest), and after that only if the Hobby quota is not used up. If Git was disconnected, connect it again. Then mark the Google deployment inactive, or the monitor reads the wrong commit:
 
   ```bash
