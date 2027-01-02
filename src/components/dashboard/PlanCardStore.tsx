@@ -37,7 +37,7 @@ export function StoreOffer({ children }: { children: ReactNode }) {
 /** "See Pro": the paywall inside the app, never a web purchase page (3.1.1). */
 export function SeeProLink({ locale, className, children }: { locale: string; className?: string; children: ReactNode }) {
   return (
-    <OfferLink place="settings" href={paywallHref(locale)} onClick={() => noteIapSource('settings')} data-kf-plan-action="" className={className}>
+    <OfferLink place="settings" href={paywallHref(locale)} prefetch={false} onClick={() => noteIapSource('settings')} data-kf-plan-action="" className={className}>
       {children}
     </OfferLink>
   );

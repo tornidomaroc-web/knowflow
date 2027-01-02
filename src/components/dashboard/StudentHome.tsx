@@ -285,6 +285,7 @@ export function StudentHome({
             <li key={step.key}>
               <Link
                 href={step.href}
+                prefetch={step.key === 'subject' ? false : undefined}
                 className="kf-tile pressable liftable group flex h-full items-center gap-3 p-4 sm:flex-col sm:items-start"
               >
                 <span className={`kf-chip inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${step.done ? 'bg-accent-subtle' : tile}`}>
@@ -388,7 +389,7 @@ export function StudentHome({
             to 140 px card), and the two-up keeps the streak and New subject.
             design-c check 36 asserts it. ── */}
         {mistakes && (
-          <Link href={mistakes.href} data-kf-mistakes-card="" className="kf-card pressable rise rise-2 flex min-w-0 flex-col p-4">
+          <Link href={mistakes.href} prefetch={false} data-kf-mistakes-card="" className="kf-card pressable rise rise-2 flex min-w-0 flex-col p-4">
             <span data-kf-mistakes-icon className="flex h-[3.25rem] w-14 items-end"><ClayQuiz width={52} height={52} /></span>
             <p data-kf-mistakes-title className="mt-2 flex min-h-[1.625rem] flex-wrap items-center gap-2 text-[1.0625rem] font-extrabold leading-6 text-foreground">
               {mistakes.title}
@@ -423,7 +424,7 @@ export function StudentHome({
             </p>
             <p data-kf-twoup-line className="mt-1 min-h-[2.25rem] text-[0.8125rem] font-medium leading-[1.125rem] text-[color:var(--clay-streak-muted)]">{lit ? labels.streakLit : labels.streakUnlit}</p>
           </div>
-          <Link href={newSubjectHref} data-kf-twoup className="kf-card pressable row-span-3 grid min-w-0 grid-rows-subgrid p-4">
+          <Link href={newSubjectHref} prefetch={false} data-kf-twoup className="kf-card pressable row-span-3 grid min-w-0 grid-rows-subgrid p-4">
             <span data-kf-twoup-icon className="flex h-[3.25rem] w-14 items-end"><ClayNewSubject /></span>
             <p data-kf-twoup-title className="mt-2 flex min-h-[1.625rem] items-center self-start text-[1.0625rem] font-extrabold leading-6 text-foreground">{labels.newSubject}</p>
             <p data-kf-twoup-line className="mt-1 min-h-[2.25rem] text-[0.8125rem] font-medium leading-[1.125rem] text-muted-foreground">{labels.newSubjectDesc}</p>
@@ -520,7 +521,7 @@ export function StudentHome({
               <Link href={subjectsHref} className="kf-all-link inline-flex min-h-[2.75rem] items-center text-sm font-semibold underline underline-offset-4">
                 {labels.allSubjects}
               </Link>
-              <Link href={newSubjectHref} className="kf-pill pressable inline-flex items-center gap-1.5 rounded-full px-3.5 text-sm font-bold text-foreground">
+              <Link href={newSubjectHref} prefetch={false} className="kf-pill pressable inline-flex items-center gap-1.5 rounded-full px-3.5 text-sm font-bold text-foreground">
                 <ClayPlus />
                 {labels.newSubject}
               </Link>

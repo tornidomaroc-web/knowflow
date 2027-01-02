@@ -61,22 +61,19 @@ export default async function DashboardPage({
   //
   // THE FOUR ADDED READS RIDE IN THE SAME Promise.all, so the screen gained data
   // without gaining a waterfall. Each is scoped by RLS to the caller.
+  //
+  // THE THREE TOTALS COME WITH THE LISTS (`count: 'exact'` counts every row of the
+  // same filter, whatever the limit), not from three requests of their own.
   const [
-    { count: kbCount },
-    { count: docsCount },
-    { count: convosCount },
     streak,
     entitlement,
     usageRow,
     subjectRows,
     materialRows,
     sampleDocs,
-    { data: recentActivity },
+    { data: recentActivity, count: convosCount },
     dueMistakes,
   ] = await Promise.all([
-    supabase.from('knowledge_bases').select('*', { count: 'exact', head: true }),
-    supabase.from('documents').select('*', { count: 'exact', head: true }),
-    supabase.from('conversations').select('*', { count: 'exact', head: true }),
     getCurrentStreak(supabase, user.id, timeZone),
     // Fail SOFT, and free is the safe direction to fail in: a Pro user briefly
     // shown free ceilings is a cosmetic wrong number, whereas a free user shown
@@ -93,7 +90,7 @@ export default async function DashboardPage({
       .eq('day', new Date().toISOString().slice(0, 10))
       .maybeSingle(),
     // Subject settings PR 2: the chosen icon rides in the same read.
-    supabase.from('knowledge_bases').select('id, name, icon').order('created_at', { ascending: false }).limit(6),
+    supabase.from('knowledge_bases').select('id, name, icon', { count: 'exact' }).order('created_at', { ascending: false }).limit(6),
     // Per-subject progress = materials that HAVE a summary. `summary_generated_at`
     // is written in the same update as `summary` (api/summarize/route.ts:200-205),
     // so its presence is the cheap test; selecting `summary` itself would drag the
@@ -101,14 +98,14 @@ export default async function DashboardPage({
     // #129: every row, with what `hasNoText` reads, so one pass gives the
     // "files" stat (answerable files) and the progress base (failed and
     // no-text files left out). `buildHomeProgress` in home-props does both.
-    supabase.from('documents').select('id, kb_id, status, chunk_count, embedding_status, summary_generated_at, created_at'),
+    supabase.from('documents').select('id, kb_id, status, chunk_count, embedding_status, summary_generated_at, created_at', { count: 'exact' }),
     // The sample file (audit cause 9), a separate tolerant read (sample-file-server.ts).
     sampleDocuments(supabase),
     // Perf: the recent conversations need nothing from the reads above, so
     // they ride in the same Promise.all instead of a round trip of their own.
     supabase
       .from('conversations')
-      .select('id, created_at, platform, knowledge_bases(name)')
+      .select('id, created_at, platform, knowledge_bases(name)', { count: 'exact' })
       .order('created_at', { ascending: false })
       .limit(20),
     // G3 PR 2: how many past mistakes are due today, in the same zone and by the
@@ -117,6 +114,8 @@ export default async function DashboardPage({
     countDueMistakes(supabase, user.id, timeZone),
   ])
   logPageTiming('home', timing)
+  const kbCount = subjectRows.count
+  const docsCount = materialRows.count
 
   const isPro = entitlement.tier === 'pro'
   const structural = isPro ? PRO_LIMITS : FREE_LIMITS

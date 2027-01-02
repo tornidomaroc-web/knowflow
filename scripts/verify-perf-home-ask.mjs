@@ -17,11 +17,13 @@
 //         nothing reaches the model, and the counter is touched exactly as on
 //         main (not for consent/material/allowance).
 //   B. The home page (the real page.tsx, transpiled): the auth check resolves
-//      before any read starts; all eleven reads (the recent conversations
+//      before any read starts; all eight reads (the recent conversations
 //      included) start before the first resolves; without a user it redirects
 //      having read nothing. (Ten until G3 PR 2, which added the due-mistakes
 //      count and moved the streak from the current_streak RPC to a read of
-//      study_events bucketed in Node: one more read, still no round trip.)
+//      study_events bucketed in Node: one more read, still no round trip. Eleven until 2027-01-02, when the
+//      three totals came with the lists they count: three requests fewer.) A
+//      new subject, file, conversation or Pro shows on the very next render.
 //   C. The source: the layout and the home page take the user and the
 //      entitlement from request-user.ts, which wraps them in React's cache().
 //
@@ -51,6 +53,8 @@ const S = {
   spent: 0,
   usage: 0,
   convos: 0,
+  total: 2,
+  tier: 'free',
 };
 globalThis.__perf = S;
 
@@ -76,18 +80,18 @@ function label(table, calls) {
   if (table === 'documents' && calls.some((c) => c[0] === 'eq' && c[1][0] === 'status')) return 'documents:ready';
   return table + ':' + cols;
 }
-function result(name) {
+function result(name, counted = false) {
   if (name === 'documents:ready') return { data: S().material ? [{ status: 'ready', chunk_count: 4, embedding_status: 'ready' }] : [], error: null };
   if (name === 'conversations:count:own-month') return { data: null, count: S().convos, error: null };
   if (name.endsWith(':count')) return { data: null, count: 2, error: null };
   if (name === 'conversations:insert') return { data: { id: 'conv-new' }, error: null };
-  return { data: [], error: null };
+  return { data: [], count: counted ? S().total : null, error: null };
 }
 function chain(table) {
   const calls = [];
   const c = new Proxy({}, {
     get(_t, prop) {
-      if (prop === 'then') return (res, rej) => { const n = label(table, calls); return op(n, result(n)).then(res, rej); };
+      if (prop === 'then') return (res, rej) => { const n = label(table, calls); return op(n, result(n, calls.some((c) => c[0] === 'select' && c[1][1]?.count === 'exact'))).then(res, rej); };
       if (prop === 'single' || prop === 'maybeSingle') return () => { const n = label(table, calls); return op(n, n === 'usage_counters:query_count' ? { data: { query_count: 1 }, error: null } : result(n)); };
       return (...args) => { calls.push([prop, args]); return c; };
     },
@@ -118,7 +122,7 @@ export function createClient() {
 
 const ENTITLEMENT_STUB = `
 import { op } from ${JSON.stringify('data:text/javascript,' + encodeURIComponent(OP))};
-export function getEntitlement() { return op('entitlement', { tier: 'free', adsEnabled: true, expiresAt: null }); }`;
+export function getEntitlement() { return op('entitlement', { tier: globalThis.__perf.tier, adsEnabled: true, expiresAt: null }); }`;
 
 const INGESTION_STUB = `
 import { op } from ${JSON.stringify('data:text/javascript,' + encodeURIComponent(OP))};
@@ -198,6 +202,8 @@ function reset(o = {}) {
   S.material = o.material ?? true;
   S.spent = o.spent ?? 0;
   S.usage = o.usage ?? 0;
+  S.total = o.total ?? 2;
+  S.tier = o.tier ?? 'free';
   S.convos = o.convos ?? 0;
 }
 
@@ -278,13 +284,29 @@ if (DashboardPage) {
   try { el = await DashboardPage({ params: Promise.resolve({ locale: 'en' }) }); } finally { console.log = realLog; }
   check('the page returns its tree', !!el);
   const reads = S.events.filter((e) => e[0] === 'start' && e[1] !== 'getUser').map((e) => e[1]);
-  check('B the home makes eleven reads (G3 PR 2: + the due-mistakes count)', reads.length === 11, reads.join(', '));
+  check('B the home makes eight reads: the three totals come with their lists', reads.length === 8 && !reads.some((r) => r.endsWith(':count')), reads.join(', '));
   const authEnd = idx('end', 'getUser');
   const firstRead = S.events.findIndex((e) => e[0] === 'start' && e[1] !== 'getUser');
   check('B the auth check resolves before any read starts', authEnd >= 0 && authEnd < firstRead, timeline());
   const fe = S.events.findIndex((e) => e[0] === 'end' && e[1] !== 'getUser');
   const lastStart = S.events.reduce((m, e, i) => (e[0] === 'start' ? i : m), -1);
-  check('B all eleven reads (the recent conversations and the due-mistakes count included) start before the first resolves', lastStart < fe, timeline());
+  check('B all eight reads (the recent conversations and the due-mistakes count included) start before the first resolves', lastStart < fe, timeline());
+
+  // Nothing is kept between two renders: what was written after one is in the next.
+  const home = async () => {
+    console.log = () => {};
+    try {
+      const tree = await DashboardPage({ params: Promise.resolve({ locale: 'en' }) });
+      const p = [tree.props.children].flat().map((c) => c?.props ?? {}).find((q) => 'subjectsUsed' in q);
+      return [p.subjectsUsed, p.stats[0].value, p.stats[2].value, p.isPro, p.onboarding.map((s) => s.done).join()].join(' ');
+    } finally { console.log = realLog; }
+  };
+  reset({ total: 0 });
+  const empty = await home();
+  Object.assign(S, { total: 3, tier: 'pro' });
+  const written = await home();
+  check('B an empty account reads 0 everywhere', empty === '0 0 0 false false,false,false', empty);
+  check('B a subject, a file, a conversation and Pro written after that are in the next render', written === '3 3 3 true true,true,true', written);
 
   reset({ user: false });
   let redirected = false;

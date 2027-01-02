@@ -77,7 +77,7 @@ export function SubjectsList({ subjects, newHref, locale, labels }: SubjectsList
             <h1 className="kf-title text-2xl font-bold text-foreground md:text-3xl">{labels.title}</h1>
             <p className="mt-1 text-sm text-muted-foreground">{labels.subtitle}</p>
           </div>
-          <Link href={newHref} className="kf-pill pressable inline-flex items-center gap-1.5 rounded-full px-4 text-sm font-bold text-foreground">
+          <Link href={newHref} prefetch={false} className="kf-pill pressable inline-flex items-center gap-1.5 rounded-full px-4 text-sm font-bold text-foreground">
             <ClayPlus />
             {labels.newSubject}
           </Link>
@@ -88,7 +88,7 @@ export function SubjectsList({ subjects, newHref, locale, labels }: SubjectsList
             <ClayEmptyShelf title={labels.emptyTitle} />
             <h2 className="mt-3 text-lg font-extrabold text-foreground">{labels.emptyTitle}</h2>
             <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">{labels.emptyPrompt}</p>
-            <Link href={newHref} className={cn(buttonVariants({ variant: 'primary' }), 'mt-6 rounded-full px-6 font-bold')}>
+            <Link href={newHref} prefetch={false} className={cn(buttonVariants({ variant: 'primary' }), 'mt-6 rounded-full px-6 font-bold')}>
               <ClayPlus />
               {labels.newSubject}
             </Link>

@@ -83,7 +83,7 @@ if (has('src/lib/subject-create.ts')) {
   const src = read('src/app/[locale]/dashboard/(home)/page.tsx');
   check(/newestSubjectId:\s*subjectRows\.data\?\.\[0\]\?\.id/.test(src), 'dashboard/page.tsx: buildOnboarding must get newestSubjectId from subjectRows (ordered newest first)');
   // Widened on purpose by subject settings PR 2: the same read now carries the chosen icon.
-  check(/from\('knowledge_bases'\)\.select\('id, name, icon'\)\.order\('created_at', \{ ascending: false \}\)/.test(src), 'dashboard/page.tsx: subjectRows must stay ordered newest first (and read the icon)');
+  check(/from\('knowledge_bases'\)\.select\('id, name, icon', \{ count: 'exact' \}\)\.order\('created_at', \{ ascending: false \}\)/.test(src), 'dashboard/page.tsx: subjectRows must stay ordered newest first (and read the icon)');
 }
 
 if (failures.length) {
