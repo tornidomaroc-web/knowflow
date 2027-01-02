@@ -258,6 +258,7 @@ console.log('\nE. The auth callback');
   const { NextRequest } = await import('next/server.js');
   const { GET } = await load('src/app/api/auth/callback/route.ts');
   const keep = [console.log, console.error];
+  process.env.SITE_ORIGIN = 'https://kf.test'; // the callback answers at the configured address (src/lib/site-origin.ts)
   const APP = 'Mozilla/5.0 (iPhone) Mobile/15E148 KnowFlowApp/2';
   const ok = (meta, more = {}) => ({ data: { user: { id: 'u1', identities: [], created_at: '2026-09-01T00:00:00Z', user_metadata: meta, ...more } }, error: null });
   const REFUSED = { data: {}, error: { name: 'AuthApiError', message: 'invalid', status: 403 } };

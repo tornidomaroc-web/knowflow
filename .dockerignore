@@ -1,0 +1,15 @@
+# The image is built from what the app needs and nothing else: no .env file, no
+# git history, no native project, no document can reach a layer.
+*
+!data/sample-file
+!scripts/cloud-run/body-limit.cjs
+!src
+!supabase/database.types.ts
+!next-env.d.ts
+!next.config.ts
+!package.json
+!package-lock.json
+!postcss.config.js
+!tailwind.config.ts
+!tsconfig.json
+**/.env*

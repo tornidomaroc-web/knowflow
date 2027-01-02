@@ -99,12 +99,15 @@ const CAM = dict('en').dashboard.upload.camera;
 
 // --- the two rules, as they are ---------------------------------------------------------------
 {
-  const { refusalSentence, withUnanswered, ANSWERING_MS } = await import(pathToFileURL(resolvePath(ROOT, 'src/lib/ask-failure.ts')).href);
+  const { refusalSentence, markRefusal, withUnanswered, ANSWERING_MS } = await import(pathToFileURL(resolvePath(ROOT, 'src/lib/ask-failure.ts')).href);
   const h = (o) => new Headers(o);
   check('rule: our sentence is drawn; JSON, the host\'s page, HTML and an empty body are not',
-    refusalSentence(h({ 'content-type': 'text/plain;charset=UTF-8' }), ' Limit. ') === 'Limit.' &&
-    [[{ 'content-type': 'application/json' }, '{"error":"x"}'], [{ 'content-type': 'text/plain', 'x-vercel-error': 'FUNCTION_INVOCATION_TIMEOUT' }, 'An error occurred'], [{ 'content-type': 'text/html' }, '<p>'], [{}, 'x'], [{ 'content-type': 'text/plain' }, '  ']]
+    refusalSentence(h({ 'content-type': 'text/plain;charset=UTF-8', 'x-kf-said': '1' }), ' Limit. ') === 'Limit.' &&
+    [[{ 'content-type': 'application/json' }, '{"error":"x"}'], [{ 'content-type': 'text/plain', 'x-vercel-error': 'FUNCTION_INVOCATION_TIMEOUT' }, 'An error occurred'], [{ 'content-type': 'text/plain' }, 'upstream request timeout'], [{ 'content-type': 'text/html' }, '<p>'], [{}, 'x'], [{ 'content-type': 'text/plain', 'x-kf-said': '1' }, '  ']]
       .every(([a, b]) => refusalSentence(h(a), b) === null));
+  const marked = (status, type) => markRefusal(new Response('x', { status, headers: { 'content-type': type } })).headers.get('x-kf-said');
+  check('rule: the route marks its text/plain refusals, and neither its faults nor its answers',
+    marked(429, 'text/plain') === '1' && marked(403, 'text/plain') === '1' && marked(500, 'application/json') === null && marked(200, 'text/plain') === null);
   const now = Date.UTC(2026, 11, 22);
   const at = (ms) => new Date(now - ms).toISOString();
   const q = (c, ms) => ({ role: 'user', content: c, created_at: at(ms) });
@@ -349,6 +352,11 @@ const SCENARIOS = {
     const b = await bubbles(s);
     return [b.at(-1)[1] === LINE.en, b];
   }, { host: [504, { 'content-type': 'text/plain; charset=utf-8', 'x-vercel-error': 'FUNCTION_INVOCATION_TIMEOUT' }, 'An error occurred with your deployment\n\nFUNCTION_INVOCATION_TIMEOUT\n\ndub1::x'] }],
+  'host-fault-plain': ['  the same from a host that marks nothing (Google)', async (s) => {
+    await go(s, '/agent'); await ask(s);
+    const b = await bubbles(s);
+    return [b.at(-1)[1] === LINE.en, b];
+  }, { host: [504, { 'content-type': 'text/plain' }, 'upstream request timeout'] }],
   signedout: ['the session is over: told to sign in again', async (s) => {
     await go(s, '/agent'); await ask(s);
     const b = await bubbles(s);

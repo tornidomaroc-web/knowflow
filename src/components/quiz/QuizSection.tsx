@@ -96,8 +96,7 @@ export function QuizSection({ doc, previewEmpty = false }: { doc: QuizDoc; previ
     if (status === 404) return q.errors.notFound;
     if (status === 409) return q.errors.processing;
     if (status === 422) return q.errors.notEnoughText;
-    if (status === 429) return q.errors.limit;
-    return q.errors.temporary; // 400 / 500 / 502 / 503 / anything else — retryable
+    return q.errors.temporary; // 400 / 500 / 502 / 503 / a host's own 429 / anything else — retryable
   };
 
   // Status map for POST /api/quiz/submit. Its real set, read from the route:
@@ -146,8 +145,8 @@ export function QuizSection({ doc, previewEmpty = false }: { doc: QuizDoc; previ
       if (!res.ok) {
         // On a 429 the route returns enforceLimit's own message, already in this
         // student's locale AND carrying how long until the cap resets — which the
-        // dictionary line cannot say, having no clock. Prefer it; q.errors.limit
-        // stays the fallback for an unreadable body.
+        // dictionary line cannot say, having no clock. A 429 without it is not
+        // ours: the host had no room (Cloud Run answers so), not the day's limit.
         // A 403 is the route's own consent refusal (src/lib/ai-consent.ts).
         const fromServer = res.status === 429 || res.status === 403 ? await readServerLimitMessage(res) : null;
         const code = await readRefusalCode(res);

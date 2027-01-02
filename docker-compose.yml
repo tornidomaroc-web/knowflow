@@ -1,6 +1,18 @@
 services:
   web:
-    build: .
+    # The public values are written into the pages when the image is built:
+    #   docker compose --env-file .env.local up --build
+    build:
+      context: .
+      args:
+        NEXT_PUBLIC_SUPABASE_URL:
+        NEXT_PUBLIC_SUPABASE_ANON_KEY:
+        NEXT_PUBLIC_PADDLE_CLIENT_TOKEN:
+        NEXT_PUBLIC_PADDLE_ENV:
+        NEXT_PUBLIC_SIGNUP_CHECK:
+        NEXT_PUBLIC_TURNSTILE_SITE_KEY:
+    environment:
+      SITE_ORIGIN: http://localhost:3000
     ports: 
       - "3000:3000"
     env_file: .env.local

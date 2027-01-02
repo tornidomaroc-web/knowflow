@@ -608,6 +608,13 @@ section('9. The refusals Pro lifts carry a code, and each surface reads it');
     const c = read(f);
     check(c.includes(`{error && <StudyLimitOffer kind="${kind}" refusal={refusal} />}`) && /setRefusal\(res\.status === 429 \? [^:]+ : null\);/.test(c) && !/ProOfferButton|offersPro/.test(c), `${f.split('/').pop()}: the offer follows a 429's code, through StudyLimitOffer`);
   }
+  // A host sends a 429 of its own (Cloud Run, when no copy is free). Only one
+  // that carries our sentence may speak of the day's limit.
+  {
+    const blames = (c) => /429[^\n]{0,20}\b[sq]\.errors\.limit/.test(c);
+    for (const f of ['src/components/summary/SummarySection.tsx', 'src/components/quiz/QuizSection.tsx']) check(!blames(read(f)), `${f.split('/').pop()}: a 429 that is not ours is not called the day's limit`);
+    check(blames('if (status === 429) return q.errors.limit;') && blames('res.status === 429 ? s.errors.limit :'), '  and the old lines would be seen');
+  }
   const lm = await load('src/lib/limit-messages.ts');
   if (lm?.readRefusalCode) {
     const a = await lm.readRefusalCode(new Response('x', { status: 429, headers: { 'X-KF-Refusal': 'daily-limit' } }));

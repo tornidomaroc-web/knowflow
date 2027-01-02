@@ -81,12 +81,11 @@ export function SummarySection({ doc }: { doc: SummaryDoc }) {
           res.status === 404 ? s.errors.notFound :
           res.status === 409 ? s.errors.processing :
           res.status === 422 ? s.errors.notEnoughText :
-          res.status === 429 ? s.errors.limit :
           s.errors.temporary; // 500 / 502 / 503 / anything else — retryable
         // On a 429 the route returns enforceLimit's own message, already in this
         // student's locale AND carrying how long until the cap resets — which the
-        // dictionary line cannot say, having no clock. Prefer it; s.errors.limit
-        // stays the fallback for an unreadable body.
+        // dictionary line cannot say, having no clock. A 429 without it is not
+        // ours: the host had no room (Cloud Run answers so), not the day's limit.
         // A 403 is the route's own consent refusal (src/lib/ai-consent.ts), in
         // this student's language.
         const fromServer = res.status === 429 || res.status === 403 ? await readServerLimitMessage(res) : null;
