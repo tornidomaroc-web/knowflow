@@ -27,7 +27,7 @@ export function AgentEmptyState({ newHref, labels }: AgentEmptyStateProps) {
         <ClayEmptyShelf title={labels.title} data-kf-clay-art="empty-ask" />
         <h2 className="mt-4 text-xl font-semibold text-foreground">{labels.title}</h2>
         <p className="mb-6 mt-2 text-sm text-muted-foreground">{labels.prompt}</p>
-        <Link href={newHref} className={buttonVariants({ variant: 'primary' })}>
+        <Link href={newHref} prefetch={false} className={buttonVariants({ variant: 'primary' })}>
           <ClayPlus width={20} height={20} />
           {labels.cta}
         </Link>

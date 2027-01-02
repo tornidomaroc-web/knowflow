@@ -196,8 +196,8 @@ const m = /matcher:\s*(\[[\s\S]*?\]),?\s*\n\s*\}/.exec(mw);
 let matchers = [];
 try { matchers = m ? Function(`return ${m[1]};`)() : []; } catch { matchers = []; }
 check(matchers.length > 0, 'the matcher array is read from src/middleware.ts', `got ${matchers.length}`);
-const hits = (p) => matchers.some((s) => new RegExp(`^${s}$`).test(p));
-check(matchers.length > 0 && hits('/en/pricing') && hits('/'), 'positive control: the matcher does match /en/pricing and /');
+const hits = (p) => matchers.some((s) => new RegExp(`^${s.source ?? s}$`).test(p));
+check(matchers.length > 0 && hits('/en/pricing') && hits('/') && hits('/ar/dashboard'), 'positive control: the matcher does match /en/pricing, / and /ar/dashboard');
 check(matchers.length > 0 && !hits('/.well-known/apple-app-site-association'), 'the matcher does NOT match /.well-known/apple-app-site-association');
 
 // ---------------------------------------------------------------- 5. the banner

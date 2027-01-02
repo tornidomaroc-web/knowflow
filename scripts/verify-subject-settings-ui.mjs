@@ -214,7 +214,7 @@ check('the settings control is the tile: SubjectGlyph on subjectTint, 52 px, nam
 console.log('');
 console.log('5. the reads:');
 const homePage = read('src/app/[locale]/dashboard/(home)/page.tsx');
-check("the home reads 'id, name, icon', newest first", /from\('knowledge_bases'\)\.select\('id, name, icon'\)\.order\('created_at', \{ ascending: false \}\)\.limit\(6\)/.test(homePage));
+check("the home reads 'id, name, icon', newest first", /from\('knowledge_bases'\)\.select\('id, name, icon', \{ count: 'exact' \}\)\.order\('created_at', \{ ascending: false \}\)\.limit\(6\)/.test(homePage));
 check('buildHomeProgress carries the icon', /icon: s\.icon \?\? null/.test(read('src/lib/home-props.ts')));
 check("the list reads '*' and passes kb.icon", /from\('knowledge_bases'\)\.select\('\*'\)/.test(read('src/app/[locale]/dashboard/knowledge/(list)/page.tsx')) && /icon: kb\.icon,/.test(read('src/app/[locale]/dashboard/knowledge/(list)/page.tsx')));
 check("Ask reads '*' and passes kbIcon", /from\('knowledge_bases'\)\.select\('\*'\)/.test(read('src/app/[locale]/dashboard/agent/page.tsx')) && /kbIcon=\{selectedKb\.icon\}/.test(read('src/components/agent/KBSelector.tsx')));

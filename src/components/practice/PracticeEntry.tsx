@@ -24,6 +24,7 @@ export function PracticeEntry({ href, labels }: { href: string; labels: { name: 
       </div>
       <Link
         href={href}
+        prefetch={false}
         onNavigate={() => setOpening(true)}
         aria-busy={opening || undefined}
         className={cn(buttonVariants({ variant: 'primary' }), 'mt-3 w-full', opening && 'opacity-50')}

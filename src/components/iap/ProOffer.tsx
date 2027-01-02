@@ -16,7 +16,11 @@ import { useWebOffer } from './WebOffer';
 import { STORE_ATTRIBUTE } from '@/lib/iap/bridge';
 import { makeRoom } from '@/lib/make-room';
 
-/** The paywall's address (src/app/[locale]/dashboard/pro/page.tsx). Never /pricing. */
+/**
+ * The paywall's address (src/app/[locale]/dashboard/pro/page.tsx). Never /pricing.
+ * Links to it say `prefetch={false}`: the route has no `loading.tsx`, so a
+ * prefetch brings no screen (scripts/verify-prefetch-cost.mjs).
+ */
 export function paywallHref(locale: string): string {
   return `/${locale}/dashboard/pro`;
 }
@@ -71,7 +75,7 @@ export function ProOfferButton({ className, from }: { className?: string; from: 
   if (!visible) return null;
   return (
     <span {...offerMark(web, 'offer')} className={cn('mt-3 block', className)}>
-      <OfferLink place={from} href={href} onClick={() => noteIapSource(from)} className={cn(buttonVariants({ variant: 'secondary' }), 'w-full sm:w-auto')}>
+      <OfferLink place={from} href={href} prefetch={web ? undefined : false} onClick={() => noteIapSource(from)} className={cn(buttonVariants({ variant: 'secondary' }), 'w-full sm:w-auto')}>
         <span><LatinText text={label} /></span>
       </OfferLink>
     </span>
@@ -131,6 +135,7 @@ export function HomeProOffer({ title, body, button }: { title: string; body: str
         <OfferLink
           place="home"
           href={paywallHref(locale)}
+          prefetch={false}
           onClick={() => noteIapSource('home')}
           data-kf-home-pro-link=""
           className="kf-pill pressable inline-flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-full px-4 text-[0.8125rem] font-bold text-accent"
@@ -173,6 +178,7 @@ export function ProLimitOffer({ kind, className }: { kind: 'subjects' | 'files';
       <OfferLink
         place={from}
         href={href}
+        prefetch={web ? undefined : false}
         onClick={() => noteIapSource(from)}
         className={cn(buttonVariants({ variant: 'secondary' }), 'mt-3 w-full sm:w-auto')}
       >
@@ -224,6 +230,7 @@ export function StudyLimitOffer({ kind, refusal }: { kind: 'summary' | 'quiz'; r
       <OfferLink
         place={from}
         href={href}
+        prefetch={web ? undefined : false}
         onClick={() => noteIapSource(from)}
         className="kf-gold pressable mt-3 flex min-h-[3rem] w-full items-center justify-center rounded-full px-6 text-[0.9375rem] font-bold"
       >

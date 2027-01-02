@@ -107,6 +107,12 @@ export async function middleware(request: NextRequest) {
     const target = getLocale(request);
     const url = request.nextUrl.clone();
     url.pathname = pathname === '/' ? `/${target}` : `/${target}${pathname}`;
+    // The app opens on `/`, and rule 2 sends its `/<locale>` to the dashboard:
+    // one hop to the same place instead of two (one run less per launch).
+    if (pathname === '/' && platformFromHeaders((name) => request.headers.get(name)) === 'native') {
+      url.pathname = `/${target}/dashboard`;
+      url.search = '';
+    }
     return NextResponse.redirect(url, 307);
   }
 
@@ -194,10 +200,28 @@ export async function middleware(request: NextRequest) {
  * alternatives, so a future `/icons/…` route would also skip the middleware.
  * Every other entry in this list has the same looseness (`api` already excludes
  * `/apifoo`), and tightening one while leaving the rest would be misleading.
+ *
+ * THE DASHBOARD HAS ITS OWN TWO ENTRIES: A PREFETCH FROM INSIDE IT DOES NOT RUN
+ * THIS FILE (Vercel CPU, 2027-01-02). Every tab and subject row on the screen is
+ * prefetched, about half of all requests, and each ran the middleware with its
+ * call to the auth server to hand out a loading skeleton. Such an answer holds
+ * no page, no layout and no student's data (a route without a `loading.tsx`
+ * sends the route's name only), and the tap that follows is a request of its
+ * own that runs all of this.
+ * - The prefetch must come from a dashboard page (`next-url`). From outside, the
+ *   dashboard's LAYOUT is rendered, and a session refreshed there cannot be
+ *   saved (src/lib/supabase/server.ts), so that prefetch still comes here first.
+ * - The two entries exclude each other, so no request can match both. If either
+ *   header is missing or unreadable, the middleware runs, as it always did.
+ * - Only the matcher can tell: Next removes the router's headers before the code
+ *   above runs (see `isPageLoad`).
+ * Each entry stays on one line. Held by scripts/verify-prefetch-cost.mjs.
  */
 export const config = {
   matcher: [
     '/',
-    '/((?!api|_next/static|_next/image|favicon.ico|icon|apple-icon|robots.txt|sitemap.xml|.*\\..*).*)',
+    '/((?!api|_next/static|_next/image|favicon.ico|icon|apple-icon|robots.txt|sitemap.xml|(?:ar|en)/dashboard(?:/|$)|.*\\..*).*)',
+    { source: '/((?:ar|en)/dashboard(?:/[^.]*)?)', missing: [{ type: 'header', key: 'next-router-prefetch' }] },
+    { source: '/((?:ar|en)/dashboard(?:/[^.]*)?)', has: [{ type: 'header', key: 'next-router-prefetch' }], missing: [{ type: 'header', key: 'next-url', value: '/(?:ar|en)/dashboard(?:/.*)?' }] },
   ],
 };
