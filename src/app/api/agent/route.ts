@@ -19,6 +19,7 @@ import { SYSTEM_INSTRUCTIONS, buildContextBlock, buildUserTurn } from '@/lib/ans
 import { knownPages, type KnownPages, type PageKind } from '@/lib/citation-pages';
 import { responseBilled } from '@/lib/page-reader';
 import { withServerTiming } from '@/lib/server-timing';
+import { markRefusal } from '@/lib/ask-failure';
 
 interface MatchedChunk {
   id: string;
@@ -149,7 +150,7 @@ function failedLine(locale: Locale): string {
   return dictionaryFor(locale).dashboard.quiz.errors.temporary;
 }
 
-async function handlePOST(request: Request) {
+async function answer(request: Request) {
   // Set once the question is counted: gives its place back, at most once, when
   // it ends with no answer for a reason of ours (question-count-server.ts).
   let notAnswered = async () => {};
@@ -640,6 +641,11 @@ ${line}` : line);
   } finally {
     if (!streaming) await hold.close();
   }
+}
+
+// A refusal is marked as ours, so the chat never draws the host's own fault page (src/lib/ask-failure.ts).
+async function handlePOST(request: Request) {
+  return markRefusal(await answer(request));
 }
 
 // Server-Timing: db and total ms on every answer (src/lib/server-timing.ts).

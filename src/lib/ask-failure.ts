@@ -5,17 +5,28 @@
  */
 
 /**
- * The body of a refused question, when it is a sentence WE wrote for a student
- * (every refusal of /api/agent is text/plain in their language), else null.
- *
- * The chat used to draw any body. The route's own faults are JSON, so a
- * student read {"error":"Internal Server Error"} as the answer; the host's
- * (a timeout, a crash, a throttle) are text/plain too, in English and with a
- * request id, and carry `x-vercel-error`.
+ * On every refusal /api/agent wrote for a student, and on nothing else. The
+ * host in front of the route answers some faults itself (a timeout, a crash, a
+ * throttle), in text/plain, English and with a request id. Each host marks
+ * them its own way (Vercel: `x-vercel-error`) or not at all (Google), so what
+ * is recognised is ours, not theirs.
+ */
+export const REFUSAL_MARK = 'X-KF-Said';
+
+/** Marks a refusal of /api/agent. Every one is text/plain in the student's language; its faults are JSON. */
+export function markRefusal<R extends Response>(response: R): R {
+  if (!response.ok && /^text\/plain\b/i.test(response.headers.get('content-type') ?? '')) response.headers.set(REFUSAL_MARK, '1');
+  return response;
+}
+
+/**
+ * The body of a refused question, when it is a sentence WE wrote for a
+ * student, else null. The chat used to draw any body, so a student read
+ * {"error":"Internal Server Error"}, or the host's own page, as the answer.
  */
 export function refusalSentence(headers: { get(name: string): string | null }, body: string): string | null {
   const type = headers.get('content-type') ?? '';
-  if (!/^text\/plain\b/i.test(type) || headers.get('x-vercel-error')) return null;
+  if (!/^text\/plain\b/i.test(type) || !headers.get(REFUSAL_MARK)) return null;
   return body.trim() || null;
 }
 

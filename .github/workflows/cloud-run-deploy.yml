@@ -1,0 +1,149 @@
+name: cloud-run-deploy
+
+# Puts main on Google Cloud Run. ONLY WHEN THE OWNER STARTS IT: no push, no
+# schedule, no other event, and Google itself refuses a token that was not made
+# by the owner's own dispatch of this file on main (scripts/cloud-run/setup.sh).
+# No key is kept in GitHub. docs/store/CLOUD_RUN_MOVE.md says when to run it.
+#
+# The new copy is tested on its own address before it gets a visitor, and the
+# old one keeps serving if the test fails.
+#
+# "PRODUCTION" IS ANNOUNCED ONLY WHEN tryknowflow.com ITSELF ANSWERS WITH THIS
+# COMMIT. production-monitor.yml reads the newest Production deployment as what
+# the domain serves, so a rehearsal must not say it. ios-signed-in.yml waits
+# for that event too, but an event made with GITHUB_TOKEN starts no workflow;
+# a dispatch does, so the run is dispatched here, as its own relay does.
+on:
+  workflow_dispatch:
+    inputs:
+      stage:
+        description: 'temporary: sign-in returns to the run.app address, for trying the site there. production: sign-in returns to tryknowflow.com (the last deploy before the switch, and every one after it)'
+        type: choice
+        options: [temporary, production]
+        default: temporary
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloud-run-deploy
+  cancel-in-progress: false
+
+env:
+  REGION: europe-west2
+  DOMAIN: https://tryknowflow.com
+
+jobs:
+  deploy:
+    if: ${{ github.ref == 'refs/heads/main' && github.actor_id == github.repository_owner_id }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      P: ${{ vars.GCP_PROJECT_ID }}
+      IMAGE: europe-west2-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/web/web:${{ github.sha }}
+    steps:
+      - name: Check out main
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+
+      - name: Sign in to Google without a key
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: projects/${{ vars.GCP_PROJECT_NUMBER }}/locations/global/workloadIdentityPools/github/providers/knowflow
+          service_account: kf-deploy@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com
+
+      - name: Set up gcloud
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+
+      # The credentials file the sign-in leaves in the checkout is not in
+      # .dockerignore's list, so it cannot reach the image.
+      - name: Build the image
+        run: |
+          set -euo pipefail
+          gcloud secrets versions access latest --secret=web-public-env --project="$P" > "$RUNNER_TEMP/public.env"
+          args=()
+          while IFS= read -r line || [ -n "$line" ]; do
+            case "$line" in NEXT_PUBLIC_*=?*) args+=(--build-arg "$line") ;; esac
+          done < "$RUNNER_TEMP/public.env"
+          docker build --build-arg "KF_BUILD=$GITHUB_SHA" "${args[@]}" -t "$IMAGE" .
+          gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
+          docker push "$IMAGE"
+
+      - name: Start it beside the one that serves
+        env:
+          STAGE: ${{ inputs.stage }}
+        run: |
+          set -euo pipefail
+          url=$(gcloud run services describe web --project="$P" --region="$REGION" --format='value(status.url)')
+          if [ "$STAGE" = temporary ]; then site=$url; else site=$DOMAIN; fi
+          python3 - "$RUNNER_TEMP/public.env" "$site" > "$RUNNER_TEMP/run.json" <<'PY'
+          import json, sys
+          env = dict(l.rstrip('\n').split('=', 1) for l in open(sys.argv[1]) if '=' in l)
+          env = {k: v for k, v in env.items() if not k.startswith('NEXT_PUBLIC_')}
+          json.dump({**env, 'SITE_ORIGIN': sys.argv[2]}, sys.stdout)
+          PY
+          secrets=
+          for n in SUPABASE_SERVICE_ROLE_KEY ANTHROPIC_API_KEY INGESTION_SERVICE_URL INGESTION_TOKEN PADDLE_API_KEY PADDLE_WEBHOOK_SECRET TURNSTILE_SECRET_KEY APPLE_SIWA_PRIVATE_KEY APPLE_IAP_SANDBOX_USER_IDS; do secrets+="$n=$n:latest,"; done
+          # --no-cpu-throttling: work begun after an answer (after()) needs the
+          # processor when no request is open. --min and --max, not
+          # --min-instances: a tested copy would be kept awake and paid for.
+          gcloud run deploy web --project="$P" --region="$REGION" --image="$IMAGE" --service-account="kf-run@$P.iam.gserviceaccount.com" \
+            --cpu=1 --memory=2Gi --no-cpu-throttling --cpu-boost --min=1 --max=3 --concurrency=40 --timeout=330 \
+            --set-secrets="${secrets%,}" --env-vars-file="$RUNNER_TEMP/run.json" --no-traffic --tag=next --quiet
+          next=$(gcloud run services describe web --project="$P" --region="$REGION" --format=json | jq -r '.status.traffic[] | select(.tag=="next").url')
+          echo "NEXT=$next" >> "$GITHUB_ENV"
+          echo "SITE=$site" >> "$GITHUB_ENV"
+
+      - name: Test it (GET only)
+        run: node scripts/cloud-run/smoke.mjs "$NEXT" "$SITE"
+
+      - name: Give it the visitors
+        env:
+          STAGE: ${{ inputs.stage }}
+        run: |
+          set -euo pipefail
+          was=$(gcloud run services describe web --project="$P" --region="$REGION" --format=json | jq -r '[.status.traffic[] | select((.percent // 0) > 0).revisionName] | join(" ")')
+          gcloud run services update-traffic web --project="$P" --region="$REGION" --to-tags=next=100 --quiet
+          {
+            echo "Commit \`$GITHUB_SHA\`, stage **$STAGE**. Sign-in returns to $SITE"
+            echo
+            echo "Before this, the visitors went to \`$was\`. To go back, in Cloud Shell:"
+            echo
+            echo "    gcloud run services update-traffic web --project=$P --region=$REGION --to-revisions=$was=100"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  announce:
+    needs: deploy
+    if: ${{ inputs.stage == 'production' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      deployments: write
+    steps:
+      - name: Say "Production", if the domain serves this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for _ in 1 2 3 4 5 6; do
+            live=$(curl -sI -m 20 "$DOMAIN/robots.txt" | tr -d '\r' | sed -n 's/^x-kf-build: //Ip')
+            if [ "$live" = "$GITHUB_SHA" ]; then break; fi
+            sleep 10
+          done
+          if [ "$live" != "$GITHUB_SHA" ]; then
+            echo "$DOMAIN does not serve this commit from Cloud Run (it says: ${live:-nothing}). Expected before the switch: nothing announced." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          # auto_inactive false: Vercel's own deployments keep their state, so a
+          # way back to Vercel reads right (CLOUD_RUN_MOVE.md, "Going back").
+          id=$(jq -n --arg ref "$GITHUB_SHA" '{ref: $ref, environment: "Production", production_environment: true, auto_merge: false, required_contexts: [], description: "Cloud Run"}' \
+            | gh api "repos/$GITHUB_REPOSITORY/deployments" --input - --jq .id)
+          jq -n --arg url "$DOMAIN" '{state: "success", environment_url: $url, auto_inactive: false}' \
+            | gh api "repos/$GITHUB_REPOSITORY/deployments/$id/statuses" --input - --jq .state
+          gh workflow run ios-signed-in.yml --repo "$GITHUB_REPOSITORY" --ref main -f scenario=screens -f "deployed_sha=$GITHUB_SHA"
+          echo "Production deployment $id announced, signed-in run dispatched" | tee -a "$GITHUB_STEP_SUMMARY"

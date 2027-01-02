@@ -114,6 +114,7 @@ const PG_IMAGE = 'postgres:16.15-alpine@sha256:721873c34ceb9f8d8fc265984940dc982
 const AUTH_IMAGE = 'supabase/gotrue:v2.200.0@sha256:d802683e59043f37d2e08be01cdbdc496f0003d971b0baff6963060180cc601e';
 const P = { pg: BASE, on: BASE + 1, off: BASE + 2, strict: BASE + 3, idp: BASE + 4, smtp: BASE + 5, api: BASE + 6, loose: BASE + 7 };
 const APP = 'http://127.0.0.1:3000';
+process.env.SITE_ORIGIN = APP; // the callback answers at the configured address (src/lib/site-origin.ts)
 const NAME = (n) => `kf-signup-verify-${BASE}-${n}`;
 const docker = (...a) => execFileSync('docker', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const teardown = () => { for (const n of ['pg', 'on', 'off', 'strict', 'loose']) try { docker('rm', '-f', NAME(n)); } catch { /* not there */ } };

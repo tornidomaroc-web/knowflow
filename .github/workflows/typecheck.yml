@@ -784,6 +784,15 @@ jobs:
       - name: Verify the session cookies' flags on the real success 307 and every writer (register #135)
         run: node --experimental-strip-types scripts/verify-session-cookies.mjs
 
+      # Off Vercel a route's request.url is the address the server listens on
+      # (https://0.0.0.0:8080), and the sign-in callback built every redirect
+      # from it. The address is configuration now (src/lib/site-origin.ts).
+      # --plant puts request.url back and must fail.
+      - name: Verify sign-in returns to the configured address, never to the one the server listens on
+        run: node --experimental-strip-types scripts/verify-site-origin.mjs && node --experimental-strip-types scripts/verify-site-origin.mjs --plant
+      - name: Verify the Cloud Run deploy starts by the owner's hand only and carries every name the app reads
+        run: node scripts/cloud-run/verify-deploy-files.mjs
+
       # The REAL middleware through the REAL @supabase/ssr and auth-js, GoTrue's
       # answers stubbed: a signed-out dashboard request whose session read
       # cleared a dead session (or rotated one) is redirected to the same login

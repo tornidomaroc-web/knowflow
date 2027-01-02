@@ -1,0 +1,32 @@
+name: web-image
+
+# The web app's own image (Dockerfile), built and proven as Cloud Run would run
+# it: scripts/cloud-run/verify-image.mjs. Nothing is pushed or deployed, no
+# secret is read, and the containers have no way out to the network. Not a
+# required check, so a path filter is safe here.
+on:
+  pull_request:
+    branches: [main]
+    paths: ['Dockerfile', '.dockerignore', 'next.config.ts', 'package-lock.json', 'scripts/cloud-run/**', 'src/app/api/auth/callback/**', 'src/lib/site-origin.ts', 'src/middleware.ts', '.github/workflows/web-image.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-image-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  image:
+    strategy:
+      fail-fast: false
+      matrix:
+        proof: ['', '--plant']
+    name: ${{ matrix.proof == '' && 'The image serves the app as Vercel does' || 'The proof fails when request.url is put back' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+      - run: node scripts/cloud-run/verify-image.mjs ${{ matrix.proof }}

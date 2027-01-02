@@ -17,6 +17,7 @@ import { LOCALE_COOKIE, landingLocale, localisePath } from '@/lib/auth/landing-l
 import { NEXT_COOKIE, nextPath, readNext, type NextKey } from '@/lib/auth/next-path';
 import { platformFromRequest } from '@/lib/platform';
 import { noteSignupPlatform } from '@/lib/funnel-server';
+import { siteOrigin } from '@/lib/site-origin';
 import type { Locale } from '@/lib/i18n';
 
 export const dynamic = 'force-dynamic';
@@ -47,7 +48,10 @@ const OTP_TYPES: readonly EmailOtpType[] = [
 
 
 export async function GET(request: NextRequest) {
-  const { searchParams, origin } = new URL(request.url);
+  const { searchParams } = new URL(request.url);
+  // Every redirect below is built on the configured address, never on the one
+  // in `request.url` (src/lib/site-origin.ts; scripts/verify-site-origin.mjs).
+  const origin = siteOrigin();
 
   // #132: the language every redirect below opens in. This device's cookie
   // first, then a `locale` the link carries (nothing sends one today; the mail

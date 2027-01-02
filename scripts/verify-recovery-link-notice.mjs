@@ -66,6 +66,7 @@ const { ar } = await load('src/lib/i18n/locales/ar.ts');
 const { en } = await load('src/lib/i18n/locales/en.ts');
 
 const ORIGIN = 'https://kf.test';
+process.env.SITE_ORIGIN = ORIGIN; // the callback answers at the configured address (src/lib/site-origin.ts)
 const EXPIRED = { data: null, error: { code: 'otp_expired', status: 403, message: 'Email link is invalid or has expired' } };
 const USED = { data: null, error: { status: 403, message: 'Token has expired or is invalid' } };
 const OK = { data: { user: { id: 'u1', identities: [], created_at: '2026-09-01T00:00:00Z' } }, error: null };
